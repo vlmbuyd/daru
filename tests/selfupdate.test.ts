@@ -107,7 +107,7 @@ test('updates are off outside an installed Mac app', () => {
   assert.equal(self.status().phase, 'idle');
 });
 
-test('swap script waits for exit, replaces the bundle and reopens', async () => {
+test('swap script waits for exit, replaces the bundle and reopens', {skip: process.platform !== 'darwin' && 'uses macOS ditto'}, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'daru-swap-'));
   try {
     const app = join(dir, 'Daru.app'), staged = join(dir, 'staged', 'Daru.app'), opened = join(dir, 'opened');
@@ -121,5 +121,19 @@ test('swap script waits for exit, replaces the bundle and reopens', async () => 
     assert.equal(await readFile(join(app, 'v'), 'utf8'), 'new');
     assert.equal(existsSync(`${app}.previous`), false);
     assert.equal((await readFile(opened, 'utf8')).trim(), app);
+  } finally { await rm(dir, {recursive: true, force: true}); }
+});
+
+test('swap script keeps the old bundle when the copy fails', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'daru-rollback-'));
+  try {
+    const app = join(dir, 'Daru.app'), opened = join(dir, 'opened');
+    await mkdir(app, {recursive: true}); await writeFile(join(app, 'v'), 'old');
+    const opener = join(dir, 'open.sh');
+    await writeFile(opener, `#!/bin/sh\necho "$1" > "${opened}"\n`, {mode: 0o755});
+    await new Promise<void>((resolve, reject) => execFile('/bin/sh', ['-c', SWAP_SCRIPT, 'daru-update', '999999', app, join(dir, 'missing.app'), opener], {timeout: 10000}, e => e ? reject(e) : resolve()));
+    assert.equal(await readFile(join(app, 'v'), 'utf8'), 'old');
+    assert.equal(existsSync(`${app}.previous`), false);
+    assert.equal((await readFile(opened, 'utf8')).trim(), app, 'the old app is reopened');
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
