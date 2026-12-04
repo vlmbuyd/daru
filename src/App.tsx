@@ -266,8 +266,8 @@ export function App() {
     if (await commit(itemsRef.current.filter(y => y.id !== x.id), `‘${original.title}’ 삭제했어요.`, revert([original]))) closeEditor();
   }
 
-  function createAt(date: string, time: string) {
-    openEditor(blank(date, time), true);
+  function createAt(date: string, time: string, duration = 60) {
+    openEditor({...blank(date, time), duration}, true);
   }
 
   function logStudy(item: Item, date: string, amount: number) {

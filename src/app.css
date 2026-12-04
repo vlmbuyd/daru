@@ -123,6 +123,7 @@ input[type=color] { width: 34px; height: 28px; padding: 2px; }
 
 .ev { position: absolute; z-index: 3; border-radius: 6px; background: var(--c-bg); color: var(--c-fg); box-shadow: inset 3px 0 var(--c-bd), 0 0 0 1px var(--surface); overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .ev:hover { z-index: 4; }
+.ev-new { z-index: 5; display: flex; flex-direction: column; padding: 3px 6px 3px 9px; background: rgba(44, 47, 52, 0.1); color: var(--text); box-shadow: inset 3px 0 var(--text), 0 0 0 1px var(--surface); pointer-events: none; }
 .ev-body { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; height: 100%; padding: 3px 6px 3px 9px; border: 0; background: transparent; color: inherit; text-align: left; cursor: grab; overflow: hidden; }
 .ev-body:disabled { opacity: 1; }
 .ev-task .ev-body { padding-right: 22px; }

@@ -13,6 +13,7 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   Object.assign(globalThis, {
     window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
     localStorage: dom.window.localStorage, requestAnimationFrame: dom.window.requestAnimationFrame,
+    cancelAnimationFrame: dom.window.cancelAnimationFrame,
   });
   Object.defineProperty(globalThis, 'navigator', {value: dom.window.navigator, configurable: true});
   Object.defineProperty(dom.window, 'innerWidth', {value: 1280, configurable: true});
@@ -117,6 +118,23 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   const before = height();
   fireEvent.click(ui.getByRole('button', {name: '시간표 확대'}));
   await waitFor(() => assert.notEqual(height(), before));
+
+  // Dragging over empty slots opens the editor with that range (13:00–15:00).
+  const day = addDays(t, 3);
+  const slotTop = (h: number) => parseFloat(ui.getByTestId(`slot-${day}-${h}`).style.top);
+  fireEvent.pointerDown(ui.getByTestId(`slot-${day}-13`), {pointerType: 'mouse', button: 0, clientY: slotTop(13) + 1});
+  fireEvent.pointerMove(window, {pointerType: 'mouse', clientY: slotTop(14) + 5});
+  await waitFor(() => assert.ok(ui.container.querySelector('.ev-new')));
+  fireEvent.pointerMove(window, {pointerType: 'mouse', clientY: slotTop(15)});
+  await waitFor(() => assert.equal(ui.container.querySelector('.ev-new .ev-meta')?.textContent, '13:00–15:00'));
+  fireEvent.pointerUp(window, {pointerType: 'mouse'});
+  const newTitle = ui.getByLabelText('제목') as HTMLInputElement;
+  await waitFor(() => assert.equal(document.activeElement, newTitle));
+  assert.equal(ui.container.querySelector('.ev-new'), null);
+  fireEvent.change(newTitle, {target: {value: '샘플 끌어 만든 일정'}});
+  fireEvent.click(ui.getByRole('button', {name: '저장'}));
+  await waitFor(() => assert.ok(find('샘플 끌어 만든 일정')));
+  assert.deepEqual([find('샘플 끌어 만든 일정').date, find('샘플 끌어 만든 일정').time, find('샘플 끌어 만든 일정').duration], [day, '13:00', 120]);
 
   // Stats show only real records.
   fireEvent.click(ui.getByRole('button', {name: '통계'}));

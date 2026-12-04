@@ -17,7 +17,7 @@ type Props = {
   busy: boolean;
   ready: boolean;
   drag: Drag;
-  onCreate: (date: string, time: string) => void;
+  onCreate: (date: string, time: string, duration?: number) => void;
   onOpen: (item: Item) => void;
   onToggleDone: (item: Item) => void;
   onAgenda: (date: string) => void;
@@ -27,6 +27,13 @@ type Props = {
 };
 
 const ALLDAY_LIMIT = 2;
+const STEP = 15;
+type Range = {date: string; from: number; to: number};
+/** The selected range, whichever way the pointer moved, at least one step long. */
+const span = (r: Range) => {
+  const start = Math.min(r.from, r.to), end = Math.max(r.from, r.to);
+  return {start, end: Math.max(end, start + STEP)};
+};
 
 export function Timeline(props: Props) {
   const {dates, items, palette, scale, fold, drag, busy, ready} = props;
@@ -102,6 +109,75 @@ export function Timeline(props: Props) {
       el.removeEventListener('gesturechange', gestureChange);
     };
   }, []);
+
+  // Press on an empty slot and drag up or down to create an item for that range.
+  const [range, setRange] = useState<Range | null>(null);
+  const skipClick = useRef(false);
+  function beginRange(e: React.PointerEvent<HTMLButtonElement>, date: string) {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !ready || busy) return;
+    const column = e.currentTarget.parentElement!;
+    const el = scrollRef.current;
+    const minuteAt = (clientY: number) => {
+      const m = scale.minute(clientY - column.getBoundingClientRect().top);
+      return Math.min(1440, Math.max(0, m));
+    };
+    const from = Math.min(1440 - STEP, Math.round(minuteAt(e.clientY) / STEP) * STEP);
+    const startY = e.clientY;
+    let current: Range = {date, from, to: from + STEP};
+    let moved = false, lastY = e.clientY, timer = 0;
+    const update = (clientY: number) => {
+      current = {date, from, to: Math.round(minuteAt(clientY) / STEP) * STEP};
+      setRange(current);
+    };
+    // Scroll while the pointer rests near the top or bottom edge.
+    const edgeScroll = () => {
+      if (el && moved) {
+        const r = el.getBoundingClientRect();
+        const delta = lastY < r.top + 28 ? -12 : lastY > r.bottom - 28 ? 12 : 0;
+        if (delta) { el.scrollTop += delta; update(lastY); }
+      }
+      timer = window.requestAnimationFrame(edgeScroll);
+    };
+    const move = (ev: PointerEvent) => {
+      lastY = ev.clientY;
+      if (!moved && Math.abs(ev.clientY - startY) < 4) return;
+      moved = true;
+      update(ev.clientY);
+    };
+    const finish = (commit: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('keydown', key, true);
+      window.cancelAnimationFrame(timer);
+      setRange(null);
+      if (!moved) return;
+      skipClick.current = true;
+      window.setTimeout(() => { skipClick.current = false; }, 0);
+      if (commit) {
+        const {start, end} = span(current);
+        props.onCreate(date, clock(start), end - start);
+      }
+    };
+    const up = () => finish(true);
+    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+    e.preventDefault();
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('keydown', key, true);
+    timer = window.requestAnimationFrame(edgeScroll);
+  }
+
+  function rangePreview(d: string) {
+    if (!range || range.date !== d) return null;
+    const {start, end} = span(range);
+    const top = scale.y(start), height = Math.max(14, scale.y(end) - top - 2);
+    return (
+      <div className="ev ev-new" style={{top, height, left: 1, width: 'calc(100% - 3px)'}} aria-hidden="true">
+        <span className="ev-title">새 일정</span>
+        <span className="ev-meta">{clock(start)}–{clock(end)}</span>
+      </div>
+    );
+  }
 
   const dragged = drag.view;
   const withPreview = (list: Item[]) => {
@@ -213,7 +289,9 @@ export function Timeline(props: Props) {
                 {hours.map(h => (
                   <button key={h} type="button" tabIndex={-1} className="slot" data-testid={`slot-${d}-${h}`}
                     style={{top: scale.y(h * 60), height: scale.hourHeight}} aria-label={`${shortDate(d)} ${h}시 추가`} disabled={!ready}
+                    onPointerDown={e => beginRange(e, d)}
                     onClick={e => {
+                      if (skipClick.current) return;
                       const r = e.currentTarget.getBoundingClientRect();
                       const lower = e.detail > 0 && r.height > 0 && e.clientY - r.top > r.height / 2;
                       props.onCreate(d, clock(h * 60 + (lower ? 30 : 0)));
@@ -225,6 +303,7 @@ export function Timeline(props: Props) {
                     {fold.start}–{fold.end}시{hidden ? ` · ${hidden}개` : ''}
                   </button>}
                 {list.map(x => timedCard(x, layout.get(x.id) ?? {column: 0, columns: 1}))}
+                {rangePreview(d)}
                 {d === now.date && scale.visible(now.minute, now.minute + 1) &&
                   <div className="now-line" style={{top: scale.y(now.minute)}} aria-hidden="true" />}
               </div>
