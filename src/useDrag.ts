@@ -1,0 +1,209 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {changeTime, minutes, type DragMode, type Item} from './domain';
+import {snap, type Scale} from './timeline';
+
+export type DragSource = 'timeline' | 'panel' | 'allday';
+
+/** What the screen should draw while a card is held. */
+export type DragView = {id: string; source: DragSource; item: Item | null; x: number; y: number};
+
+type Session = {
+  item: Item;
+  mode: DragMode;
+  source: DragSource;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  grab: number;
+  touch: boolean;
+  started: boolean;
+  preview: Item | null;
+  timer?: number;
+  scroller?: number;
+};
+
+type Options = {
+  scale: Scale;
+  busy: boolean;
+  onCommit: (next: Item, before: Item) => void;
+};
+
+function columnAt(x: number, y: number) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-col-date]')) {
+    const r = el.getBoundingClientRect();
+    if (x < r.left || x >= r.right) continue;
+    const area = el.closest('[data-timeline-scroll]')?.getBoundingClientRect();
+    if (area && (y < area.top || y > area.bottom)) return null;
+    return {rect: r, date: el.dataset.colDate!};
+  }
+  return null;
+}
+
+function alldayAt(x: number, y: number) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-allday-date]')) {
+    const r = el.getBoundingClientRect();
+    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return el.dataset.alldayDate!;
+  }
+  return null;
+}
+
+const columnRect = (date: string) => document.querySelector<HTMLElement>(`[data-col-date="${date}"]`)?.getBoundingClientRect();
+
+/**
+ * Pointer-based dragging shared by timeline cards, all-day chips and the task
+ * panel. The card keeps its own look: the timeline simply draws it at the
+ * previewed time, and nothing is saved until the pointer is released.
+ */
+export function useDrag(options: Options) {
+  const opts = useRef(options);
+  opts.current = options;
+  const session = useRef<Session | null>(null);
+  const suppressClick = useRef(false);
+  const [view, setView] = useState<DragView | null>(null);
+
+  useEffect(() => {
+    const swallow = (e: MouseEvent) => {
+      if (!suppressClick.current) return;
+      suppressClick.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('click', swallow, true);
+    return () => window.removeEventListener('click', swallow, true);
+  }, []);
+
+  function locate(x: number, y: number) {
+    const s = session.current!;
+    const {scale} = opts.current;
+    let preview: Item | null = null;
+    try {
+      if (s.mode === 'move') {
+        const allday = alldayAt(x, y);
+        const column = allday ? null : columnAt(x, y);
+        if (allday) preview = {...s.item, date: allday, time: ''};
+        else if (column) {
+          const start = snap(scale.minute(y - column.rect.top) - s.grab);
+          preview = changeTime(s.item, 'move', column.date, Math.max(0, Math.min(1440 - s.item.duration, start)));
+        }
+      } else {
+        const rect = columnRect(s.item.date);
+        if (rect) {
+          const begin = minutes(s.item.time), end = begin + s.item.duration;
+          const at = snap(scale.minute(y - rect.top));
+          const clamped = s.mode === 'resize-start' ? Math.max(0, Math.min(end - 15, at)) : Math.max(begin + 15, Math.min(1440, at));
+          preview = changeTime(s.item, s.mode, s.item.date, clamped);
+        }
+      }
+    } catch {
+      preview = s.preview;
+    }
+    if (preview?.kind === 'note') preview = {...preview, kind: 'task'};
+    // A timeline card never disappears: outside the grid it stays at its last valid place.
+    if (!preview && s.source !== 'panel') preview = s.preview ?? s.item;
+    s.preview = preview;
+    setView({id: s.item.id, source: s.source, item: preview, x, y});
+  }
+
+  function autoScroll() {
+    const s = session.current;
+    if (!s?.started) return;
+    const area = document.querySelector<HTMLElement>('[data-timeline-scroll]');
+    if (!area) return;
+    const r = area.getBoundingClientRect();
+    const edge = 40;
+    let delta = 0;
+    if (s.lastY < r.top + edge && s.lastY > r.top - 80) delta = -Math.ceil((r.top + edge - s.lastY) / 4);
+    else if (s.lastY > r.bottom - edge && s.lastY < r.bottom + 80) delta = Math.ceil((s.lastY - (r.bottom - edge)) / 4);
+    if (delta) {
+      area.scrollTop += delta;
+      locate(s.lastX, s.lastY);
+    }
+  }
+
+  const preventTouchScroll = (e: TouchEvent) => { if (session.current?.started) e.preventDefault(); };
+
+  function start(s: Session) {
+    s.started = true;
+    s.scroller = window.setInterval(autoScroll, 30);
+    locate(s.lastX, s.lastY);
+  }
+
+  function finish(commit: boolean) {
+    const s = session.current;
+    session.current = null;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('touchmove', preventTouchScroll);
+    if (!s) return;
+    window.clearTimeout(s.timer);
+    window.clearInterval(s.scroller);
+    setView(null);
+    if (!s.started) return;
+    suppressClick.current = true;
+    window.setTimeout(() => { suppressClick.current = false; }, 0);
+    const next = s.preview;
+    if (commit && next && (next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration)) {
+      opts.current.onCommit(next, s.item);
+    }
+  }
+
+  function onMove(e: PointerEvent) {
+    const s = session.current;
+    if (!s) return;
+    s.lastX = e.clientX;
+    s.lastY = e.clientY;
+    const distance = Math.hypot(e.clientX - s.startX, e.clientY - s.startY);
+    if (!s.started) {
+      // Touch waits for a long press so that a swipe still scrolls.
+      if (s.touch) { if (distance > 10) finish(false); return; }
+      if (distance < 4) return;
+      start(s);
+      return;
+    }
+    locate(e.clientX, e.clientY);
+  }
+  const onUp = () => finish(true);
+  const onCancel = () => finish(false);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !session.current?.started) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finish(false);
+  };
+
+  function begin(e: React.PointerEvent, item: Item, mode: DragMode, source: DragSource) {
+    if (e.button !== 0 || opts.current.busy || session.current) return;
+    if (mode !== 'move' && !item.time) return;
+    e.stopPropagation();
+    let grab = 0;
+    if (source === 'timeline' && mode === 'move') {
+      const rect = columnRect(item.date);
+      if (rect) grab = Math.max(0, Math.min(item.duration, opts.current.scale.minute(e.clientY - rect.top) - minutes(item.time)));
+    }
+    const s: Session = {
+      item, mode, source, grab, started: false, preview: null,
+      startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
+      touch: e.pointerType === 'touch',
+    };
+    session.current = s;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey, true);
+    if (s.touch) {
+      document.addEventListener('touchmove', preventTouchScroll, {passive: false});
+      s.timer = window.setTimeout(() => {
+        if (session.current !== s) return;
+        navigator.vibrate?.(8);
+        start(s);
+      }, 320);
+    }
+  }
+
+  return {begin, view};
+}
+
+export type Drag = ReturnType<typeof useDrag>;

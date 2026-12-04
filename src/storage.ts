@@ -1,7 +1,50 @@
-import {validate,type Item} from './domain';
-export type UpdateStatus={phase:'disabled'|'idle'|'checking'|'downloading'|'current'|'ready'|'error';version:string;nextVersion?:string};
-export type ModelStatus={connected:boolean;pending:boolean;account?:string;persistent:boolean;remoteRevoked?:boolean};
-export type ChatMessage={role:'user'|'assistant';content:string};
-declare global {interface Window {daru?:{modelStatus:()=>Promise<ModelStatus>;connectModel:()=>Promise<ModelStatus>;disconnectModel:(forget?:boolean)=>Promise<ModelStatus>;listModels:()=>Promise<{id:string;name:string}[]>;askModel:(history:ChatMessage[],id:string)=>Promise<string>;getShortcut:()=>Promise<{accelerator:string;ok:boolean;message:string}>;setShortcut:(value:string)=>Promise<{accelerator:string;ok:boolean;message:string}>;onQuickOpen:(fn:()=>void)=>()=>void;read:()=>Promise<unknown>;write:(items:Item[])=>Promise<void>;location:()=>Promise<string>;updates:()=>Promise<UpdateStatus>;checkUpdates:()=>Promise<UpdateStatus>;installUpdate:()=>Promise<boolean>}}}
-const key='daru.preview.records.v1';
-export const storage={async read(){const data=window.daru?await window.daru.read():JSON.parse(localStorage.getItem(key)||'[]');validate(data);return data;},async write(items:Item[]){validate(items);if(window.daru)await window.daru.write(items);else localStorage.setItem(key,JSON.stringify(items));},async location(){return window.daru?window.daru.location():'이 브라우저의 localStorage · 테스트·피드백 전용';}};
+import {validate, type Item} from './domain';
+
+export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'error'; version: string; nextVersion?: string};
+export type ModelStatus = {connected: boolean; pending: boolean; account?: string; persistent: boolean; remoteRevoked?: boolean};
+export type ChatMessage = {role: 'user' | 'assistant'; content: string};
+export type ShortcutStatus = {accelerator: string; ok: boolean; message: string};
+
+declare global {
+  interface Window {
+    daru?: {
+      modelStatus: () => Promise<ModelStatus>;
+      connectModel: () => Promise<ModelStatus>;
+      disconnectModel: (forget?: boolean) => Promise<ModelStatus>;
+      listModels: () => Promise<{id: string; name: string}[]>;
+      askModel: (history: ChatMessage[], id: string) => Promise<string>;
+      getShortcut: () => Promise<ShortcutStatus>;
+      setShortcut: (value: string) => Promise<ShortcutStatus>;
+      onQuickOpen: (fn: () => void) => () => void;
+      read: () => Promise<unknown>;
+      write: (items: Item[]) => Promise<void>;
+      location: () => Promise<string>;
+      updates: () => Promise<UpdateStatus>;
+      checkUpdates: () => Promise<UpdateStatus>;
+      installUpdate: () => Promise<boolean>;
+    };
+  }
+}
+
+const KEY = 'daru.preview.records.v1';
+
+/** Desktop app: Electron userData file. Browser preview: this browser's localStorage only. */
+export const storage = {
+  async read(): Promise<Item[]> {
+    const data = window.daru ? await window.daru.read() : JSON.parse(localStorage.getItem(KEY) || '[]');
+    validate(data);
+    return data;
+  },
+  async write(items: Item[]) {
+    validate(items);
+    if (window.daru) await window.daru.write(items);
+    else {
+      try { localStorage.setItem(KEY, JSON.stringify(items)); }
+      catch { throw Error('이 브라우저에 저장하지 못했어요. 저장 공간이나 비공개 창 설정을 확인해 주세요.'); }
+    }
+  },
+  async location() {
+    return window.daru ? window.daru.location() : '이 브라우저의 localStorage (미리보기 전용)';
+  },
+  desktop: () => !!window.daru,
+};

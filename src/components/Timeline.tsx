@@ -1,0 +1,237 @@
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {
+  addDays, changeTime, clock, endTime, layoutDay, longDate, minutes, nowMinutes, shortDate, today, weekdayName,
+  type CategoryColors, type Item,
+} from '../domain';
+import {FOLD_HEIGHT, inFold, type Fold, type Scale} from '../timeline';
+import type {Drag} from '../useDrag';
+import {CategoryTag, Flags, toneStyle} from './cards';
+import {HOUR_MAX, HOUR_MIN} from '../prefs';
+
+type Props = {
+  dates: string[];
+  items: Item[];
+  palette: CategoryColors;
+  scale: Scale;
+  fold: Fold;
+  busy: boolean;
+  ready: boolean;
+  drag: Drag;
+  onCreate: (date: string, time: string) => void;
+  onOpen: (item: Item) => void;
+  onToggleDone: (item: Item) => void;
+  onAgenda: (date: string) => void;
+  onNudge: (next: Item, before: Item) => void;
+  onUnfold: () => void;
+  onZoom: (hourHeight: number) => void;
+};
+
+const ALLDAY_LIMIT = 2;
+
+export function Timeline(props: Props) {
+  const {dates, items, palette, scale, fold, drag, busy, ready} = props;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{minute: number; offset: number} | null>(null);
+  const previous = useRef(scale);
+  const [now, setNow] = useState(() => ({date: today(), minute: nowMinutes()}));
+  const [scrollbar, setScrollbar] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow({date: today(), minute: nowMinutes()}), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Open near the current time.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = Math.max(0, scale.y(Math.max(0, nowMinutes() - 90)));
+  }, []);
+
+  // Keep the point under the pointer (or the middle) still while zooming or folding.
+  useLayoutEffect(() => {
+    const el = scrollRef.current, before = previous.current;
+    previous.current = scale;
+    if (!el || (before.hourHeight === scale.hourHeight && before.active === scale.active)) return;
+    const target = anchor.current ?? {minute: before.minute(el.scrollTop + el.clientHeight / 2), offset: el.clientHeight / 2};
+    anchor.current = null;
+    el.scrollTop = Math.max(0, scale.y(target.minute) - target.offset);
+  }, [scale]);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setScrollbar(el.offsetWidth - el.clientWidth);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+
+  // Trackpad pinch arrives as ctrl+wheel in Chromium and as gesture events in Safari.
+  const zoom = useRef({scale, onZoom: props.onZoom});
+  zoom.current = {scale, onZoom: props.onZoom};
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let gestureBase = 0;
+    const apply = (height: number, clientY: number) => {
+      const {scale: current, onZoom} = zoom.current;
+      const next = Math.round(Math.min(HOUR_MAX, Math.max(HOUR_MIN, height)));
+      if (next === current.hourHeight) return;
+      const offset = clientY - el.getBoundingClientRect().top;
+      anchor.current = {minute: current.minute(el.scrollTop + offset), offset};
+      onZoom(next);
+    };
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      apply(zoom.current.scale.hourHeight * Math.exp(-e.deltaY * 0.01), e.clientY);
+    };
+    const gestureStart = (e: Event) => { e.preventDefault(); gestureBase = zoom.current.scale.hourHeight; };
+    const gestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & {scale: number; clientY: number};
+      apply(gestureBase * g.scale, g.clientY);
+    };
+    el.addEventListener('wheel', wheel, {passive: false});
+    el.addEventListener('gesturestart', gestureStart);
+    el.addEventListener('gesturechange', gestureChange);
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('gesturestart', gestureStart);
+      el.removeEventListener('gesturechange', gestureChange);
+    };
+  }, []);
+
+  const dragged = drag.view;
+  const withPreview = (list: Item[]) => {
+    if (!dragged) return list;
+    const rest = list.filter(x => x.id !== dragged.id);
+    return dragged.item ? [...rest, dragged.item] : rest;
+  };
+  const shown = withPreview(items).filter(x => x.kind !== 'note' && dates.includes(x.date));
+  const columns = {gridTemplateColumns: `var(--gutter) repeat(${dates.length}, minmax(0, 1fr))`};
+
+  function nudge(e: React.KeyboardEvent, x: Item) {
+    if (!e.altKey || !x.time) return;
+    const step = 15;
+    let next: Item;
+    try {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const d = e.key === 'ArrowUp' ? -step : step;
+        next = e.shiftKey
+          ? changeTime(x, 'resize', x.date, minutes(x.time) + x.duration + d)
+          : changeTime(x, 'move', x.date, minutes(x.time) + d);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        next = changeTime(x, 'move', addDays(x.date, e.key === 'ArrowLeft' ? -1 : 1), minutes(x.time));
+      } else return;
+    } catch {
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    props.onNudge(next, x);
+  }
+
+  function timedCard(x: Item, place: {column: number; columns: number}) {
+    const start = minutes(x.time), end = start + x.duration;
+    const part = scale.visible(start, end);
+    if (!part) return null;
+    const top = scale.y(part.start), height = Math.max(18, scale.y(part.end) - top - 2);
+    const isDragging = dragged?.id === x.id;
+    const width = isDragging ? 100 : 100 / place.columns;
+    const left = isDragging ? 0 : place.column * width;
+    const compact = height < 38;
+    const style = {...toneStyle(x, palette), top, height, left: `calc(${left}% + 1px)`, width: `calc(${width}% - 3px)`};
+    return (
+      <div key={x.id} data-item-id={x.id} style={style}
+        className={`ev ev-${x.kind}${x.done ? ' is-done' : ''}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}>
+        <button type="button" className="ev-body" aria-label={`${x.title} 수정`} disabled={busy}
+          onPointerDown={e => drag.begin(e, x, 'move', 'timeline')} onClick={() => props.onOpen(x)} onKeyDown={e => nudge(e, x)}>
+          <span className="ev-title">{x.title}</span>
+          <span className="ev-meta">{x.time}–{endTime(x)} <CategoryTag item={x} /><Flags item={x} /></span>
+        </button>
+        {x.kind === 'task' && <input type="checkbox" className="ev-check" checked={x.done} disabled={busy}
+          aria-label={`${x.title} 완료`} onChange={() => props.onToggleDone(x)} />}
+        <span className="ev-grip ev-grip-top" aria-hidden="true" title="시작 시간 조절"
+          onPointerDown={e => drag.begin(e, x, 'resize-start', 'timeline')} />
+        <span className="ev-grip ev-grip-bottom" aria-hidden="true" title="종료 시간 조절"
+          onPointerDown={e => drag.begin(e, x, 'resize', 'timeline')} />
+      </div>
+    );
+  }
+
+  const hours = Array.from({length: 24}, (_, h) => h).filter(h => !scale.active || h < fold.start || h >= fold.end);
+  const alldayRows = Math.min(ALLDAY_LIMIT, Math.max(1, ...dates.map(d => shown.filter(x => x.date === d && !x.time).length)));
+
+  return (
+    <div className="timeline" style={{'--hour': `${scale.hourHeight}px`, '--sbw': `${scrollbar}px`, '--allday-rows': alldayRows} as React.CSSProperties}>
+      <div className="tl-head" style={columns}>
+        <div className="tl-corner" />
+        {dates.map(d => (
+          <div key={d} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
+            <button type="button" className="day-link" aria-label={`${longDate(d)} 아젠다 열기`} onClick={() => props.onAgenda(d)}>
+              <span>{weekdayName(d)}</span><strong>{Number(d.slice(8))}</strong>
+            </button>
+          </div>
+        ))}
+        <div className="tl-allday-label">종일</div>
+        {dates.map(d => {
+          const list = shown.filter(x => x.date === d && !x.time).sort((a, b) => Number(a.done) - Number(b.done));
+          const visible = list.slice(0, list.length > ALLDAY_LIMIT ? ALLDAY_LIMIT - 1 : ALLDAY_LIMIT);
+          return (
+            <div key={d} className="tl-allday" data-allday-date={d}>
+              {visible.map(x => (
+                <div key={x.id} className={`chip${x.done ? ' is-done' : ''}${dragged?.id === x.id ? ' is-dragging' : ''}`} style={toneStyle(x, palette)}>
+                  <button type="button" aria-label={`${x.title} 수정`} disabled={busy}
+                    onPointerDown={e => drag.begin(e, x, 'move', 'allday')} onClick={() => props.onOpen(x)}>
+                    {x.title}
+                  </button>
+                </div>
+              ))}
+              {list.length > visible.length &&
+                <button type="button" className="chip-more" onClick={() => props.onAgenda(d)} aria-label={`${shortDate(d)} 종일 항목 ${list.length}개 보기`}>
+                  +{list.length - visible.length}
+                </button>}
+              <button type="button" className="tl-allday-add" aria-label={`${shortDate(d)} 종일 추가`} disabled={!ready} onClick={() => props.onCreate(d, '')} />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="tl-scroll" ref={scrollRef} data-timeline-scroll="">
+        <div className="tl-body" style={{...columns, height: scale.height}}>
+          <div className="tl-gutter">
+            {hours.map(h => h > 0 && <span key={h} className="tl-hour" style={{top: scale.y(h * 60)}}>{clock(h * 60)}</span>)}
+          </div>
+          {dates.map(d => {
+            const list = shown.filter(x => x.date === d && x.time);
+            const layout = layoutDay(list.filter(x => x.id !== dragged?.id));
+            const hidden = scale.active ? items.filter(x => x.date === d && inFold(x, fold) && !scale.visible(minutes(x.time), minutes(x.time) + x.duration)).length : 0;
+            return (
+              <div key={d} className={`tl-col${d === now.date ? ' is-today' : ''}`} data-col-date={d}>
+                {hours.map(h => (
+                  <button key={h} type="button" tabIndex={-1} className="slot" data-testid={`slot-${d}-${h}`}
+                    style={{top: scale.y(h * 60), height: scale.hourHeight}} aria-label={`${shortDate(d)} ${h}시 추가`} disabled={!ready}
+                    onClick={e => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      const lower = e.detail > 0 && r.height > 0 && e.clientY - r.top > r.height / 2;
+                      props.onCreate(d, clock(h * 60 + (lower ? 30 : 0)));
+                    }} />
+                ))}
+                {scale.active &&
+                  <button type="button" className="fold-band" style={{top: scale.y(fold.start * 60), height: FOLD_HEIGHT}} onClick={props.onUnfold}
+                    aria-label={`${fold.start}시–${fold.end}시 펼치기, 숨긴 일정 ${hidden}개`}>
+                    {fold.start}–{fold.end}시{hidden ? ` · ${hidden}개` : ''}
+                  </button>}
+                {list.map(x => timedCard(x, layout.get(x.id) ?? {column: 0, columns: 1}))}
+                {d === now.date && scale.visible(now.minute, now.minute + 1) &&
+                  <div className="now-line" style={{top: scale.y(now.minute)}} aria-hidden="true" />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

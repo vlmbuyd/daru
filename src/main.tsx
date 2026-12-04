@@ -1,1 +1,6 @@
-import React from 'react';import{createRoot}from'react-dom/client';import{App}from'./App';import './style.css';import './planner.css';createRoot(document.getElementById('root')!).render(<App/>);
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {App} from './App';
+import './app.css';
+
+createRoot(document.getElementById('root')!).render(<App />);

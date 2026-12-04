@@ -1,34 +1,127 @@
-import{test}from'node:test';import assert from'node:assert/strict';import{JSDOM}from'jsdom';import{today,addDays}from'../src/domain';
-test('browser adapter: add, reload, edit, complete, undo, date filters, delete restore',async()=>{
-const dom=new JSDOM('<!doctype html><html><body></body></html>',{url:'https://daru-test.invalid'});Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,localStorage:dom.window.localStorage});Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
-const React=await import('react');const{render,fireEvent,waitFor,cleanup}=await import('@testing-library/react');const{App}=await import('../src/App');
-let ui=render(React.createElement(App));await waitFor(()=>assert.ok(!(ui.getByRole('button',{name:`${today()} 0시 추가`}) as HTMLButtonElement).disabled));assert.equal(ui.queryByText('생각은 가볍게, 하루는 또렷하게.'),null);assert.equal(ui.queryByText('저장·연동 상태'),null);fireEvent.click(ui.getByRole('button',{name:'할 일 접기'}));assert.equal(ui.queryByRole('complementary'),null);fireEvent.click(ui.getByRole('button',{name:'할 일 열기'}));assert.ok(ui.getByRole('complementary',{name:'할 일 패널'}));
-fireEvent.change(ui.getByLabelText('캔버스에서 바로 입력'),{target:{value:'오늘 샘플 할 일'}});fireEvent.click(ui.getByRole('button',{name:'할 일 저장'}));await waitFor(()=>assert.ok(localStorage.getItem('daru.preview.records.v1')?.includes('샘플 할 일')));
-cleanup();ui=render(React.createElement(App));await waitFor(()=>assert.equal(ui.getAllByRole('checkbox',{name:'오늘 샘플 할 일 완료'}).length,2));
-fireEvent.click(ui.getAllByRole('checkbox',{name:'오늘 샘플 할 일 완료'})[0]);await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].done,true));fireEvent.click(ui.getAllByRole('checkbox',{name:'오늘 샘플 할 일 완료'})[0]);await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].done,false));
-fireEvent.click(ui.getAllByRole('button',{name:'오늘 샘플 할 일 수정'})[0]);fireEvent.change(ui.getByLabelText('제목'),{target:{value:'샘플 수정'}});fireEvent.click(ui.getByRole('button',{name:'저장'}));await waitFor(()=>assert.ok(localStorage.getItem('daru.preview.records.v1')?.includes('샘플 수정')));
-for(const filter of ['오늘','이번 주']){fireEvent.change(ui.getByLabelText('기간'),{target:{value:filter}});assert.equal(ui.getAllByRole('checkbox',{name:'샘플 수정 완료'}).length,2);}
-fireEvent.change(ui.getByLabelText('기간'),{target:{value:'날짜 없음'}});assert.equal(ui.getAllByRole('checkbox',{name:'샘플 수정 완료'}).length,1);
-fireEvent.click(ui.getAllByRole('button',{name:'샘플 수정 수정'})[0]);fireEvent.click(ui.getByRole('button',{name:'삭제'}));await waitFor(()=>assert.deepEqual(JSON.parse(localStorage.getItem('daru.preview.records.v1')!),[]));fireEvent.click(ui.getByRole('button',{name:'삭제 되돌리기'}));await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!).length,1));// Drag the restored item to tomorrow at 10:00, then stretch to noon.
-fireEvent.change(ui.getByLabelText('기간'),{target:{value:'전체'}});
-const transfer={value:'',setData(_t:string,v:string){this.value=v;},getData(){return this.value;},effectAllowed:''};
-fireEvent.click(ui.getByRole('button',{name:'설정'}));ui.container.querySelector('details')?.setAttribute('open','');fireEvent.click(ui.getByRole('button',{name:'시간표 확대'}));fireEvent.click(ui.getByRole('button',{name:'시간 접기'}));fireEvent.click(ui.getByRole('button',{name:'설정 닫기'}));
-assert.equal(ui.queryByTestId(`slot-${today()}-0`),null);
-fireEvent.dragStart(ui.getByRole('complementary',{name:'할 일 패널'}).querySelector('[draggable=true]')!,{dataTransfer:transfer});
-fireEvent.click(ui.getByRole('button',{name:'설정'}));ui.container.querySelector('details')?.setAttribute('open','');fireEvent.change(ui.getByLabelText('표시 시작'),{target:{value:'10'}});fireEvent.click(ui.getByRole('button',{name:'설정 닫기'}));
-fireEvent.drop(ui.getByTestId(`slot-${addDays(today(),1)}-10`),{dataTransfer:transfer});
-await waitFor(()=>{const x=JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0];assert.equal(x.date,addDays(today(),1));assert.equal(x.time,'10:00');});
-fireEvent.dragStart(ui.getByRole('button',{name:'샘플 수정 종료 조절'}),{dataTransfer:transfer});fireEvent.dragOver(ui.getByTestId(`slot-${addDays(today(),1)}-11`),{dataTransfer:transfer});assert.equal(ui.container.querySelector('.dragging-card .card-title span')?.textContent,'샘플 수정');assert.equal(ui.container.querySelector('.drag-caption,.drag-preview'),null);fireEvent.drop(ui.getByTestId(`slot-${addDays(today(),1)}-11`),{dataTransfer:transfer});
-await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].duration,120));fireEvent.dragStart(ui.getByRole('button',{name:'샘플 수정 시작 조절'}),{dataTransfer:transfer});fireEvent.drop(ui.getByTestId(`slot-${addDays(today(),1)}-11`),{dataTransfer:transfer});await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].time,'11:00'));fireEvent.dragStart(ui.getByRole('button',{name:'샘플 수정 시작 조절'}),{dataTransfer:transfer});fireEvent.drop(ui.getByTestId(`slot-${addDays(today(),1)}-10`),{dataTransfer:transfer});await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].duration,120));
-cleanup();ui=render(React.createElement(App));await waitFor(()=>assert.ok(ui.getAllByRole('checkbox',{name:'샘플 수정 완료'}).length>=1));fireEvent.click(ui.getByRole('button',{name:'설정'}));ui.container.querySelector('details')?.setAttribute('open','');fireEvent.change(ui.getByLabelText('표시 시작'),{target:{value:'10'}});fireEvent.click(ui.getByRole('button',{name:'설정 닫기'}));
-fireEvent.click(ui.getByRole('button',{name:'설정'}));ui.container.querySelector('details')?.setAttribute('open','');fireEvent.click(ui.getByRole('button',{name:'날짜별 아젠다'}));fireEvent.change(ui.getByLabelText('아젠다 날짜'),{target:{value:addDays(today(),1)}});assert.equal(ui.getAllByRole('button',{name:'샘플 수정 수정'}).length,2);assert.ok(ui.getAllByText(/10:00 · 예정 120분/).length>=1);
-fireEvent.click(ui.getByRole('button',{name:'5일'}));
-const heightBefore=(ui.container.querySelector('.calendar-scroll') as HTMLElement).style.getPropertyValue('--hour-height');fireEvent.wheel(ui.container.querySelector('.calendar-scroll')!,{ctrlKey:true,deltaY:-80});assert.notEqual((ui.container.querySelector('.calendar-scroll') as HTMLElement).style.getPropertyValue('--hour-height'),heightBefore);
-const chat=ui.getByLabelText('캔버스에서 바로 입력');chat.focus();fireEvent.compositionStart(chat);fireEvent.change(chat,{target:{value:'ㅎ'}});assert.ok(ui.getByText('빠른 채팅'));assert.equal(document.activeElement,chat);fireEvent.keyDown(chat,{key:'Enter',isComposing:true,keyCode:229});assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!).length,1);fireEvent.change(chat,{target:{value:'한글 샘플'}});fireEvent.compositionEnd(chat);fireEvent.keyDown(chat,{key:'Escape'});assert.equal(ui.queryByText('빠른 채팅'),null);assert.equal((chat as HTMLTextAreaElement).value,'한글 샘플');fireEvent.change(chat,{target:{value:'한글 샘플 저장'}});fireEvent.click(ui.getByRole('button',{name:'할 일 저장'}));await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!).length,2));
-Object.defineProperty(window,'innerHeight',{value:480,configurable:true});fireEvent(window,new window.Event('resize'));
-assert.ok(ui.container.querySelectorAll('.slot').length<=15);fireEvent.click(ui.getByRole('button',{name:'설정'}));ui.container.querySelector('details')?.setAttribute('open','');fireEvent.change(ui.getByLabelText('표시 시작'),{target:{value:'23'}});fireEvent.click(ui.getByRole('button',{name:'설정 닫기'}));assert.ok(ui.getByTestId(`slot-${today()}-23`));
-assert.ok(ui.getByRole('button',{name:'다음 할 일'}));fireEvent.click(ui.getByRole('button',{name:'다음 할 일'}));assert.ok(ui.getByRole('complementary').textContent?.includes('한글 샘플 저장'));
-fireEvent.click(ui.getByRole('button',{name:'오늘',exact:true} as any));assert.equal(ui.container.querySelectorAll('.day').length,1);assert.ok(ui.getByRole('heading',{name:/오늘 할 일/}));if(!ui.queryByText('빠른 채팅'))fireEvent.click(ui.getByRole('button',{name:'할 일 추가'}));assert.equal(ui.queryByRole('dialog'),null);fireEvent.change(ui.getByLabelText('캔버스에서 바로 입력'),{target:{value:'오늘 제목만 샘플'}});fireEvent.click(ui.getByRole('button',{name:'할 일 저장'}));await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!).length,3));fireEvent.click(ui.getByRole('button',{name:'5일',exact:true} as any));assert.equal(ui.container.querySelectorAll('.day').length,5);
-fireEvent.click(ui.getByRole('button',{name:'월간'}));assert.equal(ui.container.querySelectorAll('.month-day').length,42);fireEvent.click(ui.getByRole('button',{name:'통계'}));assert.ok(ui.getByText('실제 기록 없음'));
-cleanup();dom.window.close();
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {addDays, shortDate, today} from '../src/domain';
+
+const KEY = 'daru.preview.records.v1';
+type Row = {title: string; date: string; time: string; duration: number; done: boolean};
+const stored = () => JSON.parse(localStorage.getItem(KEY) || '[]') as Row[];
+const find = (title: string) => stored().find(x => x.title === title)!;
+
+test('browser preview: quick input, review, edit, keyboard move, complete, delete, views', async () => {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {url: 'https://daru-test.invalid', pretendToBeVisual: true});
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
+    localStorage: dom.window.localStorage, requestAnimationFrame: dom.window.requestAnimationFrame,
+  });
+  Object.defineProperty(globalThis, 'navigator', {value: dom.window.navigator, configurable: true});
+  Object.defineProperty(dom.window, 'innerWidth', {value: 1280, configurable: true});
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+
+  const React = await import('react');
+  const {render, fireEvent, waitFor, cleanup, within} = await import('@testing-library/react');
+  const {App} = await import('../src/App');
+  const t = today(), tomorrow = addDays(t, 1);
+
+  let ui = render(React.createElement(App));
+  await waitFor(() => assert.ok(!(ui.getByRole('button', {name: `${shortDate(t)} 10시 추가`}) as HTMLButtonElement).disabled));
+
+  // No pager bar; 5-day view by default.
+  assert.equal(ui.queryByText(/00:00–10:00/), null);
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, '5day');
+
+  // Clear input saves immediately.
+  const input = ui.container.querySelector<HTMLTextAreaElement>('#quick-input')!;
+  fireEvent.click(ui.getByRole('button', {name: '빠른 입력 열기'}));
+  fireEvent.change(input, {target: {value: '내일 오후 3시 샘플 회의'}});
+  fireEvent.click(ui.getByRole('button', {name: '할 일 저장'}));
+  await waitFor(() => assert.equal(find('샘플 회의')?.time, '15:00'));
+  assert.equal(find('샘플 회의').date, tomorrow);
+
+  // Ambiguous time stops for a short review and keeps the original text.
+  fireEvent.change(input, {target: {value: '내일 3시 샘플 운동'}});
+  fireEvent.keyDown(input, {key: 'Enter'});
+  const review = await waitFor(() => ui.getByRole('region', {name: '저장 전 확인'}));
+  assert.equal(stored().length, 1, 'nothing is saved before review');
+  fireEvent.click(within(review).getByRole('button', {name: /오전 3:00/}));
+  fireEvent.click(within(review).getByRole('button', {name: /1개 저장/}));
+  await waitFor(() => assert.equal(find('샘플 운동')?.time, '03:00'));
+
+  // Enter during Hangul composition never submits.
+  fireEvent.change(input, {target: {value: '샘플 메모'}});
+  fireEvent.keyDown(input, {key: 'Enter', isComposing: true, keyCode: 229});
+  assert.equal(stored().length, 2);
+  fireEvent.change(input, {target: {value: ''}});
+  fireEvent.keyDown(input, {key: 'Escape'});
+
+  // Records survive a restart.
+  cleanup();
+  ui = render(React.createElement(App));
+  await waitFor(() => assert.ok(ui.getAllByRole('button', {name: '샘플 회의 수정'}).length >= 1));
+
+  // Complete and undo.
+  assert.equal(ui.queryByRole('checkbox', {name: '샘플 회의 완료'}), null, 'events have no checkbox');
+  fireEvent.click(ui.getAllByRole('checkbox', {name: '샘플 운동 완료'})[0]);
+  await waitFor(() => assert.equal(find('샘플 운동').done, true));
+  fireEvent.click(ui.getByRole('button', {name: '되돌리기'}));
+  await waitFor(() => assert.equal(find('샘플 운동').done, false));
+
+  // The editor focuses the title, saves, and returns focus to the opener.
+  const opener = ui.container.querySelector<HTMLElement>('.ev .ev-body[aria-label="샘플 회의 수정"]')!;
+  opener.focus();
+  fireEvent.click(opener);
+  const title = ui.getByLabelText('제목') as HTMLInputElement;
+  await waitFor(() => assert.equal(document.activeElement, title));
+  fireEvent.change(title, {target: {value: '샘플 회의 수정됨'}});
+  fireEvent.click(ui.getByRole('button', {name: '저장'}));
+  await waitFor(() => assert.ok(find('샘플 회의 수정됨')));
+  await waitFor(() => assert.equal((document.activeElement as HTMLElement)?.getAttribute('aria-label'), '샘플 회의 수정됨 수정'));
+
+  // Keyboard moves match dragging: 15 minutes, length, and day.
+  const card = () => ui.container.querySelector<HTMLElement>('.ev .ev-body[aria-label="샘플 회의 수정됨 수정"]')!;
+  fireEvent.keyDown(card(), {key: 'ArrowDown', altKey: true});
+  await waitFor(() => assert.equal(find('샘플 회의 수정됨').time, '15:15'));
+  fireEvent.keyDown(card(), {key: 'ArrowDown', altKey: true, shiftKey: true});
+  await waitFor(() => assert.equal(find('샘플 회의 수정됨').duration, 75));
+  fireEvent.keyDown(card(), {key: 'ArrowRight', altKey: true});
+  await waitFor(() => assert.equal(find('샘플 회의 수정됨').date, addDays(tomorrow, 1)));
+
+  // Task panel filters.
+  const panel = ui.getByRole('complementary', {name: '할 일 패널'});
+  fireEvent.click(within(panel).getByRole('button', {name: '날짜 없음'}));
+  assert.equal(within(panel).queryByRole('checkbox', {name: '샘플 운동 완료'}), null);
+  fireEvent.click(within(panel).getByRole('button', {name: '전체'}));
+  assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
+
+  // Delete and undo.
+  fireEvent.click(within(panel).getByRole('button', {name: '샘플 운동 수정'}));
+  fireEvent.click(ui.getByRole('button', {name: '삭제'}));
+  await waitFor(() => assert.equal(stored().some(x => x.title === '샘플 운동'), false));
+  fireEvent.click(ui.getByRole('button', {name: '되돌리기'}));
+  await waitFor(() => assert.ok(find('샘플 운동')));
+
+  // T / W / M switch views; a date header opens that day's agenda.
+  fireEvent.keyDown(document.body, {key: 'w'});
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'week');
+  fireEvent.keyDown(document.body, {key: 'm'});
+  assert.equal(ui.container.querySelectorAll('.m-day').length, 42);
+  fireEvent.keyDown(document.body, {key: 't'});
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'day');
+  fireEvent.click(ui.getByRole('button', {name: /아젠다 열기$/}));
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'agenda');
+
+  // Zoom lives in the options popover and is remembered.
+  fireEvent.change(ui.getByLabelText('보기'), {target: {value: '5day'}});
+  fireEvent.click(ui.getByRole('button', {name: '시간표 보기 설정'}));
+  const height = () => JSON.parse(localStorage.getItem('daru.preview.prefs.v1') || '{}').hourHeight;
+  const before = height();
+  fireEvent.click(ui.getByRole('button', {name: '시간표 확대'}));
+  await waitFor(() => assert.notEqual(height(), before));
+
+  // Stats show only real records.
+  fireEvent.click(ui.getByRole('button', {name: '통계'}));
+  assert.ok(ui.getByText('실제 기록 없음'));
+
+  cleanup();
+  dom.window.close();
 });

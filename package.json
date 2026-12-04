@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc --noEmit && esbuild src/domain.ts --bundle --platform=node --format=esm --outfile=electron/domain.mjs && vite build",
     "start": "npm run build && electron .",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test --test-force-exit tests/*.test.ts",
     "pack:mac": "npm run build && electron-builder --mac dmg zip --publish never"
   },
   "build": {

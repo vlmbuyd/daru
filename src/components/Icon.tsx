@@ -1,0 +1,26 @@
+import React from 'react';
+
+const paths = {
+  calendar: 'M4 5.5h16v14H4z M4 10h16 M8 3.5v4 M16 3.5v4',
+  stats: 'M5 19v-6 M10 19V8 M15 19v-9 M20 19V5',
+  settings: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M13 5v4 M7 15v4',
+  chat: 'M5 5.5h14v10H10l-4 3.5v-3.5H5z',
+  close: 'M6 6l12 12 M18 6L6 18',
+  left: 'M14.5 6l-6 6 6 6',
+  right: 'M9.5 6l6 6-6 6',
+  sliders: 'M5 8h8 M17 8h2 M5 16h3 M12 16h7 M15 6v4 M10 14v4',
+  panel: 'M4 5.5h16v13H4z M15 5.5v13',
+  send: 'M5 12h13 M13 7l5 5-5 5',
+  plus: 'M12 6v12 M6 12h12',
+};
+
+export type IconName = keyof typeof paths;
+
+export function Icon({name, size = 18}: {name: IconName; size?: number}) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={paths[name]} />
+    </svg>
+  );
+}
