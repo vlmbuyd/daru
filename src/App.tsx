@@ -481,7 +481,6 @@ export function App() {
   return (
     <div className={`app${panelVisible ? ' with-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       <nav className="rail" aria-label="주요 메뉴">
-        <span className="brand" aria-hidden="true">다루</span>
         {([['calendar', '일정', 'calendar'], ['stats', '통계', 'stats']] as const).map(([id, label, icon]) => (
           <button type="button" key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
             <Icon name={icon} /><span>{label}</span>
