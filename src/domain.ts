@@ -316,12 +316,14 @@ export function changeTime(item: Item, mode: DragMode, date: string, minute: num
 // ---------------------------------------------------------------------------
 
 export const categories = {
-  공부: '#70879D',
-  취업: '#887998',
-  프로젝트: '#708D7C',
-  '생활·식사': '#9B876E',
-  미분류: '#899098',
+  공부: '#5B7FDB',
+  취업: '#9468D2',
+  프로젝트: '#3E9E78',
+  '생활·식사': '#DC8546',
+  미분류: '#8C939C',
 } as const;
+/** Earlier default colors; a saved palette still holding one follows the new default. */
+export const previousDefaults: Record<string, string> = {공부: '#70879D', 취업: '#887998', 프로젝트: '#708D7C', '생활·식사': '#9B876E', 미분류: '#899098'};
 export type CategoryColors = Record<string, string>;
 
 /** Older records used 생활 for 생활·식사. */

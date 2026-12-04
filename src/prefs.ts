@@ -1,4 +1,4 @@
-import {categories, taskFilters, type CategoryColors, type TaskFilter} from './domain';
+import {categories, previousDefaults, taskFilters, type CategoryColors, type TaskFilter} from './domain';
 
 /** Per-viewer view preferences. Records never live here. */
 export type GroupBy = '목록' | '태그' | '우선순위';
@@ -38,7 +38,7 @@ export function loadPrefs(): Prefs {
     if (taskFilters.includes(saved.filter)) next.filter = saved.filter;
     if (saved.palette && typeof saved.palette === 'object') {
       for (const [name, color] of Object.entries(saved.palette)) {
-        if (name in categories && typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)) next.palette[name] = color;
+        if (name in categories && typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) && color.toUpperCase() !== previousDefaults[name]) next.palette[name] = color;
       }
     }
     return next;

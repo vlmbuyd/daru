@@ -17,10 +17,10 @@ export function dateLabel(date: string) {
   return date.slice(0, 4) === t.slice(0, 4) ? shortDate(date) : `${date.slice(0, 4)}년 ${shortDate(date)}`;
 }
 
-/** Category text, so color is never the only signal. */
+/** On screen the category is shown by color only; screen readers still hear its name. */
 export function CategoryTag({item}: {item: Item}) {
   if (!item.category) return null;
-  return <span className="cat-tag">{categoryName(item.category)}</span>;
+  return <span className="sr-only">, {categoryName(item.category)}</span>;
 }
 
 /** Importance and deadline are shown apart from the category color. */
