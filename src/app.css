@@ -65,6 +65,8 @@ input[type=color] { width: 34px; height: 28px; padding: 2px; }
 .rail button:hover { color: #fff; background: #3a3e44; }
 .rail button[aria-current=page] { background: #f1efe9; color: #2b2e32; }
 .rail .rail-bottom { margin-top: auto; }
+.rail .rail-update { margin-top: auto; color: #f3c9b9; }
+.rail .rail-bottom.after-update { margin-top: 0; }
 
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px; min-width: 0; min-height: 0; }
 .app.with-panel .workspace { grid-template-columns: minmax(0, 1fr) clamp(236px, 21vw, 290px); }
@@ -371,3 +373,6 @@ select.compact:hover { border-color: var(--line-strong); }
   .quick-card { max-height: calc(100dvh - 20px); }
   .quick-log { max-height: 90px; }
 }
+
+.code { white-space: pre-wrap; word-break: break-all; max-width: 640px; margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: #ecebe6; color: var(--text); font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.mcp h3 { margin-top: 12px; }

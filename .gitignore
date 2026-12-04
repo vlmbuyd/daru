@@ -14,3 +14,6 @@ shortcut.json*
 # Local model registration and encrypted credentials
 chatgpt-host
 chatgpt-session.enc*
+
+# Generated from src/core.ts by npm run core
+electron/core.mjs

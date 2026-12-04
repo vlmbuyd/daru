@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {categories, today, type CategoryColors, type Item} from '../domain';
-import type {ModelStatus, ShortcutStatus, UpdateStatus} from '../storage';
+import type {McpInfo, ModelStatus, ShortcutStatus, UpdateStatus} from '../storage';
 
 type ModelProps = {
   status?: ModelStatus;
@@ -62,13 +62,14 @@ function ShortcutField() {
 }
 
 const updateLabels: Record<UpdateStatus['phase'], string> = {
-  disabled: '서명된 배포판에서만 자동 업데이트를 켜요.',
-  idle: '업데이트를 확인할 수 있어요.',
-  checking: '확인 중…',
-  downloading: '내려받는 중…',
+  disabled: '업데이트를 쓸 수 없어요.',
+  idle: '시작 뒤 잠시 후, 그리고 6시간마다 새 버전을 확인해요.',
+  checking: '확인하는 중이에요.',
+  downloading: '새 버전을 내려받아 확인하는 중이에요.',
   current: '최신 버전이에요.',
-  ready: '새 버전을 설치할 수 있어요.',
-  error: '업데이트를 확인하지 못했어요.',
+  ready: '새 버전을 설치할 준비가 됐어요.',
+  installing: '설치하는 중이에요. 곧 다시 열려요.',
+  error: '업데이트하지 못했어요.',
 };
 
 function UpdatesField({busy}: {busy: boolean}) {
@@ -85,11 +86,42 @@ function UpdatesField({busy}: {busy: boolean}) {
   if (!desktop) return <p className="muted">브라우저 미리보기에는 앱 업데이트가 없어요.</p>;
   return (
     <div>
-      {status && <p>버전 {status.version} · {updateLabels[status.phase]} {status.nextVersion ?? ''}</p>}
-      {status && ['idle', 'current', 'error'].includes(status.phase) &&
-        <button type="button" className="ghost small" onClick={() => void desktop.checkUpdates().then(setStatus)}>업데이트 확인</button>}
-      {status?.phase === 'ready' &&
-        <button type="button" className="primary small" disabled={busy} onClick={() => void desktop.installUpdate()}>재시작해서 설치</button>}
+      {status && <p>지금 버전 {status.version}{status.nextVersion ? `, 새 버전 ${status.nextVersion}` : ''}</p>}
+      {status && <p className={status.phase === 'error' ? 'error-text' : 'muted'} role="status">{updateLabels[status.phase]} {status.message ?? ''}</p>}
+      <div className="row">
+        {status && ['idle', 'current', 'error'].includes(status.phase) &&
+          <button type="button" className="ghost small" onClick={() => void desktop.checkUpdates().then(setStatus)}>지금 확인</button>}
+        {status?.phase === 'ready' &&
+          <button type="button" className="primary small" disabled={busy} onClick={() => void desktop.installUpdate()}>재시작해서 설치</button>}
+      </div>
+      <p className="muted">공개 GitHub 릴리스에서 이 Mac에 맞는 파일을 받아 체크섬, 앱 이름과 버전, 서명 무결성을 확인한 뒤에만 설치해요. Apple 공증은 받지 않은 빌드예요.</p>
+    </div>
+  );
+}
+
+/** Shows how to register the local MCP server with Claude Desktop and Claude Code. */
+function McpField() {
+  const desktop = window.daru;
+  const [info, setInfo] = useState<McpInfo>();
+  const [copied, setCopied] = useState('');
+  useEffect(() => { void desktop?.mcpInfo().then(setInfo).catch(() => {}); }, []);
+  if (!desktop) return <p className="muted">Mac 앱에서 연결 방법을 보여 줘요.</p>;
+  if (!info) return null;
+  const quote = (v: string) => `'${v.replaceAll("'", "'\\''")}'`;
+  const desktopConfig = JSON.stringify({mcpServers: {daru: {command: info.command, args: info.args, env: info.env}}}, null, 2);
+  const codeCommand = `claude mcp add daru ${Object.entries(info.env).map(([k, v]) => `--env ${k}=${quote(v)}`).join(' ')} -- ${[info.command, ...info.args].map(quote).join(' ')}`;
+  const copy = (label: string, value: string) => void navigator.clipboard.writeText(value).then(() => setCopied(label)).catch(() => setCopied(''));
+  return (
+    <div className="mcp">
+      <p className="muted">Claude Desktop과 Claude Code가 이 Mac에서 다루 기록을 읽고, 빠른 입력과 같은 규칙으로 추가, 수정, 완료할 수 있어요. 모호하거나 겹치는 입력은 저장하지 않고 Claude가 먼저 물어요. 삭제는 할 수 없어요. 기록은 이 Mac 밖으로 나가지 않아요.</p>
+      {!info.packaged && <p className="muted">지금은 개발 실행본이라 경로가 저장소를 가리켜요. 설치한 앱에서 다시 복사하세요.</p>}
+      <h3>Claude Code</h3>
+      <pre className="code">{codeCommand}</pre>
+      <button type="button" className="ghost small" onClick={() => copy('code', codeCommand)}>{copied === 'code' ? '복사했어요' : '명령 복사'}</button>
+      <h3>Claude Desktop</h3>
+      <p className="muted">설정 &gt; 개발자 &gt; 설정 편집에서 claude_desktop_config.json의 mcpServers에 넣으세요.</p>
+      <pre className="code">{desktopConfig}</pre>
+      <button type="button" className="ghost small" onClick={() => copy('desktop', desktopConfig)}>{copied === 'desktop' ? '복사했어요' : '설정 복사'}</button>
     </div>
   );
 }
@@ -180,7 +212,12 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
         </> : <p className="muted">Mac 앱에서 연결할 수 있어요.</p>}
         {model.message && <p role="status">{model.message}</p>}
         <h3>Claude 개인 구독</h3>
-        <p className="muted">연결하지 않았어요. 개인 구독(Pro, Max)으로 외부 앱이 모델을 부르는 공식 방법을 확인하지 못했어요. API 크레딧으로 몰래 대신하거나 세션 토큰을 재사용하지 않아요.</p>
+        <p className="muted">앱 안 대화에는 연결하지 않아요. Anthropic 문서는 앱이 Claude 로그인이나 세션 토큰을 직접 받거나 저장하는 것을 허용하지 않아요. 대신 Claude가 아래 MCP로 다루를 쓰는 방식은 Claude 앱의 로그인을 그대로 써요.</p>
+      </section>
+
+      <section aria-labelledby="set-mcp">
+        <h2 id="set-mcp">Claude에서 다루 쓰기 (MCP)</h2>
+        <McpField />
       </section>
 
       <section aria-labelledby="set-updates">

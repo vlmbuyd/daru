@@ -1,9 +1,10 @@
 import {validate, type Item} from './domain';
 
-export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'error'; version: string; nextVersion?: string};
+export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'installing' | 'error'; version: string; nextVersion?: string; message?: string};
 export type ModelStatus = {connected: boolean; pending: boolean; account?: string; persistent: boolean; remoteRevoked?: boolean};
 export type ChatMessage = {role: 'user' | 'assistant'; content: string};
 export type ShortcutStatus = {accelerator: string; ok: boolean; message: string};
+export type McpInfo = {command: string; args: string[]; env: Record<string, string>; packaged: boolean};
 
 declare global {
   interface Window {
@@ -16,6 +17,8 @@ declare global {
       getShortcut: () => Promise<ShortcutStatus>;
       setShortcut: (value: string) => Promise<ShortcutStatus>;
       onQuickOpen: (fn: () => void) => () => void;
+      onRecordsChanged: (fn: () => void) => () => void;
+      mcpInfo: () => Promise<McpInfo>;
       read: () => Promise<unknown>;
       write: (items: Item[]) => Promise<void>;
       location: () => Promise<string>;

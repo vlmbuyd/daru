@@ -75,6 +75,21 @@ export function App() {
       .then(x => { itemsRef.current = x; setItems(x); setReady(true); })
       .catch(e => showToast(`기록을 읽지 못했어요 · ${(e as Error).message}`, undefined, true));
     void storage.location().then(setLocation);
+    // Changes saved elsewhere (the local MCP server) show up without a restart.
+    return window.daru?.onRecordsChanged(() => {
+      storage.read().then(x => { itemsRef.current = x; setItems(x); }).catch(() => {});
+    });
+  }, []);
+
+  // Desktop only: show a rail button once a verified update is staged.
+  const [updateReady, setUpdateReady] = useState('');
+  useEffect(() => {
+    const desktop = window.daru;
+    if (!desktop) return;
+    const poll = () => void desktop.updates().then(u => setUpdateReady(u.phase === 'ready' ? u.nextVersion ?? '' : '')).catch(() => {});
+    poll();
+    const timer = window.setInterval(poll, 60000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -463,7 +478,13 @@ export function App() {
             <Icon name={icon} /><span>{label}</span>
           </button>
         ))}
-        <button type="button" className="rail-bottom" aria-label="설정" aria-current={section === 'settings' ? 'page' : undefined} onClick={() => setSection('settings')}>
+        {updateReady && (
+          <button type="button" className="rail-update" aria-label={`새 버전 ${updateReady} 설치하고 다시 열기`}
+            onClick={() => void window.daru?.installUpdate()}>
+            <Icon name="update" /><span>업데이트</span>
+          </button>
+        )}
+        <button type="button" className={`rail-bottom${updateReady ? ' after-update' : ''}`} aria-label="설정" aria-current={section === 'settings' ? 'page' : undefined} onClick={() => setSection('settings')}>
           <Icon name="settings" /><span>설정</span>
         </button>
       </nav>

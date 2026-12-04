@@ -20,17 +20,21 @@ Quick input: a small button at the bottom right, or start typing anywhere on the
 
 Task panel: 전체, 오늘, 이번 주, 날짜 없음, 시간 미정 filters; grouping by list, tag or priority; completed items folded away; collapsible. Categories are optional and colors are editable; deadline, priority and time state are shown apart from color.
 
+Local MCP server (`electron/mcp.cjs`, stdio) for Claude Desktop and Claude Code: `daru_list`, `daru_add`, `daru_update`, `daru_complete`. It uses the same rules as quick input (src/core.ts) and the same locked, conflict-checked store as the app, so neither side overwrites the other; the open app reloads when the file changes. No delete tool. Settings show the exact config to copy. Dev: `npm run mcp` with `DARU_DATA_DIR`.
+
 Stats: actual study minutes from records only, with planned study time shown separately and a four-week trend.
 
 Desktop data is stored in Electron userData/records.json with serialized atomic writes and one backup. The browser preview uses this browser's localStorage only. No encryption or cross-device synchronization is claimed. Desktop global shortcut defaults to CommandOrControl+Alt+Shift+D and can be recorded or removed in Settings.
 
 ## Verification
-Automated: date and Korean input parsing, review and all-or-nothing saves, fold-aware timeline geometry, model suggestion limits, file persistence, shortcut controller, update gating, and a jsdom flow covering quick input, review, restart, complete/undo, editor focus, keyboard move and resize, panel filters, delete/undo, T/W/M and zoom. Pointer drag, resize and panel drops were checked by hand in a browser with fake data. Still manual: macOS trackpad pinch, real Korean IME, global shortcut from another app, DMG install, signing and notarization, ChatGPT with a real account.
+Automated: date and Korean input parsing, review and all-or-nothing saves, fold-aware timeline geometry, model suggestion limits, file persistence, shortcut controller, update gating, and a jsdom flow covering quick input, review, restart, complete/undo, editor focus, keyboard move and resize, panel filters, delete/undo, T/W/M and zoom. Pointer drag, resize and panel drops were checked by hand in a browser with fake data; the packaged app, its MCP server and file sharing with MCP were checked with fake data. Still manual: macOS trackpad pinch, real Korean IME, global shortcut from another app, DMG install, signing and notarization, ChatGPT with a real account, an update through a real published release, Claude Desktop registration.
 
-## Releases and future integrations
-Branch pushes/PRs run CI. Version tags build unsigned macOS candidates. Draft release creation is gated by DARU_RELEASE_ENABLED and a release-review environment; configure required reviewers before enabling. No tag or release is created automatically by this source. Automatic updates are disabled until signed/notarized packages and an authenticated delivery path are verified. No long-lived tokens belong in the app.
+## Releases and updates
+Pushes run CI. A `v*` tag matching package.json builds ad-hoc signed arm64 and x64 DMG/ZIP plus SHA256SUMS.txt and creates a draft release. Installed apps see a release only after the owner publishes the draft.
 
-MCP command service, source-based scheduled review and notifications are not implemented. Model suggestions go through the same draft and review path that an MCP service should reuse. Model subscription compatibility must be verified through official supported integrations; do not substitute paid API usage or reuse browser session credentials.
+Unsigned builds update themselves (`electron/selfUpdate.cjs`): check the public GitHub releases feed (no token), pick `Daru-<version>-<arch>.zip`, verify SHA-256 from SHA256SUMS.txt in the same release, unpack, check bundle id, version and code signature integrity, then swap the bundle after quit and reopen, restoring the old bundle on failure. Drafts, prereleases and downgrades are ignored. This trusts the GitHub repository and TLS; it is weaker than Developer ID signing. Signed builds (`electron-builder.signed.cjs`, gated by `DARU_SIGNED_RELEASE_ENABLED` and Apple credentials) use electron-updater instead.
+
+Claude subscriptions: the app never collects or stores Claude.ai credentials or session tokens, per Anthropic's terms. Claude reaches Daru through the local MCP server with Claude's own login. Do not substitute paid API usage or reuse browser session credentials.
 
 Electron global shortcuts: https://www.electronjs.org/docs/latest/api/global-shortcut
 Electron context isolation: https://www.electronjs.org/docs/latest/tutorial/context-isolation/

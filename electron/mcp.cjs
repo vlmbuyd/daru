@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// Local MCP server (stdio) for Claude Desktop and Claude Code.
+// It reads and writes the same records.json as the Mac app, through the same
+// rules (src/core.ts) and the same locked, conflict-checked store.
+// Nothing is sent anywhere: the server only talks to the client that started it.
+const path = require('node:path');
+const os = require('node:os');
+const readline = require('node:readline');
+const {Store} = require('./storage.cjs');
+
+const DATA_DIR = process.env.DARU_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Daru');
+const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const store = new Store(DATA_DIR);
+const core = import('./core.mjs');
+
+const date = {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'};
+const TOOLS = [
+  {
+    name: 'daru_list',
+    description: '다루 일정과 할 일을 읽습니다. 기본 범위는 오늘부터 7일이고, 날짜 없는 할 일도 함께 돌려줍니다. 날짜는 Asia/Seoul 기준입니다.',
+    inputSchema: {type: 'object', additionalProperties: false, properties: {
+      from: date, to: date,
+      include_done: {type: 'boolean', description: '완료한 항목도 포함'},
+      include_undated: {type: 'boolean', description: '날짜 없는 항목 포함 (기본 true)'},
+      search: {type: 'string', description: '제목이나 태그에서 찾을 말'},
+    }},
+    annotations: {readOnlyHint: true},
+  },
+  {
+    name: 'daru_add',
+    description: '할 일, 일정, 메모를 추가합니다. text에 사용자가 쓴 한국어 문장을 줄마다 하나씩 넣으면 빠른 입력과 같은 규칙으로 해석합니다. 분명한 줄만 있으면 바로 저장하고, 날짜나 오전/오후가 모호하거나 시간이 겹치면 아무것도 저장하지 않고 확인할 내용을 돌려줍니다. 사용자에게 확인받은 뒤 items(구조화된 값)나 confirm: true로 다시 호출하세요. 기존 일정은 절대 옮기지 않습니다.',
+    inputSchema: {type: 'object', additionalProperties: false, properties: {
+      text: {type: 'string', description: '한 줄에 하나씩. 예: "내일 오후 3시 스터디 #공부"'},
+      items: {type: 'array', maxItems: 20, items: {type: 'object', additionalProperties: false, properties: {
+        title: {type: 'string'}, kind: {enum: ['task', 'event', 'note']}, date, time: {type: 'string', pattern: '^\\d{2}:\\d{2}$'},
+        duration: {type: 'integer', minimum: 15, maximum: 1440}, done: {type: 'boolean'},
+      }, required: ['title']}},
+      confirm: {type: 'boolean', description: '사용자가 경고를 보고 그대로 저장하기로 했을 때만 true'},
+    }},
+  },
+  {
+    name: 'daru_update',
+    description: 'id로 항목 하나를 바꿉니다. 바꿀 수 있는 값은 title, kind, date, time, duration, done입니다. 다른 일정과 겹치면 저장하지 않고 알려 주며, 사용자가 원할 때만 confirm: true로 다시 호출하세요.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['id', 'fields'], properties: {
+      id: {type: 'string'},
+      fields: {type: 'object', additionalProperties: false, properties: {
+        title: {type: 'string'}, kind: {enum: ['task', 'event', 'note']}, date, time: {type: 'string'},
+        duration: {type: 'integer', minimum: 15, maximum: 1440}, done: {type: 'boolean'},
+      }},
+      confirm: {type: 'boolean'},
+    }},
+  },
+  {
+    name: 'daru_complete',
+    description: 'id로 항목을 완료하거나(done 기본 true) 완료를 취소합니다.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['id'], properties: {id: {type: 'string'}, done: {type: 'boolean'}}},
+  },
+];
+
+const text = (value, isError = false) => ({content: [{type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)}], isError});
+
+async function write(run) {
+  let outcome;
+  try {
+    await store.update(items => { outcome = run(items); return outcome.saved ? outcome.next : undefined; });
+  } catch (error) {
+    return text(`저장하지 못했어요: ${error.message}`, true);
+  }
+  return text({saved: outcome.saved, message: outcome.message, items: outcome.items}, !outcome.saved && !outcome.items.length);
+}
+
+async function callTool(name, args = {}) {
+  const c = await core;
+  switch (name) {
+    case 'daru_list': return text(c.listItems(await store.read(), args));
+    case 'daru_add': return write(items => c.addItems(items, args));
+    case 'daru_update':
+      if (typeof args.id !== 'string' || !args.fields) return text('id와 fields가 필요해요.', true);
+      return write(items => c.updateItem(items, args.id, args.fields, args.confirm === true));
+    case 'daru_complete':
+      if (typeof args.id !== 'string') return text('id가 필요해요.', true);
+      return write(items => c.completeItem(items, args.id, args.done !== false));
+    default: return null;
+  }
+}
+
+async function handle(msg) {
+  const {id, method, params} = msg;
+  switch (method) {
+    case 'initialize': {
+      const asked = params?.protocolVersion;
+      return {
+        protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+        capabilities: {tools: {}},
+        serverInfo: {name: 'daru', version: require('../package.json').version},
+        instructions: '다루 일정 도구입니다. 저장 전 확인이 필요하다는 결과가 오면 사용자에게 보여 주고 답을 받은 뒤 다시 호출하세요.',
+      };
+    }
+    case 'ping': return {};
+    case 'tools/list': return {tools: TOOLS};
+    case 'tools/call': {
+      const result = await callTool(params?.name, params?.arguments);
+      if (!result) throw Object.assign(Error(`알 수 없는 도구: ${params?.name}`), {code: -32602});
+      return result;
+    }
+    default:
+      if (id === undefined) return undefined; // notification
+      throw Object.assign(Error(`지원하지 않는 메서드: ${method}`), {code: -32601});
+  }
+}
+
+const send = obj => process.stdout.write(JSON.stringify(obj) + '\n');
+const rl = readline.createInterface({input: process.stdin});
+const inflight = new Set();
+rl.on('line', line => {
+  const job = onLine(line);
+  inflight.add(job);
+  job.finally(() => inflight.delete(job));
+});
+async function onLine(line) {
+  if (!line.trim()) return;
+  let msg;
+  try { msg = JSON.parse(line); } catch { send({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}}); return; }
+  try {
+    const result = await handle(msg);
+    if (msg.id !== undefined && result !== undefined) send({jsonrpc: '2.0', id: msg.id, result});
+  } catch (error) {
+    if (msg.id !== undefined) send({jsonrpc: '2.0', id: msg.id, error: {code: error.code || -32603, message: error.message}});
+  }
+}
+// Finish pending saves before exiting when the client closes stdin.
+rl.on('close', () => { void Promise.allSettled([...inflight]).then(() => process.exit(0)); });

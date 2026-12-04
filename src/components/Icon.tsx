@@ -11,6 +11,7 @@ const paths = {
   sliders: 'M5 8h8 M17 8h2 M5 16h3 M12 16h7 M15 6v4 M10 14v4',
   panel: 'M4 5.5h16v13H4z M15 5.5v13',
   send: 'M5 12h13 M13 7l5 5-5 5',
+  update: 'M12 4v11 M7.5 10.5 12 15l4.5-4.5 M5 19.5h14',
   plus: 'M12 6v12 M6 12h12',
 };
 

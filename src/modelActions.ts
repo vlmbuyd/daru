@@ -12,13 +12,13 @@ export const MAX_ACTIONS = 5;
 
 type RawAction = {op?: unknown; id?: unknown; fields?: unknown};
 
-export function actionToDraft(action: RawAction, shared: Item[], all: Item[], index = 0): Draft | undefined {
+export function actionToDraft(action: RawAction, shared: Item[], all: Item[], index = 0, source = 'ChatGPT 제안'): Draft | undefined {
   const target = typeof action.id === 'string' ? shared.find(item => item.id === action.id) : undefined;
   if (action.op !== 'create' && (action.op !== 'update' || !target)) return undefined;
   const fields = action.fields as Record<string, unknown> | undefined;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length
     || Object.keys(fields).some(key => !(EDITABLE_FIELDS as readonly string[]).includes(key))) return undefined;
-  const base = action.op === 'create' ? {...blank(), source: 'ChatGPT 제안'} : target!;
+  const base = action.op === 'create' ? {...blank(), source} : target!;
   const item = {...base, ...fields, source: base.source} as Item;
   try { validate([item]); } catch { return undefined; }
   const warnings = overlaps(item, all) ? [OVERLAP] : [];
