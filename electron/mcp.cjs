@@ -8,7 +8,7 @@ const os = require('node:os');
 const readline = require('node:readline');
 const {Store} = require('./storage.cjs');
 
-const DATA_DIR = process.env.DARU_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Daru');
+const DATA_DIR = process.env.DARU_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'daru-desktop');
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const store = new Store(DATA_DIR);
 const core = import('./core.mjs');
