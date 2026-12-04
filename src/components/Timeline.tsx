@@ -3,6 +3,7 @@ import {
   addDays, changeTime, clock, endTime, layoutDay, longDate, minutes, nowMinutes, shortDate, today, weekdayName,
   type CategoryColors, type Item,
 } from '../domain';
+import {Icon} from './Icon';
 import {FOLD_HEIGHT, inFold, type Fold, type Scale} from '../timeline';
 import type {Drag} from '../useDrag';
 import {CategoryTag, Flags, toneStyle} from './cards';
@@ -22,7 +23,7 @@ type Props = {
   onToggleDone: (item: Item) => void;
   onAgenda: (date: string) => void;
   onNudge: (next: Item, before: Item) => void;
-  onUnfold: () => void;
+  onToggleFold: () => void;
   onZoom: (hourHeight: number) => void;
 };
 
@@ -243,7 +244,13 @@ export function Timeline(props: Props) {
   return (
     <div className="timeline" style={{'--hour': `${scale.hourHeight}px`, '--sbw': `${scrollbar}px`, '--allday-rows': alldayRows} as React.CSSProperties}>
       <div className="tl-head" style={columns}>
-        <div className="tl-corner" />
+        <div className="tl-corner">
+          <button type="button" className="fold-toggle" aria-pressed={fold.folded}
+            aria-label={`${fold.start}시–${fold.end}시 ${fold.folded ? '펼치기' : '접기'}`} title={`새벽 ${fold.start}–${fold.end}시 ${fold.folded ? "펼치기" : "접기"}`}
+            onClick={props.onToggleFold}>
+            <Icon name={fold.folded ? 'unfold' : 'fold'} size={15} />
+          </button>
+        </div>
         {dates.map(d => (
           <div key={d} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
             <button type="button" className="day-link" aria-label={`${longDate(d)} 아젠다 열기`} onClick={() => props.onAgenda(d)}>
@@ -298,7 +305,7 @@ export function Timeline(props: Props) {
                     }} />
                 ))}
                 {scale.active &&
-                  <button type="button" className="fold-band" style={{top: scale.y(fold.start * 60), height: FOLD_HEIGHT}} onClick={props.onUnfold}
+                  <button type="button" className="fold-band" style={{top: scale.y(fold.start * 60), height: FOLD_HEIGHT}} onClick={props.onToggleFold}
                     aria-label={`${fold.start}시–${fold.end}시 펼치기, 숨긴 일정 ${hidden}개`}>
                     {fold.start}–{fold.end}시{hidden ? ` · ${hidden}개` : ''}
                   </button>}

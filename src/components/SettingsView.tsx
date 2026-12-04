@@ -174,15 +174,14 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
       <section aria-labelledby="set-keys">
         <h2 id="set-keys">앱 안 단축키</h2>
         <dl className="keys">
-          <dt>T</dt><dd>오늘 일간</dd>
-          <dt>W</dt><dd>주간</dd>
-          <dt>M</dt><dd>월간</dd>
-          <dt>← →</dt><dd>이전·다음 기간</dd>
-          <dt>글자 입력</dt><dd>빠른 입력 열기</dd>
+          <dt>아무 글자</dt><dd>빠른 입력을 열고 그대로 이어서 입력</dd>
+          <dt>⌘1 ~ ⌘5</dt><dd>일간, 5일, 주간, 월간, 아젠다</dd>
+          <dt>⌘T</dt><dd>오늘로 이동</dd>
+          <dt>← →</dt><dd>이전, 다음 기간 (입력 칸이 비어 있을 때)</dd>
           <dt>⌥ ↑ ↓</dt><dd>선택한 일정 15분 이동 (⇧ 함께 누르면 길이 조절)</dd>
           <dt>⌥ ← →</dt><dd>선택한 일정 하루 이동</dd>
         </dl>
-        <p className="muted">입력 칸에 글자가 있거나 한글을 조합하는 중에는 단축키가 동작하지 않아요.</p>
+        <p className="muted">글자 키는 모두 입력에 쓰여요. 한글 자판에서도 ⌘ 단축키는 그대로 동작해요. 새벽 시간은 시간표 왼쪽 위 버튼으로 접어요.</p>
       </section>
 
       <section aria-labelledby="set-model">

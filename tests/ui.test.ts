@@ -101,13 +101,23 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   fireEvent.click(ui.getByRole('button', {name: '되돌리기'}));
   await waitFor(() => assert.ok(find('샘플 운동')));
 
-  // T / W / M switch views; a date header opens that day's agenda.
-  fireEvent.keyDown(document.body, {key: 'w'});
+  // Plain letters (even t, w, m) start quick input; ⌘ + digit switches views by physical key.
+  fireEvent.keyDown(document.body, {key: 'm', code: 'KeyM'});
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, '5day');
+  assert.equal(ui.getByRole('button', {name: '빠른 입력 닫기'}).getAttribute('aria-expanded'), 'true');
+  fireEvent.keyDown(ui.container.querySelector('#quick-input')!, {key: 'Escape'});
+  fireEvent.keyDown(document.body, {key: '3', code: 'Digit3', metaKey: true});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'week');
-  fireEvent.keyDown(document.body, {key: 'm'});
+  fireEvent.keyDown(document.body, {key: 'ㅡ', code: 'Digit4', metaKey: true});
   assert.equal(ui.container.querySelectorAll('.m-day').length, 42);
-  fireEvent.keyDown(document.body, {key: 't'});
+  fireEvent.keyDown(ui.container.querySelector('#quick-input')!, {key: '1', code: 'Digit1', ctrlKey: true});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'day');
+
+  // The corner button folds the early hours and the band unfolds them.
+  fireEvent.click(ui.getByRole('button', {name: '0시–7시 접기'}));
+  assert.ok(ui.getByRole('button', {name: /0시–7시 펼치기, 숨긴 일정/}));
+  fireEvent.click(ui.getByRole('button', {name: '0시–7시 펼치기'}));
+  assert.equal(ui.queryByRole('button', {name: /0시–7시 펼치기, 숨긴 일정/}), null);
   fireEvent.click(ui.getByRole('button', {name: /아젠다 열기$/}));
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'agenda');
 

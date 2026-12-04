@@ -13,6 +13,8 @@ const paths = {
   send: 'M5 12h13 M13 7l5 5-5 5',
   update: 'M12 4v11 M7.5 10.5 12 15l4.5-4.5 M5 19.5h14',
   plus: 'M12 6v12 M6 12h12',
+  fold: 'M8 4.5l4 4 4-4 M8 19.5l4-4 4 4 M5 12h14',
+  unfold: 'M8 8l4-4 4 4 M8 16l4 4 4-4',
 };
 
 export type IconName = keyof typeof paths;

@@ -32,8 +32,8 @@ type Props = {
   onSaveReview: () => void;
   onToggleModel: () => void;
   onToggleShare: () => void;
-  /** Single-key shortcuts while the input is closed and empty. Returns true when handled. */
-  onShortcut: (key: string) => boolean;
+  /** ⌘ shortcuts, plus arrows while the input is closed and empty (idle). Returns true when handled. */
+  onShortcut: (e: KeyboardEvent, idle: boolean) => boolean;
 };
 
 /**
@@ -49,7 +49,7 @@ export function QuickChat(props: Props) {
   function keyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     const native = e.nativeEvent;
     if (native.isComposing || composing.current || e.keyCode === 229) return;
-    if (!open && !text && !e.metaKey && !e.ctrlKey && !e.altKey && props.onShortcut(e.key)) {
+    if (props.onShortcut(native, !open && !text)) {
       e.preventDefault();
       return;
     }

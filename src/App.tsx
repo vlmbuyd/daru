@@ -28,6 +28,8 @@ const MODES: CalendarMode[] = ['day', '5day', 'week', 'month', 'agenda'];
 const MODE_KEYS: Partial<Record<CalendarMode, string>> = {day: 'T', week: 'W', month: 'M'};
 const isTimeline = (mode: CalendarMode) => mode === 'day' || mode === '5day' || mode === 'week';
 const coarsePointer = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+export type KeyLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
+const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'week', Digit4: 'month', Digit5: 'agenda'};
 const editable = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input,textarea,select,[contenteditable="true"]');
 const unitLabel: Record<CalendarMode, string> = {day: '날', '5day': '5일', week: '주', month: '달', agenda: '주'};
 
@@ -63,6 +65,7 @@ export function App() {
   const [modelMessage, setModelMessage] = useState('');
 
   const setPref = (patch: Partial<Prefs>) => setPrefs(p => ({...p, ...patch}));
+  const toggleFold = () => setPrefs(p => ({...p, folded: !p.folded}));
   useEffect(() => savePrefs(prefs), [prefs]);
 
   // ---------------------------------------------------------------- records
@@ -176,16 +179,21 @@ export function App() {
     setModeState('agenda');
   }
 
-  const shortcut = (key: string) => {
-    if (section !== 'calendar') return false;
-    switch (key) {
-      case 't': case 'T': setModeState('day'); setAnchor(today()); setOptionsOpen(false); return true;
-      case 'w': case 'W': setMode('week'); return true;
-      case 'm': case 'M': setMode('month'); return true;
-      case 'ArrowLeft': navigate(-1); return true;
-      case 'ArrowRight': navigate(1); return true;
-      default: return false;
+  // Letters and digits without ⌘ always start quick input, so view shortcuts
+  // use ⌘ (Ctrl elsewhere), matched by physical key so the Korean layout works too.
+  // Plain arrows only act when quick input is closed and empty (idle).
+  const shortcut = (e: KeyLike, idle: boolean) => {
+    if (section !== 'calendar' || e.altKey || e.shiftKey) return false;
+    if (e.metaKey || e.ctrlKey) {
+      const view = VIEW_KEYS[e.code];
+      if (view) { setMode(view); return true; }
+      if (e.code === 'KeyT') { goToday(); setOptionsOpen(false); return true; }
+      return false;
     }
+    if (!idle) return false;
+    if (e.key === 'ArrowLeft') { navigate(-1); return true; }
+    if (e.key === 'ArrowRight') { navigate(1); return true; }
+    return false;
   };
 
   useEffect(() => {
@@ -206,12 +214,13 @@ export function App() {
   latest.current = {shortcut, editing, quickOpen, quickText, review, section};
 
   useEffect(() => {
-    // Typing while a button or the canvas has focus goes to quick input; T/W/M switch views.
+    // Typing while a button or the canvas has focus goes to quick input; ⌘ + key runs a shortcut.
     const onKey = (e: KeyboardEvent) => {
       const s = latest.current;
-      if (s.editing || e.defaultPrevented || editable(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (s.editing || e.defaultPrevented || editable(e.target)) return;
       if ((e.target as HTMLElement)?.closest?.('[role=dialog],.settings,.options')) return;
-      if (!e.isComposing && s.shortcut(e.key)) { e.preventDefault(); return; }
+      if (!e.isComposing && s.shortcut(e, true)) { e.preventDefault(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const printable = (e.key.length === 1 && e.key !== ' ') || e.key === 'Process' || e.keyCode === 229;
       if (!printable || s.section === 'settings') return;
       setQuickOpen(true);
@@ -457,7 +466,7 @@ export function App() {
           </div>
         )}
         <label className="sr-only" htmlFor="view-mode">보기</label>
-        <select id="view-mode" className="view-select" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
+        <select id="view-mode" className="view-select" title="보기 바꾸기 (⌘1 일간, ⌘2 5일, ⌘3 주간, ⌘4 월간, ⌘5 아젠다)" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
           {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{MODE_KEYS[m] ? ` (${MODE_KEYS[m]})` : ''}</option>)}
         </select>
         {!prefs.panelOpen && (
@@ -501,7 +510,7 @@ export function App() {
                   window.requestAnimationFrame(() => window.requestAnimationFrame(() =>
                     document.querySelector<HTMLElement>(`[data-item-id="${next.id}"] .ev-body`)?.focus({preventScroll: true})));
                 }}
-                onUnfold={() => setPref({folded: false})} onZoom={h => setPref({hourHeight: h})} />
+                onToggleFold={toggleFold} onZoom={h => setPref({hourHeight: h})} />
             )}
             {mode === 'month' && <MonthView month={anchor.slice(0, 7)} items={items} palette={prefs.palette} onAgenda={openAgenda} onOpen={x => openEditor(x)} />}
             {mode === 'agenda' && <AgendaView dates={dates} focus={agendaFocus} items={items} palette={prefs.palette} busy={busy} ready={ready}
