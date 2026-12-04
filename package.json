@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && npm run core && vite build",
     "start": "npm run build && electron .",
     "test": "npm run core && tsx --test --test-force-exit tests/*.test.ts",
-    "pack:mac": "npm run build && electron-builder --mac dmg zip --publish never",
+    "pack:mac": "npm run build && electron-builder --mac --arm64 --x64 --publish never",
     "core": "esbuild src/core.ts --bundle --platform=node --format=esm --outfile=electron/core.mjs",
     "mcp": "npm run core && node electron/mcp.cjs"
   },
