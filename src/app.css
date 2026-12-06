@@ -57,12 +57,17 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 input, select, textarea { background: rgba(255, 255, 255, 0.72); border: 1px solid var(--line-strong); border-radius: 9px; padding: 6px 9px; min-width: 0; transition: border-color 0.15s, box-shadow 0.15s; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: rgba(95, 127, 208, 0.7); box-shadow: 0 0 0 3px rgba(95, 127, 208, 0.16); }
 select { appearance: none; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, #7a7e84 50%), linear-gradient(135deg, #7a7e84 50%, transparent 50%); background-position: calc(100% - 13px) 52%, calc(100% - 9px) 52%; background-size: 4px 4px; background-repeat: no-repeat; }
-input[type=checkbox] { appearance: none; display: inline-grid; place-content: center; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; border: 1.5px solid rgba(30, 34, 46, 0.3); border-radius: 5px; background: rgba(255, 255, 255, 0.75); cursor: pointer; }
-input[type=checkbox]::after { content: ""; width: 7px; height: 4px; margin-top: -2px; border: solid #fff; border-width: 0 0 1.7px 1.7px; transform: rotate(-45deg) scale(0); transition: transform 0.14s ease-out; }
-input[type=checkbox]:checked { background: var(--text); border-color: var(--text); }
+/* Checkboxes are frosted glass. --chk is the accent: the item's category color
+   on cards and task rows, a quiet slate elsewhere. Checked boxes keep the glass
+   and only tint it, so finished items never turn into dark dots. */
+input[type=checkbox] { --chk: #5d6678; appearance: none; display: inline-grid; place-content: center; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; border: 1px solid color-mix(in srgb, var(--chk) 34%, rgba(255, 255, 255, 0.5)); border-radius: 5px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.55)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(28, 32, 48, 0.07); -webkit-backdrop-filter: blur(6px) saturate(160%); backdrop-filter: blur(6px) saturate(160%); cursor: pointer; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
+input[type=checkbox]::after { content: ""; width: 7px; height: 4px; margin-top: -2px; border: solid var(--chk); border-width: 0 0 1.8px 1.8px; border-radius: 0 0 0 1px; transform: rotate(-45deg) scale(0); transition: transform 0.14s ease-out; }
+input[type=checkbox]:checked { border-color: color-mix(in srgb, var(--chk) 42%, rgba(255, 255, 255, 0.4)); background: linear-gradient(180deg, color-mix(in srgb, var(--chk) 12%, rgba(255, 255, 255, 0.92)), color-mix(in srgb, var(--chk) 24%, rgba(255, 255, 255, 0.6))); }
 input[type=checkbox]:checked::after { transform: rotate(-45deg) scale(1); }
-input[type=checkbox]:hover:not(:checked) { border-color: rgba(30, 34, 46, 0.5); }
-.task input[type=checkbox], .ev-check, .ag-row > input[type=checkbox] { border-radius: 50%; }
+input[type=checkbox]:hover:not(:checked) { border-color: color-mix(in srgb, var(--chk) 62%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 3px color-mix(in srgb, var(--chk) 12%, transparent); }
+input[type=checkbox]:hover:not(:checked)::after { transform: rotate(-45deg) scale(0.85); opacity: 0.35; }
+input[type=checkbox]:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(95, 127, 208, 0.22); }
+.task input[type=checkbox], .ev input.ev-check, .ag-row > input[type=checkbox] { --chk: var(--c-bd); border-radius: 50%; }
 input[type=color] { width: 34px; height: 28px; padding: 2px; }
 
 .ghost { background: rgba(255, 255, 255, 0.55); border: 1px solid var(--line); border-radius: 9px; padding: 6px 11px; }
@@ -156,9 +161,8 @@ input[type=color] { width: 34px; height: 28px; padding: 2px; }
 .ev.is-compact .ev-title { -webkit-line-clamp: 1; flex: 0 1 auto; }
 .ev.is-compact .ev-meta { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin: 0; }
 .ev.is-compact .ev-meta .flag { display: none; }
-.ev-check { position: absolute; top: 5px; right: 5px; width: 14px; height: 14px; border-color: color-mix(in srgb, var(--c-fg) 40%, transparent); background: rgba(255, 255, 255, 0.6); }
-.ev-check:checked { background: var(--c-fg); border-color: var(--c-fg); }
-.ev.is-compact .ev-check { top: 50%; transform: translateY(-50%); }
+.ev input.ev-check { position: absolute; top: 5px; right: 5px; width: 15px; height: 15px; }
+.ev.is-compact input.ev-check { top: 50%; transform: translateY(-50%); }
 .ev.is-done .ev-title { text-decoration: line-through; }
 .ev.is-done { opacity: 0.62; }
 .ev-grip { position: absolute; left: 0; right: 0; height: 7px; z-index: 2; cursor: ns-resize; }
@@ -224,8 +228,6 @@ select.compact:hover { border-color: var(--line-strong); }
 .task + .task { margin-top: 2px; }
 .task:hover { background: rgba(255, 255, 255, 0.75); box-shadow: 0 1px 4px rgba(28, 32, 48, 0.06); }
 .task input { margin-top: 2px; }
-.task input[type=checkbox] { border-color: var(--c-bd); background: color-mix(in srgb, var(--c-bg) 60%, white); }
-.task input[type=checkbox]:checked { background: var(--c-bd); border-color: var(--c-bd); }
 .task-title { display: grid; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: inherit; }
 .task-name { font-size: 13.5px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-meta { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11.5px; color: var(--muted); }
