@@ -1,40 +1,185 @@
-# Daru / 다루
+# 다루
 
-Local-first React + TypeScript + Electron calendar prototype. macOS is the target platform. Browser storage is a separate test adapter and does not synchronize with desktop data.
+다루는 할 일과 일정을 한 화면에서 관리하는 Mac 앱입니다. 떠오른 일을 바로 적으면 날짜와 시간을 읽어 시간표에 넣고, 시간표에서 끌어서 일정을 만들거나 바꿀 수 있습니다. Claude와 Codex에서도 MCP로 다루의 일정을 읽고 추가할 수 있습니다.
 
-## Run
-Node.js 24:
-```sh
-npm ci
-npm test
-npm start
+[최신 버전 내려받기](https://github.com/vlmbuyd/daru/releases/latest) | [이번 버전 릴리스 노트](RELEASE-NOTES.md) | [지난 릴리스 전체 보기](https://github.com/vlmbuyd/daru/releases)
+
+## 새 버전 소식
+
+### 0.3.1 (2026-12-06)
+
+- 완료한 항목의 체크 표시가 검은색으로 칠해지던 문제를 고쳤습니다. 체크박스는 반투명 유리 질감이 되었고, 완료하면 분류 색 체크가 그려집니다.
+
+### 0.3.0 (2026-12-06)
+
+- 시간표 빈 칸을 끌어서 그 시간 범위로 일정을 만듭니다.
+- 시간표 왼쪽 위 버튼으로 새벽 시간대를 접고 펼칩니다.
+- 보기 단축키를 ⌘1~⌘5로, 오늘로 가기를 ⌘T로 바꿨습니다.
+- 화면을 유리 질감의 밝은 디자인으로 바꾸고, 분류는 이름 없이 색으로만 구분합니다.
+
+### 0.2.0 (2026-12-04)
+
+- 일간, 5일, 주간, 월간, 아젠다 보기를 한 페이지로 합쳤습니다.
+- 빠른 입력, 할 일 패널, 공부 시간 통계, Claude MCP 연결, 자동 업데이트를 넣었습니다.
+
+## 주요 기능
+
+### 빠른 입력
+
+화면 어디서든 글자를 치기 시작하면 입력 창이 열립니다. `내일 오후 3시 스터디 #공부`처럼 쓰면 날짜, 시간, 분류를 읽어 바로 저장합니다.
+
+오전인지 오후인지, 어느 날인지 모호하거나 다른 일정과 시간이 겹치면 원문을 그대로 둔 채 저장하기 전에 확인을 받습니다. 여러 줄을 한 번에 넣으면 모두 저장하거나 하나도 저장하지 않으며, 겹침을 피하려고 기존 일정의 시간을 바꾸지 않습니다.
+
+다른 앱을 쓰는 중에도 전역 단축키 ⌘⌥⇧D로 빠른 입력을 열 수 있습니다. 단축키는 설정에서 바꾸거나 끌 수 있습니다.
+
+### 시간표
+
+- 빈 칸을 누르면 그 시간에 한 시간짜리 일정을 만들고, 누른 채 끌면 끈 범위만큼 만듭니다. 시간은 15분 단위로 맞춰지고, 끄는 중에 Esc를 누르면 취소됩니다.
+- 카드를 끌면 날짜와 시간이 바뀌고, 카드 위 끝과 아래 끝을 끌면 시작과 종료 시간이 바뀝니다.
+- 할 일 패널의 항목을 시간표나 종일 줄에 놓으면 그 시간에 일정이 잡힙니다.
+- 트랙패드 핀치, Ctrl+휠, 보기 설정의 +와 − 버튼으로 시간 칸 높이를 바꿉니다.
+- 새벽 시간대는 시간표 왼쪽 위 버튼으로 접습니다.
+- 시간이 겹치는 일정은 나란히 놓입니다.
+
+### 보기
+
+오른쪽 위 목록이나 단축키로 보기를 바꿉니다. 날짜 머리를 누르면 그날의 아젠다가 열립니다.
+
+| 보기 | 보여 주는 것 |
+|---|---|
+| 일간 | 하루 시간표 |
+| 5일 (기본) | 5일 시간표 |
+| 주간 | 일주일 시간표 |
+| 월간 | 한 달 달력. 일정, 중요, 마감 항목만 보이고 나머지는 칸 아래 개수를 눌러 확인합니다. |
+| 아젠다 | 날짜별 목록 |
+
+### 할 일 패널
+
+오른쪽 패널에서 할 일을 전체, 오늘, 이번 주, 날짜 없음, 시간 미정으로 거르고, 목록, 태그, 중요도로 묶어 봅니다. 완료한 항목은 아래에 접혀 있고, 패널도 접을 수 있습니다.
+
+### 분류 색
+
+공부, 취업, 프로젝트 같은 분류마다 색이 있고, 카드는 이름 없이 색으로만 구분합니다. 색은 설정에서 바꿉니다. 마감과 중요 표시는 분류 색과 따로 보입니다.
+
+### 공부 시간 통계
+
+실제로 기록한 공부 시간만 셉니다. 시간표에 잡아 둔 공부 시간은 예정으로 따로 보여 주고, 최근 4주의 공부 시간 변화도 함께 보여 줍니다.
+
+### ChatGPT와 대화
+
+설정에서 ChatGPT 구독 계정으로 로그인하면 앱 안에서 대화로 일정을 정리할 수 있습니다. 모델은 한 번에 최대 다섯 개의 변경을 제안하고, 사용자가 확인한 변경만 저장합니다.
+
+## 단축키
+
+| 키 | 동작 |
+|---|---|
+| 아무 글자 | 빠른 입력을 열고 이어서 입력 |
+| ⌘1 ~ ⌘5 | 일간, 5일, 주간, 월간, 아젠다 |
+| ⌘T | 오늘로 이동 |
+| ← → | 이전, 다음 기간 (입력 칸이 비어 있을 때) |
+| ⌥ ↑ ↓ | 선택한 일정을 15분씩 이동 (⇧를 함께 누르면 길이 조절) |
+| ⌥ ← → | 선택한 일정을 하루씩 이동 |
+| ⌘⌥⇧D | 다른 앱에서 빠른 입력 열기 (설정에서 변경) |
+
+글자 키는 모두 빠른 입력에 쓰이므로 글자 하나짜리 단축키는 없습니다. ⌘ 단축키는 한글 자판에서도 동작합니다.
+
+## 설치
+
+1. [최신 릴리스](https://github.com/vlmbuyd/daru/releases/latest)에서 Mac에 맞는 DMG를 받습니다. Apple Silicon Mac은 `arm64`, Intel Mac은 `x64`입니다.
+2. DMG를 열고 Daru를 Applications 폴더에 끌어다 놓습니다. 자동 업데이트는 Applications처럼 쓰기 가능한 폴더에 설치했을 때만 동작합니다.
+3. Apple 공증을 받지 않은 빌드라 처음 열 때 macOS가 실행을 막습니다. 시스템 설정 > 개인정보 보호 및 보안에서 다루의 '그래도 열기'를 한 번 누르면 됩니다.
+
+## 업데이트
+
+앱은 켠 뒤 잠시 후와 6시간마다 새 버전이 있는지 확인합니다. 바로 확인하려면 설정 > 앱 업데이트에서 '지금 확인'을 누릅니다.
+
+새 버전을 찾으면 내려받은 파일의 체크섬, 앱 이름과 버전, 서명 무결성을 검사합니다. 검사를 통과하면 왼쪽 메뉴에 업데이트 버튼이 생기고, 누르면 앱이 새 버전으로 바뀐 뒤 다시 열립니다. 교체에 실패하면 이전 버전으로 되돌리며, 업데이트해도 기록은 지워지지 않습니다.
+
+## Claude와 Codex에서 다루 쓰기
+
+다루 앱에는 MCP 서버가 들어 있어서 Claude와 Codex가 다루의 일정과 할 일을 직접 읽고 쓸 수 있습니다. 앱과 같은 기록 파일을 쓰기 때문에 앱을 켜 둔 채 Claude나 Codex가 바꾸면 화면에도 바로 반영되고, 서로의 변경을 덮어쓰지 않습니다.
+
+| 도구 | 하는 일 |
+|---|---|
+| `daru_list` | 일정과 할 일 읽기 (기본은 오늘부터 7일) |
+| `daru_add` | 할 일, 일정, 메모 추가 |
+| `daru_update` | 항목 하나의 제목, 날짜, 시간 등 바꾸기 |
+| `daru_complete` | 완료 표시와 완료 취소 |
+
+삭제 도구는 없습니다. 날짜나 오전, 오후가 모호하거나 다른 일정과 겹치면 저장하지 않고 확인할 내용을 먼저 돌려주므로, Claude나 Codex가 사용자에게 물어본 뒤 저장합니다.
+
+연결 설정은 앱의 설정 > Claude에서 다루 쓰기 (MCP)에서도 복사할 수 있습니다. `/Applications`에 설치했다면 아래 설정을 그대로 씁니다.
+
+Claude Code는 터미널에서 다음 명령을 실행합니다.
+
+```bash
+claude mcp add daru --scope user \
+  -e ELECTRON_RUN_AS_NODE=1 \
+  -e "DARU_DATA_DIR=$HOME/Library/Application Support/daru-desktop" \
+  -- /Applications/Daru.app/Contents/MacOS/Daru /Applications/Daru.app/Contents/Resources/app.asar/electron/mcp.cjs
 ```
-`npm run build` validates types and builds. `npm run pack:mac` on macOS prepares arm64/x64 DMG and ZIP candidates. No signing or notarization credentials are included. Native installation is not yet verified.
 
-## Features
-One schedule page with a view dropdown: day, 5-day (default), week, month and agenda. T opens today's day view, W the week, M the month; ← → move by period. Shortcuts are ignored while an input has text or Hangul is composing. Asia/Seoul dates, Korean labels.
+Codex는 다음 명령을 실행합니다.
 
-Timeline: opens near the current time and scrolls in one place (no hour pager). Click a slot to add, drag a card to move it, drag its top or bottom edge to change start or end, drop a panel task onto a slot or the all-day row to schedule it. Cards keep their look while dragging. Alt+arrows move by 15 minutes or a day; Alt+Shift+arrows change the length. Pinch, Ctrl+wheel or the +/− buttons change hour height; an hour range can be folded. Overlapping items sit side by side. The month view shows events, important items and deadlines, with a per-item toggle; every other item is reachable through the day's agenda.
+```bash
+codex mcp add daru \
+  --env ELECTRON_RUN_AS_NODE=1 \
+  --env "DARU_DATA_DIR=$HOME/Library/Application Support/daru-desktop" \
+  -- /Applications/Daru.app/Contents/MacOS/Daru /Applications/Daru.app/Contents/Resources/app.asar/electron/mcp.cjs
+```
 
-Quick input: a small button at the bottom right, or start typing anywhere on the canvas (the first Hangul jamo is kept). Clear lines save immediately. Ambiguous dates or AM/PM, missing dates and overlaps stop for a short review that keeps the original text. Multi-line input is saved all at once or not at all. Existing items are never moved to resolve a conflict.
+Claude 데스크톱 앱은 설정 > 개발자 > 설정 편집에서 `claude_desktop_config.json`의 `mcpServers`에 아래 항목을 넣고 앱을 다시 켭니다. `<사용자 이름>`은 Mac 사용자 이름으로 바꿉니다.
 
-Task panel: 전체, 오늘, 이번 주, 날짜 없음, 시간 미정 filters; grouping by list, tag or priority; completed items folded away; collapsible. Categories are optional and colors are editable; deadline, priority and time state are shown apart from color.
+```json
+{
+  "mcpServers": {
+    "daru": {
+      "command": "/Applications/Daru.app/Contents/MacOS/Daru",
+      "args": ["/Applications/Daru.app/Contents/Resources/app.asar/electron/mcp.cjs"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "DARU_DATA_DIR": "/Users/<사용자 이름>/Library/Application Support/daru-desktop"
+      }
+    }
+  }
+}
+```
 
-Local MCP server (`electron/mcp.cjs`, stdio) for Claude Desktop and Claude Code: `daru_list`, `daru_add`, `daru_update`, `daru_complete`. It uses the same rules as quick input (src/core.ts) and the same locked, conflict-checked store as the app, so neither side overwrites the other; the open app reloads when the file changes. No delete tool. Settings show the exact config to copy. Dev: `npm run mcp` with `DARU_DATA_DIR`.
+다루는 Claude 로그인 정보나 세션 토큰을 받거나 저장하지 않습니다. Anthropic 약관이 다른 앱이 Claude 로그인을 대신 받는 방식을 허용하지 않기 때문에, Claude가 자기 로그인으로 다루 MCP를 부르는 방식만 씁니다.
 
-Stats: actual study minutes from records only, with planned study time shown separately and a four-week trend.
+## 데이터 저장 위치
 
-Desktop data is stored in Electron userData/records.json with serialized atomic writes and one backup. The browser preview uses this browser's localStorage only. No encryption or cross-device synchronization is claimed. Desktop global shortcut defaults to CommandOrControl+Alt+Shift+D and can be recorded or removed in Settings.
+기록은 이 Mac의 `~/Library/Application Support/daru-desktop/records.json`에 저장됩니다. 저장할 때마다 새 파일을 다 쓴 뒤에 기존 파일과 교체하므로 저장 도중 꺼져도 파일이 깨지지 않고, 직전 기록을 백업으로 하나 둡니다. 다른 기기와 동기화하거나 암호화하지는 않으며, 설정에서 JSON으로 내보낼 수 있습니다.
 
-## Verification
-Automated: date and Korean input parsing, review and all-or-nothing saves, fold-aware timeline geometry, model suggestion limits, file persistence, shortcut controller, update gating, and a jsdom flow covering quick input, review, restart, complete/undo, editor focus, keyboard move and resize, panel filters, delete/undo, ⌘1–⌘5 view keys (plain letters always go to quick input), early-hours fold and zoom. Pointer drag, resize and panel drops were checked by hand in a browser with fake data; the packaged app, its MCP server and file sharing with MCP were checked with fake data. Still manual: macOS trackpad pinch, real Korean IME, global shortcut from another app, DMG install, signing and notarization, ChatGPT with a real account, an update through a real published release, Claude Desktop registration.
+## 개발
 
-## Releases and updates
-Pushes run CI. A `v*` tag matching package.json builds ad-hoc signed arm64 and x64 DMG/ZIP plus SHA256SUMS.txt and creates a draft release. Installed apps see a release only after the owner publishes the draft.
+Node.js 24를 기준으로 합니다.
 
-Unsigned builds update themselves (`electron/selfUpdate.cjs`): check the public GitHub releases feed (no token), pick `Daru-<version>-<arch>.zip`, verify SHA-256 from SHA256SUMS.txt in the same release, unpack, check bundle id, version and code signature integrity, then swap the bundle after quit and reopen, restoring the old bundle on failure. Drafts, prereleases and downgrades are ignored. This trusts the GitHub repository and TLS; it is weaker than Developer ID signing. Signed builds (`electron-builder.signed.cjs`, gated by `DARU_SIGNED_RELEASE_ENABLED` and Apple credentials) use electron-updater instead.
+```bash
+npm ci      # 의존성 설치
+npm test    # 테스트
+npm start   # 빌드한 뒤 Electron 앱 실행
+```
 
-Claude subscriptions: the app never collects or stores Claude.ai credentials or session tokens, per Anthropic's terms. Claude reaches Daru through the local MCP server with Claude's own login. Do not substitute paid API usage or reuse browser session credentials.
+| 명령 | 하는 일 |
+|---|---|
+| `npx vite` | 브라우저 미리보기 |
+| `npm run build` | 타입 검사와 빌드 |
+| `npm run pack:mac` | arm64, x64용 DMG와 ZIP 만들기 (서명, 공증 없음) |
+| `npm run mcp` | MCP 서버만 실행. `DARU_DATA_DIR`로 데이터 폴더를 지정합니다. |
 
-Electron global shortcuts: https://www.electronjs.org/docs/latest/api/global-shortcut
-Electron context isolation: https://www.electronjs.org/docs/latest/tutorial/context-isolation/
+브라우저 미리보기는 그 브라우저의 localStorage만 쓰며 Mac 앱의 기록과 이어지지 않습니다.
+
+## 배포
+
+1. `package.json`의 버전을 올리고, `RELEASE-NOTES.md`와 이 문서의 새 버전 소식에 바뀐 점을 적습니다.
+2. 버전과 같은 `v*` 태그를 올리면 CI가 테스트를 돌리고 arm64, x64용 DMG와 ZIP, `SHA256SUMS.txt`를 만들어 초안 릴리스에 올립니다.
+3. 초안을 공개하면 설치된 앱들이 새 버전을 받습니다. 초안과 사전 릴리스는 받지 않습니다.
+
+지금 빌드는 Apple 개발자 서명 대신 애드혹 서명을 쓰고, GitHub 저장소와 HTTPS 연결을 믿는 방식으로 업데이트합니다. Apple 서명 자격 증명이 생기면 `DARU_SIGNED_RELEASE_ENABLED=true`와 `electron-builder.signed.cjs`로 서명, 공증된 빌드를 만들고 electron-updater로 업데이트할 수 있습니다.
+
+## 확인한 범위
+
+자동 테스트가 입력 해석, 저장 규칙, 시간표 끌기와 접기, 단축키, 업데이트 검증, MCP 프로토콜, 앱과 MCP의 동시 저장을 확인합니다. 설치한 앱이 0.3.0에서 0.3.1로 실제로 자동 업데이트되는 것도 확인했습니다.
+
+아직 직접 확인하지 못한 것은 트랙패드 핀치, 다른 앱에서 전역 단축키로 빠른 입력 열기, Apple 서명과 공증입니다.
