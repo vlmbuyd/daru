@@ -2,7 +2,7 @@
 
 [최신 버전 다운로드](https://github.com/vlmbuyd/daru/releases/latest) | [이전 버전 다운로드](https://github.com/vlmbuyd/daru/releases)
 
-## 0.13.0 (2026-12-09)
+## 0.13.1 (2026-12-09)
 
 ### 아침에 오늘 할 일 정리하기
 

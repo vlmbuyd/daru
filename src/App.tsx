@@ -157,7 +157,9 @@ export function App() {
   }, []);
 
   useUndoKeys((message, error) => showToast(message, undefined, error));
-  useEffect(() => {
+  // Persist in the same React commit. Other windows may read the new label as soon as
+  // the editor disappears, before passive effects would normally run.
+  React.useLayoutEffect(() => {
     if (savePrefs(prefs) === false) showToast('설정을 저장하지 못했어요. 앱을 닫으면 바꾼 설정이 사라져요.', undefined, true);
   }, [prefs, showToast]);
 

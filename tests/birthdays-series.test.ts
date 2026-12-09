@@ -84,12 +84,15 @@ test('editor stages a category, saves a series and undoes both. Birthdays are se
     click('4회 저장');
     await waitFor(() => assert.ok(!ui.queryByRole('dialog')));
     const key = read()[0].category!;
+    assert.ok(key.startsWith('custom:'));
     assert.equal(loadPrefs().categoryLabels[key],'스피치');
     assert.equal(read().length,4);
     assert.ok(read().every(x => x.category === key));
     undo();
-    await waitFor(() => assert.deepEqual(read(),[entry]));
-    assert.equal(loadPrefs().categoryLabels[key],undefined);
+    await waitFor(() => {
+      assert.deepEqual(read(),[entry]);
+      assert.equal(loadPrefs().categoryLabels[key],undefined);
+    });
     fireEvent.click(ui.getByRole('button',{name:'생일 관리'}));
     fireEvent.click(ui.getByRole('button',{name:'생일 추가'}));
     fireEvent.change(ui.getByLabelText('이름'),{target:{value:'새봄'}});
