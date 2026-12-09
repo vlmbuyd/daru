@@ -263,7 +263,72 @@ else app.whenReady().then(async () => {
       note.show();
     }
   }
-  const reminderTimer = setInterval(() => void remind(), 30000);
+  const reminderTimer = setInterval(() => { void remind(); void runRoutines(); }, 30000);
+
+  // ---------------------------------------------------------------- memory and routines
+  // profile.json holds what Daru remembers about the person and their routines;
+  // the MCP server reads the same file so every AI sees the same memory.
+  const profileFile = dataFile('profile.json');
+  const pendingRoutines = [];
+  async function loadProfile() {
+    const {cleanProfile, emptyProfile} = await import('./core.mjs');
+    const raw = await readJson(profileFile);
+    return raw ? cleanProfile(raw) : emptyProfile();
+  }
+  let profileWrite = Promise.resolve();
+  const saveProfile = value => (profileWrite = profileWrite.then(() => writeJson(profileFile, value)).catch(() => {}));
+  ipcMain.handle('profile:get', async e => { trusted(e); return loadProfile(); });
+  ipcMain.handle('profile:set', async (e, value) => {
+    trusted(e);
+    const {cleanProfile} = await import('./core.mjs');
+    const clean = cleanProfile(value);
+    // A routine may have run while this window held an older copy: keep the later run.
+    const current = await loadProfile();
+    for (const r of clean.routines) {
+      const ran = current.routines.find(x => x.id === r.id)?.lastRun;
+      if (ran && (!r.lastRun || ran > r.lastRun)) r.lastRun = ran;
+    }
+    await saveProfile(clean);
+    for (const w of windows()) if (w.webContents !== e.sender) w.webContents.send('profile:changed');
+    return clean;
+  });
+  ipcMain.handle('routine:pending', e => { trusted(e); return pendingRoutines.splice(0); });
+
+  function deliver(fired) {
+    const target = win && !win.isDestroyed() && !win.webContents.isLoading() ? win : chatWin && !chatWin.isDestroyed() ? chatWin : null;
+    if (target) target.webContents.send('routine:fired', fired);
+    else pendingRoutines.push(fired);
+  }
+
+  let routinesBusy = false;
+  async function runRoutines() {
+    if (routinesBusy) return;
+    routinesBusy = true;
+    try {
+      const {dueSlot, routineNotice} = await import('./core.mjs');
+      const profile = await loadProfile();
+      const now = seoulNow();
+      const due = profile.routines.map(r => ({r, at: dueSlot(r, now.date, now.minutes)})).filter(x => x.at);
+      if (!due.length) return;
+      let items = [];
+      try { items = await store.read(); } catch {}
+      for (const {r, at} of due) {
+        r.lastRun = at;
+        deliver({id: r.id, at});
+        if (r.notify && Notification.isSupported()) {
+          const {title, body} = routineNotice(r, items, now.date, now.minutes);
+          const note = new Notification({title, body});
+          note.on('click', () => showMain(() => win.webContents.send('chat:open')));
+          note.show();
+        }
+      }
+      await saveProfile(profile);
+      for (const w of windows()) w.webContents.send('profile:changed');
+    } catch { /* try again next tick */ } finally {
+      routinesBusy = false;
+    }
+  }
+  setTimeout(() => void runRoutines(), 4000);
 
   app.on('will-quit', () => { globalShortcut.unregisterAll(); fs.unwatchFile(store.file); clearInterval(reminderTimer); });
 

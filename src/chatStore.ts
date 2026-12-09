@@ -17,6 +17,8 @@ export type ChatEntry = {
   chips?: Chip[];
   error?: boolean;
   proactive?: boolean;
+  /** Which routine run said this, so it is said once. */
+  routine?: string;
 };
 
 // One conversation shared by the main window and the floating chat window (same origin, same storage).

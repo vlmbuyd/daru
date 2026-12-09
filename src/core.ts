@@ -10,6 +10,7 @@ import {actionToDraft, EDITABLE_FIELDS} from './modelActions';
 
 export {validate, EDITABLE_FIELDS};
 export {AGENT_RULES, organize, plan, urgency, urgencyLabel} from './rules';
+export {addMemory, cleanProfile, dueSlot, emptyProfile, profileForAgent, routineNotice} from './profile';
 import {organize, plan, urgency, urgencyLabel} from './rules';
 
 const SOURCE = 'Claude (MCP)';

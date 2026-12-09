@@ -5,6 +5,8 @@ import {describeDraft} from '../modelActions';
 import {briefingText, loadChoice, moveBacklog, organizeAll, runAgent, saveChoice, undoChanges, type Choice, type Option} from '../agent';
 import {clearChat, pushChat, updateChat, useChat, type ChatEntry, type Chip} from '../chatStore';
 import {Icon} from './Icon';
+import {addMemory} from '../profile';
+import {useProfile} from '../useProfile';
 
 type Props = {
   variant: 'panel' | 'window';
@@ -21,7 +23,7 @@ type Props = {
   children?: React.ReactNode;
 };
 
-const STARTERS = ['오늘 브리핑해 줘', '못 끝낸 일 오늘로 옮겨 줘', '내일 일정 알려줘', '분류 정리해 줘'];
+const STARTERS = ['오늘 브리핑해 줘', '못 끝낸 일 오늘로 옮겨 줘', '내일 일정 알려줘', '기억해: 나는 오전에 집중이 잘 돼'];
 
 function useOptions() {
   const [options, setOptions] = useState<Option[]>([{provider: 'local', model: '', label: '다루 (모델 없이)'}]);
@@ -54,6 +56,7 @@ export function AgentChat(props: Props) {
   const {variant, items, save} = props;
   const log = useChat();
   const options = useOptions();
+  const {ref: profileRef, save: saveProfile} = useProfile();
   const [choice, setChoice] = useState<Choice>(loadChoice);
   const [text, setText] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -81,6 +84,7 @@ export function AgentChat(props: Props) {
     }
     pushChat({role: 'agent', text, by: reply.by, changes, undo, chips: reply.chips, error});
     if (reply.review) setReview({drafts: reply.review, input});
+    if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
   }
 
   async function send(raw = text) {
@@ -92,7 +96,7 @@ export function AgentChat(props: Props) {
     pushChat({role: 'user', text: input});
     setThinking(true);
     try {
-      await finish(await runAgent(input, itemsRef.current, current, history, current.provider === 'local' ? '다루' : current.label), input);
+      await finish(await runAgent(input, itemsRef.current, current, history, current.provider === 'local' ? '다루' : current.label, profileRef.current), input);
     } finally {
       setThinking(false);
       inputRef.current?.focus({preventScroll: true});

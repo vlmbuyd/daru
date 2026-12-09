@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {categories, today, type CategoryColors, type Item} from '../domain';
+import {MemoryField} from './MemoryField';
 import type {ClaudeStatus, McpInfo, ModelStatus, Reminders, ShortcutName, ShortcutStatus, UpdateStatus} from '../storage';
 
 type ModelProps = {
@@ -180,6 +181,11 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
   return (
     <div className="settings">
       <h1>설정</h1>
+
+      <section aria-labelledby="set-memory">
+        <h2 id="set-memory">다루가 기억하는 나</h2>
+        <MemoryField items={items} />
+      </section>
 
       <section aria-labelledby="set-data">
         <h2 id="set-data">저장 위치</h2>

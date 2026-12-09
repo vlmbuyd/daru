@@ -222,7 +222,7 @@ export const hm = (m: number) => {
 export const hours = (m: number) => m >= 600 ? `${Math.round(m / 6) / 10}시간` : hm(m);
 export const clockWord = (m: number) => {
   const h = Math.floor(m / 60) % 24, mm = m % 60;
-  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${mm ? ` ${mm}분` : ''}`;
+  return `${h === 0 ? '밤' : h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${mm ? ` ${mm}분` : ''}`;
 };
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 /** Whether a Korean word ends in a final consonant, for 과/와 and 이었/였. */

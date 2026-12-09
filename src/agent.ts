@@ -8,6 +8,7 @@ import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './com
 import {describeDraft, readSuggestion} from './modelActions';
 import {backlog, byTime, organize, plan, urgency, urgencyLabel} from './rules';
 import type {ChatEntry, Chip, Undo} from './chatStore';
+import {profileForAgent, type Profile, type Routine} from './profile';
 
 export type Provider = 'local' | 'chatgpt' | 'claude';
 export type Choice = {provider: Provider; model: string};
@@ -34,6 +35,8 @@ export type AgentReply = {
   chips?: Chip[];
   review?: Draft[];
   error?: boolean;
+  /** A fact the person asked Daru to remember. */
+  remember?: string;
 };
 
 const span = (x: Item) => x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : '시간 미정';
@@ -112,6 +115,7 @@ const BRIEF = /브리핑|요약|오늘.*(할\s?일|일정|계획|뭐)|뭐\s?(해
 const TOMORROW = /내일.*(일정|할\s?일|계획|뭐)/;
 const BACKLOG = /(밀린|못\s?(한|끝낸)|미완료|지난).*(옮|가져|정리|넣)/;
 const ORGANIZE = /(자동\s?)?분류(해|좀|정리)/;
+const REMEMBER = /^\s*(?:기억해(?:\s?줘)?|기억할\s?것|메모리)\s*[:：]?\s*(.+)$/s;
 
 function listDay(items: Item[], date: string, label: string) {
   const list = items.filter(x => x.date === date && x.kind !== 'note' && !x.done).sort(byTime);
@@ -130,7 +134,7 @@ export function agentRecords(items: Item[], now = today()) {
   return picked.sort((a, b) => Math.abs(Date.parse(a.date || now) - Date.parse(now)) - Math.abs(Date.parse(b.date || now) - Date.parse(now)));
 }
 
-function payloadFor(input: string, items: Item[], now: string) {
+function payloadFor(input: string, items: Item[], now: string, profile?: Profile) {
   const records = agentRecords(items, now);
   const clock = nowMinutes();
   const stamp = `${now} ${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')} (${weekdayName(now)})`;
@@ -138,10 +142,12 @@ function payloadFor(input: string, items: Item[], now: string) {
     category: x.category ?? '미분류', ...(x.priority === '높음' ? {priority: '높음'} : {}),
     ...(x.date && x.date < now && !x.done && x.kind === 'task' ? {backlog: urgencyLabel(urgency(x, now))} : {})});
   let shared = records;
-  let text = JSON.stringify({request: input, now: stamp, records: shared.map(shape)});
+  const about = profile ? profileForAgent(profile) : {};
+  const build = () => JSON.stringify({request: input, now: stamp, ...about, records: shared.map(shape)});
+  let text = build();
   while (text.length > 26000 && shared.length > 10) {
     shared = shared.slice(0, Math.floor(shared.length * 0.8));
-    text = JSON.stringify({request: input, now: stamp, records: shared.map(shape)});
+    text = build();
   }
   return {text, shared};
 }
@@ -162,11 +168,11 @@ function apply(items: Item[], drafts: Draft[]): Pick<AgentReply, 'next' | 'undo'
   }
 }
 
-export async function runAgent(input: string, items: Item[], choice: Choice, history: ChatEntry[], label = ''): Promise<AgentReply> {
+export async function runAgent(input: string, items: Item[], choice: Choice, history: ChatEntry[], label = '', profile?: Profile): Promise<AgentReply> {
   const now = today();
   const desktop = window.daru;
   if (choice.provider !== 'local' && desktop) {
-    const {text, shared} = payloadFor(input, items, now);
+    const {text, shared} = payloadFor(input, items, now, profile);
     const past = history.filter(e => !e.error && !e.proactive).slice(-8).map(e => ({
       role: e.role === 'user' ? 'user' as const : 'assistant' as const, content: e.text.slice(0, 2000),
     }));
@@ -184,6 +190,8 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   }
 
   // Daru on its own.
+  const remember = input.match(REMEMBER)?.[1]?.trim();
+  if (remember) return {text: `기억할게요. 설정 > 다루가 기억하는 나에서 보고 고칠 수 있어요.\n· ${remember}`, by: '다루', remember};
   if (BRIEF.test(input)) return {...briefingText(items, now), by: '다루'};
   if (TOMORROW.test(input)) return {text: listDay(items, addDays(now, 1), '내일'), by: '다루'};
   if (BACKLOG.test(input)) {
@@ -217,4 +225,28 @@ export function undoChanges(current: Item[], undo: Undo) {
     ...current.filter(x => !undo.added.includes(x.id)).map(x => map.get(x.id) ?? x),
     ...undo.previous.filter(p => !current.some(x => x.id === p.id)),
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Routines: what the agent says when one runs
+// ---------------------------------------------------------------------------
+
+export function routineMessage(r: Routine, items: Item[], now = today(), clock = nowMinutes()): {text: string; chips: Chip[]} {
+  if (r.action === 'brief') {
+    const b = briefingText(items, now, clock);
+    return {text: `‘${r.title}’ 시간이에요.\n${b.text}`, chips: b.chips};
+  }
+  if (r.action === 'backlog') {
+    const p = plan(items, now, clock);
+    const left = [...p.open, ...p.backlog];
+    if (!left.length) return {text: `‘${r.title}’ 시간이에요. 오늘 할 일을 모두 끝냈어요. 수고했어요!`, chips: []};
+    const lines = [`‘${r.title}’ 시간이에요. 아직 남은 일이 ${left.length}개예요.`,
+      ...left.slice(0, 6).map(x => `· ${x.title}${x.date < now ? ` (${daysLate(x.date, now)}일 지남)` : ''}`)];
+    return {text: lines.join('\n'), chips: [
+      {label: '내일로 미루고 정리해 줘', prompt: '오늘 못 끝낸 일을 급한 순서대로 내일 이후 빈 시간에 다시 배치해 줘'},
+      {label: '급한 일 오늘로', action: 'move-backlog'},
+    ]};
+  }
+  if (r.action === 'ask') return {text: `‘${r.title}’ 시간이에요.${r.text ? `\n${r.text}` : ''}`, chips: r.text ? [{label: '지금 하기', prompt: r.text}] : []};
+  return {text: r.text ? `${r.title}\n${r.text}` : `‘${r.title}’ 시간이에요.`, chips: []};
 }

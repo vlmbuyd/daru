@@ -6,6 +6,8 @@ export type ChatMessage = {role: 'user' | 'assistant'; content: string};
 export type ShortcutStatus = {accelerator: string; ok: boolean; message: string};
 export type McpInfo = {command: string; args: string[]; env: Record<string, string>; packaged: boolean};
 
+import {cleanProfile, emptyProfile, type Profile} from './profile';
+
 export type ClaudeStatus = {available: boolean; models: {id: string; name: string}[]};
 export type Reminders = {on: boolean; lead: number};
 export type ShortcutName = 'chat' | 'today';
@@ -31,6 +33,11 @@ declare global {
       openChat: () => Promise<void>;
       hideWindow: () => Promise<void>;
       onRecordsChanged: (fn: () => void) => () => void;
+      getProfile: () => Promise<Profile>;
+      setProfile: (value: Profile) => Promise<Profile>;
+      onProfileChanged: (fn: () => void) => () => void;
+      onRoutineFired: (fn: (fired: {id: string; at: string}) => void) => () => void;
+      pendingRoutines: () => Promise<{id: string; at: string}[]>;
       mcpInfo: () => Promise<McpInfo>;
       read: () => Promise<unknown>;
       write: (items: Item[]) => Promise<void>;
@@ -63,4 +70,32 @@ export const storage = {
     return window.daru ? window.daru.location() : '이 브라우저의 localStorage (미리보기 전용)';
   },
   desktop: () => !!window.daru,
+};
+
+// ---------------------------------------------------------------------------
+// Profile (memory and routines): profile.json on the Mac, this browser in the preview.
+// ---------------------------------------------------------------------------
+const PROFILE_KEY = 'daru.preview.profile.v1';
+const PROFILE_EVENT = 'daru-profile';
+
+export const profileStore = {
+  async read(): Promise<Profile> {
+    if (window.daru) return cleanProfile(await window.daru.getProfile());
+    try {
+      const raw = localStorage.getItem(PROFILE_KEY);
+      return raw ? cleanProfile(JSON.parse(raw)) : emptyProfile();
+    } catch { return emptyProfile(); }
+  },
+  async write(value: Profile): Promise<Profile> {
+    const clean = cleanProfile(value);
+    if (window.daru) return window.daru.setProfile(clean);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+    window.dispatchEvent(new Event(PROFILE_EVENT));
+    return clean;
+  },
+  onChange(fn: () => void) {
+    if (window.daru) return window.daru.onProfileChanged(fn);
+    window.addEventListener(PROFILE_EVENT, fn);
+    return () => window.removeEventListener(PROFILE_EVENT, fn);
+  },
 };

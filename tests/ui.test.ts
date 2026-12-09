@@ -203,6 +203,28 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   assert.equal(ui.container.querySelectorAll('.flow-col').length, 7);
   assert.equal(ui.container.querySelectorAll('.grass-cells .y-cell').length, 53 * 7);
 
+  // Routines: defaults are listed, can be paused, and new ones are added.
+  fireEvent.click(ui.getByRole('button', {name: '루틴'}));
+  await waitFor(() => assert.ok(ui.getByRole('button', {name: '아침 오늘 할 일 브리핑 루틴 편집'})));
+  const profile = () => JSON.parse(localStorage.getItem('daru.preview.profile.v1') || '{}');
+  fireEvent.click(ui.getByRole('switch', {name: '아침 오늘 할 일 브리핑 켜기'}));
+  await waitFor(() => assert.equal(profile().routines.find((x: {id: string}) => x.id === 'morning-brief').on, false));
+  fireEvent.click(ui.getByRole('button', {name: /새 루틴/}));
+  const editor = ui.getByRole('complementary', {name: '새 루틴'});
+  fireEvent.change(within(editor).getByLabelText('이름'), {target: {value: '샘플 스트레칭'}});
+  fireEvent.click(within(editor).getByRole('radio', {name: '요일 지정'}));
+  fireEvent.change(within(editor).getByLabelText('알림 내용'), {target: {value: '일어나서 스트레칭'}});
+  fireEvent.click(within(editor).getByRole('button', {name: '추가'}));
+  await waitFor(() => assert.ok(profile().routines.some((x: {title: string; days: number[]}) => x.title === '샘플 스트레칭' && x.days.join() === '1,2,3,4,5')));
+  assert.ok(ui.getByText(/평일 오전 9:00/));
+
+  // Memory: what the person writes is kept and shown in settings; the chat can add to it too.
+  fireEvent.click(ui.getByRole('button', {name: '설정'}));
+  fireEvent.change(ui.getByLabelText('기억할 것'), {target: {value: '샘플 오전 집중'}});
+  fireEvent.click(ui.getByRole('button', {name: '기억하기'}));
+  await waitFor(() => assert.ok(profile().memory.some((m: {text: string}) => m.text === '샘플 오전 집중')));
+  assert.ok(ui.getByText('샘플 오전 집중'));
+
   cleanup();
   dom.window.close();
 });

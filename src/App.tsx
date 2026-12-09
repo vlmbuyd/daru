@@ -1,10 +1,13 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, datesTitle, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
-import {greeting, organizeAll} from './agent';
+import {greeting, organizeAll, routineMessage} from './agent';
+import {dueSlot, refreshMemory, shouldRelearn, type Routine} from './profile';
+import {useProfile} from './useProfile';
+import {RoutinesView} from './components/RoutinesView';
 import {loadChat, pushChat} from './chatStore';
 import {playDone} from './sound';
 import {storage, type ModelStatus} from './storage';
@@ -24,7 +27,7 @@ import {StatsView} from './components/StatsView';
 import {SettingsView} from './components/SettingsView';
 import {dateLabel, toneStyle} from './components/cards';
 
-type Section = 'calendar' | 'stats' | 'settings';
+type Section = 'calendar' | 'stats' | 'routines' | 'settings';
 type Toast = {message: string; undo?: () => void; error?: boolean; id: number};
 type Editing = {item: Item; isNew: boolean; warnings: string[]; returnTo: HTMLElement | null};
 
@@ -160,6 +163,8 @@ export function App() {
     let greeted = '';
     try { greeted = localStorage.getItem(GREETED) ?? ''; } catch {}
     if (greeted === day) return;
+    const startOfDay = Date.parse(`${day}T00:00:00+09:00`);
+    if (loadChat().some(e => e.proactive && e.at >= startOfDay)) return;
     const hello = greeting(sorted?.next ?? itemsRef.current);
     if (!hello) return;
     try { localStorage.setItem(GREETED, day); } catch {}
@@ -180,6 +185,45 @@ export function App() {
     if (!moved.length) return;
     await commit(next, moved.length === 1 ? `‘${moved[0].title}’ 오늘로 옮겼어요.` : `${moved.length}개를 오늘로 옮겼어요.`, revert(list));
   }
+
+  // Memory and routines. Memory is relearned from the records once a day; routines are
+  // scheduled by the Mac app (so they run while this window is closed) and by this page in the preview.
+  const {profile, ready: profileReady, save: saveProfile, ref: profileRef} = useProfile();
+  useEffect(() => {
+    if (!ready || !profileReady || !shouldRelearn(profileRef.current)) return;
+    void saveProfile(p => refreshMemory(p, itemsRef.current));
+  }, [ready, profileReady]);
+
+  const sayRoutine = useCallback((r: Routine, key?: string) => {
+    if (key && loadChat().some(e => e.routine === key)) return;
+    const said = routineMessage(r, itemsRef.current);
+    pushChat({role: 'agent', by: '다루', proactive: true, routine: key, text: said.text, chips: said.chips});
+    setNudge({text: said.text.split('\n')[0]});
+  }, []);
+  const deliverRoutine = useCallback((fired: {id: string; at: string}) => {
+    const r = profileRef.current.routines.find(x => x.id === fired.id);
+    if (r) sayRoutine(r, `${fired.id}@${fired.at}`);
+  }, [sayRoutine]);
+  useEffect(() => {
+    const desktop = window.daru;
+    if (!desktop || !profileReady) return;
+    void desktop.pendingRoutines().then(list => list.forEach(deliverRoutine)).catch(() => {});
+    return desktop.onRoutineFired(deliverRoutine);
+  }, [profileReady, deliverRoutine]);
+  useEffect(() => {
+    if (window.daru || !profileReady) return;
+    const tick = () => {
+      const now = today(), clock = nowMinutes();
+      const due = profileRef.current.routines.map(r => ({r, at: dueSlot(r, now, clock)})).filter(x => x.at);
+      if (!due.length) return;
+      for (const {r, at} of due) sayRoutine(r, `${r.id}@${at}`);
+      void saveProfile(p => ({...p, routines: p.routines.map(x => { const hit = due.find(d => d.r.id === x.id); return hit ? {...x, lastRun: hit.at} : x; })}));
+    };
+    tick();
+    const timer = window.setInterval(tick, 30000);
+    return () => window.clearInterval(timer);
+  }, [profileReady, sayRoutine]);
+  void profile;
 
   // Brain dump: each line is a note for that day, sorted into a category like everything else.
   function addNotes(date: string, lines: string[]) {
@@ -499,7 +543,7 @@ export function App() {
   return (
     <div className={`app${panelVisible ? ' with-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       <nav className="rail" aria-label="주요 메뉴">
-        {([['calendar', '일정', 'calendar'], ['stats', '통계', 'stats']] as const).map(([id, label, icon]) => (
+        {([['calendar', '일정', 'calendar'], ['stats', '통계', 'stats'], ['routines', '루틴', 'clock']] as const).map(([id, label, icon]) => (
           <button type="button" key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
             <Icon name={icon} /><span>{label}</span>
           </button>
@@ -567,6 +611,7 @@ export function App() {
           )}
         </>}
         {section === 'stats' && <StatsView items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
+        {section === 'routines' && <RoutinesView onRun={r => { sayRoutine(r); openChat(); }} />}
         {section === 'settings' && (
           <SettingsView items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
             onPalette={palette => setPref({palette})} sound={prefs.sound} onSound={sound => setPref({sound})}

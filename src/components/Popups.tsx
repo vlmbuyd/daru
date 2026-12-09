@@ -5,6 +5,9 @@ import {plan} from '../rules';
 import {playDone} from '../sound';
 import {storage} from '../storage';
 import {AgentChat} from './AgentChat';
+import {routineMessage} from '../agent';
+import {loadChat, pushChat} from '../chatStore';
+import {profileStore} from '../storage';
 import {Icon} from './Icon';
 
 /** Records for a small window: read once, refreshed when another window or MCP saves. */
@@ -34,9 +37,23 @@ const hide = () => void window.daru?.hideWindow();
 
 /** The chat on its own, opened by the global chat shortcut. */
 export function ChatWindow() {
-  const {items, save} = useRecords();
+  const {items, ref, save} = useRecords();
   const [focus, setFocus] = useState(0);
   useEffect(() => window.daru?.onChatFocus(() => setFocus(n => n + 1)), []);
+  // When the main window is closed, routines speak here.
+  useEffect(() => {
+    const desktop = window.daru;
+    if (!desktop) return;
+    const say = async (fired: {id: string; at: string}) => {
+      const key = `${fired.id}@${fired.at}`;
+      const r = (await profileStore.read()).routines.find(x => x.id === fired.id);
+      if (!r || loadChat().some(e => e.routine === key)) return;
+      const said = routineMessage(r, ref.current);
+      pushChat({role: 'agent', by: '다루', proactive: true, routine: key, text: said.text, chips: said.chips});
+    };
+    void desktop.pendingRoutines().then(list => list.forEach(f => void say(f))).catch(() => {});
+    return desktop.onRoutineFired(f => void say(f));
+  }, []);
   return <AgentChat variant="window" items={items} save={save} onClose={hide} focusSignal={focus} />;
 }
 

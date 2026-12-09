@@ -20,6 +20,8 @@ const paths = {
   trash: 'M5 7h14 M10 7V5h4v2 M7 7l1 12h8l1-12',
   spark: 'M12 4v4 M12 16v4 M4 12h4 M16 12h4 M7 7l2 2 M15 15l2 2 M17 7l-2 2 M9 15l-2 2',
   arrow: 'M6 12h12 M13 7l5 5-5 5',
+  clock: 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15 M12 8v4.5l3 1.8',
+  play: 'M8 5.5v13l10-6.5z',
 };
 
 export type IconName = keyof typeof paths;

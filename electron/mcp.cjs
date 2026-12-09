@@ -3,6 +3,7 @@
 // It reads and writes the same records.json as the Mac app, through the same
 // rules (src/core.ts) and the same locked, conflict-checked store.
 // Nothing is sent anywhere: the server only talks to the client that started it.
+const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const readline = require('node:readline');
@@ -54,7 +55,7 @@ const TOOLS = [
   },
   {
     name: 'daru_brief',
-    description: '오늘 계획, 지금 하는 일과 다음 일, 우선순위 순으로 정렬한 미완료(지난 날짜에 못 끝낸) 할 일, 오늘 브레인 덤프 메모, 7일 안의 일정을 돌려줍니다. 브리핑이나 하루 계획을 세울 때 먼저 호출하세요.',
+    description: '사용자에 대한 메모리(about_me)와 켜 둔 루틴, 오늘 계획, 지금 하는 일과 다음 일, 우선순위 순으로 정렬한 미완료(지난 날짜에 못 끝낸) 할 일, 오늘 브레인 덤프 메모, 7일 안의 일정을 돌려줍니다. 브리핑이나 하루 계획을 세울 때 먼저 호출하세요.',
     inputSchema: {type: 'object', additionalProperties: false, properties: {date}},
     annotations: {readOnlyHint: true},
   },
@@ -62,6 +63,11 @@ const TOOLS = [
     name: 'daru_organize',
     description: '분류가 없는 항목을 사용자의 기존 분류 패턴(같은 [태그]나 첫 단어)과 키워드로 자동 분류합니다. 확실하지 않은 항목은 그대로 둡니다.',
     inputSchema: {type: 'object', additionalProperties: false, properties: {}},
+  },
+  {
+    name: 'daru_remember',
+    description: '사용자에 대해 기억할 사실(학습 습관, 일상 루틴, 선호, 목표 등)을 다루 메모리에 한 줄로 저장합니다. 다루 앱과 연결된 모든 AI가 같은 메모리를 봅니다. 사용자가 직접 알려 준 것만 저장하세요.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['text'], properties: {text: {type: 'string', maxLength: 300}}},
   },
   {
     name: 'daru_complete',
@@ -82,6 +88,16 @@ async function write(run) {
   return text({saved: outcome.saved, message: outcome.message, items: outcome.items}, !outcome.saved && !outcome.items.length);
 }
 
+const PROFILE = path.join(DATA_DIR, 'profile.json');
+async function readProfile() {
+  try { return JSON.parse(await fs.promises.readFile(PROFILE, 'utf8')); } catch { return undefined; }
+}
+async function writeProfile(value) {
+  await fs.promises.mkdir(DATA_DIR, {recursive: true});
+  await fs.promises.writeFile(PROFILE + '.tmp', JSON.stringify(value), {mode: 0o600});
+  await fs.promises.rename(PROFILE + '.tmp', PROFILE);
+}
+
 async function callTool(name, args = {}) {
   const c = await core;
   switch (name) {
@@ -89,7 +105,16 @@ async function callTool(name, args = {}) {
     case 'daru_add': return write(items => c.addItems(items, args));
     case 'daru_brief': {
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).map(p => [p.type, p.value]));
-      return text(c.briefing(await store.read(), args.date, args.date ? -1 : Number(parts.hour) * 60 + Number(parts.minute)));
+      const profile = c.cleanProfile(await readProfile());
+      return text({...c.profileForAgent(profile), ...c.briefing(await store.read(), args.date, args.date ? -1 : Number(parts.hour) * 60 + Number(parts.minute))});
+    }
+    case 'daru_remember': {
+      if (typeof args.text !== 'string' || !args.text.trim()) return text('text가 필요해요.', true);
+      const profile = c.cleanProfile(await readProfile() ?? c.emptyProfile());
+      const next = c.addMemory(profile, args.text);
+      if (next === profile) return text('이미 기억하고 있거나 빈 내용이에요.');
+      await writeProfile(next);
+      return text({saved: true, message: '기억했어요.', about_me: next.memory.map(m => m.text)});
     }
     case 'daru_organize': return write(items => c.organizeItems(items));
     case 'daru_update':
