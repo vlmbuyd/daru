@@ -48,6 +48,11 @@ export function Birthdays({items, day, initial, onClose, save}: Props) {
     finally { setBusy(false); }
   }
   return <dialog ref={dialog} className="birthdays" aria-labelledby="birth-title" aria-modal="true"
+    onClick={e => {
+      if (busy || e.target !== e.currentTarget) return;
+      const box = e.currentTarget.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX >= box.right || e.clientY < box.top || e.clientY >= box.bottom) onClose();
+    }}
     onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
     onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy) onClose(); } }}>
     <header><BirthdayIcon size={21} /><h2 id="birth-title">{editing ? before ? '생일 수정' : '생일 추가' : '다가오는 생일'}</h2>

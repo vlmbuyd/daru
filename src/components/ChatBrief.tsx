@@ -1,16 +1,14 @@
 import React, {useMemo, useState} from 'react';
 import {deadlineTime, addDays, longDate, minutes, shortDate, type Item} from '../domain';
-import {routineIcon} from '../daily';
-import {displayName} from '../profile';
-import {isDue, reminder} from '../reminders';
+import {isDue, commitment, quietRoutine} from '../reminders';
 import {byTime} from '../rules';
-import {retrospective} from '../insights';
+import {activityTitle, retrospective} from '../insights';
 import {birthdayList, isBirthday} from '../birthdays';
 import {BirthdayIcon, DaruObject} from './DaruObjects';
 import {Icon} from './Icon';
 
 type Props = {
-  items: Item[]; day: string; minute: number; name?: string;
+  items: Item[]; day: string; minute: number;
   onToggle: (x: Item) => void; onOpen: (x: Item) => void; onWeek: () => void;
 };
 
@@ -45,33 +43,25 @@ const TIERS: Record<Tier, {title: string; object: 'clock' | 'check' | 'calendar'
  * The home column, most urgent first: what needs you right now, the rest of
  * today, what's coming this week, then a look back at today and this week.
  */
-export function ChatBrief({items, day, minute, name, onOpen, onToggle, onWeek}: Props) {
+export function ChatBrief({items, day, minute, onOpen, onToggle, onWeek}: Props) {
   const [expanded, setExpanded] = useState(false);
   const [showAll, setShowAll] = useState<Partial<Record<Tier, boolean>>>({});
-  const headline = useMemo(() => reminder(items, day, minute), [items, day, minute]);
   const tiers = useMemo(() => {
     const open = items.filter(x => x.kind !== 'note' && !x.done && !!x.date && !isBirthday(x));
-    const everyday = (x: Item) => !isDue(x) && x.priority !== '높음' && (x.routine || !!routineIcon(x)) && x.category !== '개인 약속' && x.category !== '회의';
-    const tomorrow = addDays(day, 1), week = addDays(day, 7);
-    const ended = (x: Item) => x.date === day && !!x.time && minutes(x.time) + x.duration <= minute && !isDue(x) && x.kind === 'event';
-    const urgent = (x: Item) => {
-      if (isDue(x)) return x.date <= tomorrow;
-      if (x.date !== day) return false;
-      if (x.priority === '높음') return true;
-      if (!x.time) return false;
-      const start = minutes(x.time) - minute;
-      return start <= 180 && start + x.duration > 0;
-    };
-    const late = (x: Item) => x.date < day && (isDue(x) || x.kind === 'task');
-    const now = open.filter(x => !everyday(x) && (urgent(x) || (late(x) && isDue(x))))
-      .sort((a, b) => a.date.localeCompare(b.date) || (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00'));
+    const week = addDays(day, 7);
+    const now = open.filter(x => isDue(x) && x.date <= day
+      || (x.date === day && !quietRoutine(x) && commitment(x)
+        && (x.time ? minutes(x.time) > minute && minutes(x.time) <= minute + 180 : x.priority === '높음')))
+      .sort((a,b) => a.date.localeCompare(b.date) || (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00'));
     const taken = new Set(now.map(x => x.id));
-    const today = open.filter(x => x.date === day && !taken.has(x.id) && !everyday(x) && !ended(x))
-      .sort((a, b) => Number(b.priority === '높음') - Number(a.priority === '높음') || byTime(a, b));
     const birthdays = birthdayList(items, day).filter(x => x.days <= 7).map(x => ({...x.item, date: x.date, done: false}));
-    const soon = [...birthdays, ...open.filter(x => x.date > day && x.date <= week && !taken.has(x.id) && !everyday(x)
-      && (isDue(x) || x.kind === 'event' || x.priority === '높음' || !!x.time))]
-      .sort((a, b) => a.date.localeCompare(b.date) || Number(isBirthday(b)) - Number(isBirthday(a)) || byTime(a, b));
+    const soon = [...birthdays, ...open.filter(x => x.date >= day && x.date <= week && !taken.has(x.id)
+      && (x.date > day || (!!x.time && minutes(x.time) > minute)) && commitment(x))]
+      .sort((a,b) => a.date.localeCompare(b.date) || Number(isBirthday(b)) - Number(isBirthday(a)) || byTime(a,b));
+    soon.forEach(x => taken.add(x.id));
+    const today = open.filter(x => x.date === day && !taken.has(x.id) && !quietRoutine(x)
+      && !(x.kind === 'event' && x.time && minutes(x.time) + x.duration <= minute))
+      .sort((a,b) => Number(b.priority === '높음') - Number(a.priority === '높음') || byTime(a,b));
     return {now, today, soon};
   }, [items, day, minute]);
   const recap = useMemo(() => lookBack(items, day), [items, day]);
@@ -107,9 +97,6 @@ export function ChatBrief({items, day, minute, name, onOpen, onToggle, onWeek}: 
         챙길 것 {tiers.now.length}건 <Icon name={expanded ? 'close' : 'unfold'} size={15} />
       </button>
     </header>
-    {headline && <button type="button" className="brief-sentence" onClick={() => onOpen(headline.first)}>
-      {displayName(name)}{headline.text}
-    </button>}
     <div className="brief-detail">
       {section('now', tiers.now)}
       {section('today', tiers.today)}
@@ -131,17 +118,18 @@ export function lookBack(items: Item[], day: string) {
   const dates = (from: string, n: number) => Array.from({length: n}, (_, i) => addDays(from, i));
   const todayRun = retrospective(items, [day], day);
   const week = retrospective(items, dates(monday, 7), day);
-  const quote = (t: string) => '‘' + (t.length > 16 ? t.slice(0, 15) + '…' : t) + '’';
+  const quote = (t: string) => '‘' + activityTitle(t) + '’';
   const lines: {label: string; text: string}[] = [];
+  const finished = todayRun.highlights.filter(x => x.done);
   lines.push({label: '오늘', text: todayRun.completed
-    ? `${todayRun.completed}개 끝냈어요${todayRun.highlights[0] ? ' · ' + quote(todayRun.highlights[0].title) : ''}`
+    ? `${todayRun.completed}개 끝냈어요${finished.length ? ' · ' + finished.slice(0,2).map(x => quote(x.title)).join(', ') : ''}`
     : '아직 끝낸 일이 없어요'});
   const focus = week.highlights.filter(x => x.days.size > 1 || x.timed + x.logged >= 60).slice(0, 2);
   lines.push({label: '이번 주', text: focus.length ? `주로 ${focus.map(x => quote(x.title)).join(', ')}에 시간을 썼어요`
     : week.completed ? `${week.completed}개를 마쳤어요` : '아직 기록이 적어요'});
   const nextMonday = addDays(monday, 7);
-  const ahead = items.filter(x => x.date >= nextMonday && x.date <= addDays(nextMonday, 6) && !x.done && x.kind !== 'note' && !x.routine && !routineIcon(x));
-  const key = ahead.find(isDue) ?? ahead.find(x => x.kind === 'event' || x.priority === '높음');
+  const ahead = items.filter(x => x.date >= nextMonday && x.date <= addDays(nextMonday, 6) && !x.done && x.kind !== 'note' && commitment(x));
+  const key = ahead.find(isDue) ?? ahead[0];
   lines.push({label: '다음 주', text: key ? `${quote(key.title)}${isDue(key) ? ' 마감' : ''} 포함 ${ahead.length}개가 있어요`
     : ahead.length ? `${ahead.length}개가 잡혀 있어요` : '아직 비어 있어요'});
   return lines;

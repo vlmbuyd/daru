@@ -1,13 +1,14 @@
 import React from 'react';
 import {colorOf, minutes, nowMinutes, today, type Item} from '../domain';
 import {byTime} from '../rules';
-import {isBirthday} from '../birthdays';
-import {everyday} from './TaskPanel';
+import {isBirthday, birthdaysNear} from '../birthdays';
+import {isDue, quietRoutine} from '../reminders';
 import {BirthdayIcon} from './DaruObjects';
 
 type Props = {
   items: Item[];
   name?: string;
+  onToggle?: (item: Item) => void;
   onOpen?: (item: Item) => void;
   onAsk: (prompt: string) => void;
   starters: string[];
@@ -22,8 +23,8 @@ function greeting(minute: number) {
 
 /** Today's things worth a card: no meals or sleep, nothing already over. */
 export function todayCards(items: Item[], day = today(), minute = nowMinutes()) {
-  const mine = items.filter(x => x.date === day && x.kind !== 'note' && !everyday(x));
-  const left = mine.filter(x => !x.done && !(x.kind === 'event' && x.time && minutes(x.time) + x.duration <= minute)).sort(byTime);
+  const mine = birthdaysNear(items, day).filter(x => x.date === day && x.kind !== 'note' && !quietRoutine(x));
+  const left = mine.filter(x => !x.done && !(x.kind === 'event' && !isDue(x) && x.time && minutes(x.time) + x.duration <= minute)).sort(byTime);
   return {left, done: mine.filter(x => x.done).length};
 }
 
@@ -31,20 +32,22 @@ export function todayCards(items: Item[], day = today(), minute = nowMinutes()) 
  * The start of each day in the 다루 tab: a greeting and today's plan as cards,
  * before any of today's messages. Earlier days stay behind "이전 대화 보기".
  */
-export function DaruToday({items, name, onOpen, onAsk, starters}: Props) {
+export function DaruToday({items, name, onOpen, onToggle, onAsk, starters}: Props) {
   const minute = nowMinutes();
   const {left, done} = todayCards(items, today(), minute);
   const who = name ? (name.endsWith('님') ? name : name + '님') : '';
   const shown = left.slice(0, 5);
-  const plan = left.length
-    ? `오늘 남은 일이 ${left.length}개 있어요.${done ? ` 벌써 ${done}개는 끝냈어요!` : ''}`
-    : done ? `오늘 할 일을 ${done}개 모두 끝냈어요. 잘했어요!` : '오늘은 따로 잡힌 일이 없어요. 하고 싶은 걸 말해 주면 정리해 둘게요.';
+  const due = left.filter(isDue);
+  const next = left.find(x => x.time && minutes(x.time) > minute);
+  const plan = due.length ? '오늘 마감이 ' + due.length + '건 있어요.'
+    : next ? '다음 일정은 ' + next.time + '에 시작해요.'
+    : left.length ? '오늘은 이 일들을 챙겨 볼게요.' : done ? '오늘 할 일을 모두 마쳤어요.' : '오늘은 일정이 비어 있어요.';
   return <>
-    <li className="msg msg-agent today-hello">
-      <p className="msg-text">{greeting(minute)}{who && `, ${who}`}! 오늘은 어떤 일을 해 볼까요?</p>
+    <li className="today-hello">
+      <div className="hello-line">{who && who + ', '}{greeting(minute)}.</div>
+      <div className="hello-summary">{plan}</div>
     </li>
-    <li className="msg msg-agent today-plan">
-      <p className="msg-text">{plan}</p>
+    <li className="today-plan">
       {shown.length > 0 && <ul className="today-cards" aria-label="오늘 할 일">
         {shown.map((x, i) => <li key={x.id} style={{'--i': i, '--c': colorOf(x)} as React.CSSProperties}>
           <button type="button" onClick={() => onOpen?.(x)} aria-label={x.title + ' 열기'}>
@@ -52,12 +55,13 @@ export function DaruToday({items, name, onOpen, onAsk, starters}: Props) {
             <time>{x.time || (x.kind === 'task' ? '할 일' : '하루 종일')}</time>
             <span>{x.title}</span>
           </button>
+          {onToggle && !isBirthday(x) && <input type="checkbox" checked={x.done} onChange={() => onToggle(x)} aria-label={x.title + ' 카드에서 완료'}/>}
         </li>)}
         {left.length > shown.length && <li className="today-more" style={{'--i': shown.length} as React.CSSProperties}>
           <button type="button" onClick={() => onAsk('오늘 남은 일 전부 알려 줘')}>{left.length - shown.length}개 더 보기</button>
         </li>}
       </ul>}
     </li>
-    <li className="agent-chips today-chips">{starters.map(s => <button type="button" key={s} onClick={() => onAsk(s)}>{s}</button>)}</li>
+    <li className="agent-chips today-chips">{starters.slice(0,3).map(s => <button type="button" key={s} onClick={() => onAsk(s)}>{s}</button>)}</li>
   </>;
 }

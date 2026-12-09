@@ -57,13 +57,17 @@ test('chat shows actionable cards, reuses the full settings and restores the pre
     const cards=within(ui.getByLabelText('마감과 다음 일정'));
     assert.ok(cards.getByText('4시간 남음'));
     assert.ok(cards.getByText('도서관 책 반납'));
+    fireEvent.click(ui.getByLabelText('도서관 책 반납 카드에서 완료'));
+    await waitFor(() => assert.equal(cards.queryByText('도서관 책 반납'), null));
+    assert.equal(ui.queryByLabelText('도서관 책 반납 카드에서 완료'), null);
+    assert.equal(JSON.parse(localStorage.getItem(dataKey)!)[2].done,true);
     assert.equal(cards.queryByText('점심 식사'),null);
     assert.ok(cards.getByText('나래 생신'));
     assert.equal(cards.queryByRole('checkbox',{name:/생신/}),null);
     fireEvent.click(button('일정 패널 열기'));
     const schedule = ui.getByLabelText('채팅 일정 패널');
     assert.ok(schedule.querySelector('.object-cake'));
-    fireEvent.click(within(schedule).getByRole('button',{name:'달력 접기'}));
+    assert.equal(within(schedule).queryByRole('group',{name:'작은 달력'}), null);
     fireEvent.click(within(schedule).getByRole('button',{name:'다음 기간'}));
     const input=ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
     fireEvent.change(input,{target:{value:'이어서 쓸 내용'}});

@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {validate, type Item} from './domain';
 import {forgetUndo, rememberUndo, reverseRecords} from './undo';
+import {syncOvernightEdits} from './series';
 import {storage} from './storage';
 
 export type SaveOptions = {
@@ -60,6 +61,7 @@ export function useRecords() {
   }, [replaceRecords, reload]);
 
   function change(next: Item[], options: SaveOptions = {}) {
+    if (!options.reversing) next = syncOvernightEdits(ref.current, next);
     const reverse = options.skipHistory || options.reversing ? undefined : reverseRecords(ref.current, next);
     const saved = write(next);
     if (options.reversing && options.undoKey) {

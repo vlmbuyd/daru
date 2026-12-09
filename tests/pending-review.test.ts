@@ -106,7 +106,7 @@ test('calendar and chat share review, skip a routine for one day, undo, edit and
     fireEvent.click(editor.getByRole('button', {name:/저장$/}));
     await waitFor(() => assert.equal(read()[0].time, '15:00'));
     await waitFor(() => assert.ok(!ui.queryByRole('dialog')));
-    assert.ok(!review().queryByText(work.title));
+    assert.ok(!ui.queryByRole('region',{name:'예정 시간이 지난 일정'}));
     cleanup();
     ui = render(React.createElement(App));
     await ui.findByRole('region', {name:'예정 시간이 지난 일정'});

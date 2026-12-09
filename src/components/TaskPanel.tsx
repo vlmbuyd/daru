@@ -202,7 +202,6 @@ export function TaskPanel(props: Props) {
   };
   const upcomingCount = new Set([...lists.upcoming.map(x => x.id), ...(props.review?.rows ?? []).map(r => r.item.id)]).size;
   const lines = draft.split('\n').filter(l => l.trim()).length;
-  const dragging = drag.view?.source === 'panel';
   return <aside className="panel" aria-label="할 일 패널">
     <header className="panel-head">
       <h2>할 일</h2>
@@ -245,14 +244,13 @@ export function TaskPanel(props: Props) {
     {/* Brain dump docked at the bottom like a composer: the list stays on top, the thought goes in where the thumb rests. */}
     <div className={'capture' + (draft.trim() ? ' has-text' : '')}>
       <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(1, draft.split('\n').length))} aria-label="생각나는 일"
-        placeholder="머릿속 비우기 · 적고 Enter" value={draft}
+        placeholder="떠오른 일을 적어 두세요" value={draft}
         onChange={e => setDraft(e.target.value)} />
       <button type="button" className="capture-send" aria-label="메모에 담기" title="메모에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
         <Icon name="send" size={14} />
       </button>
       <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : '메모 탭에 모여요 · ⇧Enter 줄 바꿈'}</small>
     </div>
-    {dragging && <div className="panel-trash" data-trash="" aria-hidden="true"><Icon name="trash" size={18} /><span>여기에 놓으면<br />버려져요</span></div>}
     {menu && createPortal(<div className="row-menu" role="menu" aria-label={menu.item.title} style={{left: menu.x, top: menu.y}} onPointerDown={e => e.stopPropagation()}>
       <button type="button" role="menuitem" onClick={() => { setMenu(undefined); props.onOpen(menu.item); }}>열기</button>
       <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(undefined); props.onDelete(menu.item); }}>

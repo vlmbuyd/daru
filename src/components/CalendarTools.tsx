@@ -4,9 +4,9 @@ import {
   addDays, colorOf, endTime, inMonthView, longDate, monthDates, monthShift, rangeTitle,
   shortDate, today, visibleDates, type CategoryColors, type Item,
 } from '../domain';
-import {isDue} from '../reminders';
+import {isDue, quietRoutine, commitment} from '../reminders';
 import {byTime} from '../rules';
-import {isDailyPlan, routineIcon} from '../daily';
+import {isDailyPlan} from '../daily';
 import {RoutineIcon} from './RoutineIcon';
 import {PendingReview, type ReviewProps} from './PendingReview';
 import {Icon} from './Icon';
@@ -106,45 +106,48 @@ type AgendaProps = {
   onCreate: (date: string) => void; onCalendar: (date: string) => void; onClose: () => void;
 };
 
-/** A recurring lunch with someone is still an appointment, even when routines are hidden. */
-function quietRoutine(item: Item) {
-  if (isDue(item) || item.priority === '높음' || item.category === '개인 약속' || item.category === '회의') return false;
-  if (routineIcon(item)) return true;
-  return !!item.routine && !inMonthView(item) && !/외식|식당|모임|약속|회식|식사|브런치|(?:와|과|랑|함께|같이)\s*(?:아침|점심|저녁|밥)/.test(item.title);
-}
-
 export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen, onToggle, onCreate, onCalendar, onClose, review, hidden}: AgendaProps) {
   const dates = week ? visibleDates('week', date) : [date];
-  const [showRoutines, setShowRoutines] = useState(true);
-  const [showCalendar, setShowCalendar] = useState(true);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [showRoutines, setShowRoutines] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
   const list = birthdaysNear(items, date).filter(x => dates.includes(x.date) && x.kind !== 'note').sort(byTime)
     .map(item => ({item, quiet: quietRoutine(item)}));
   const go = (dir: number) => onDate(addDays(date, dir * dates.length));
+  const rowsFor = (d: string) => list.filter(({item, quiet}) => item.date === d && (week
+    ? !quiet && (showCompleted || !item.done) && (commitment(item) || inMonthView(item))
+    : showRoutines || !quiet));
   const calendarLabel = showCalendar ? '달력 접기' : '달력 펼치기';
   return <aside className="chat-schedule" hidden={hidden} aria-label="채팅 일정 패널" onKeyDown={e => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
   }}>
-    <header><h2>일정</h2>
+    <header><h2>{week ? '주요 일정' : '일정'}</h2>
       <div className="seg-group" role="group" aria-label="일정 범위">
         <button type="button" aria-pressed={!week} onClick={() => onWeek(false)}>하루</button>
         <button type="button" aria-pressed={week} onClick={() => onWeek(true)}>주간</button>
       </div>
-      <button type="button" className="icon-button" aria-label={calendarLabel} title={calendarLabel} aria-expanded={showCalendar}
-        onClick={() => setShowCalendar(v => !v)}><Icon name="calendar" size={16} /></button>
+      {!week && <button type="button" className="icon-button" aria-label={calendarLabel} title={calendarLabel} aria-expanded={showCalendar}
+        onClick={() => setShowCalendar(v => !v)}><Icon name="calendar" size={16} /></button>}
       <button type="button" className="icon-button" aria-label="일정 패널 닫기" onClick={onClose}><Icon name="close" size={16} /></button>
     </header>
-    {showCalendar && <MiniCalendar dates={dates} items={items} palette={palette} onSelect={d => { onDate(d); onWeek(false); }} />}
+    {!week && showCalendar && <MiniCalendar dates={dates} items={items} palette={palette} onSelect={d => { onDate(d); onWeek(false); }} />}
     <div className="agenda-nav">
       <button className="icon-button" type="button" aria-label="이전 기간" onClick={() => go(-1)}><Icon name="left" size={15} /></button>
-      <button className="ghost small" type="button" onClick={() => onDate(today())}>오늘</button>
+      <button className="ghost small" type="button" onClick={() => onDate(today())}>{week ? '이번 주' : '오늘'}</button>
       <button className="icon-button" type="button" aria-label="다음 기간" onClick={() => go(1)}><Icon name="right" size={15} /></button>
-      <label><input type="checkbox" checked={showRoutines} onChange={e => setShowRoutines(e.target.checked)} />루틴 포함</label>
+      {week ? <strong>{shortDate(dates[0])} – {shortDate(dates[6])}</strong> : <label><input type="checkbox" checked={showRoutines} onChange={e => setShowRoutines(e.target.checked)} />루틴 포함</label>}
     </div>
     <div className="agenda-scroll" key={dates[0] + week}>
-      {review && dates.includes(today()) && <PendingReview {...review} rows={review.rows.filter(row => showRoutines || !quietRoutine(row.item))} />}
+      {!week && review && dates.includes(today()) && <PendingReview {...review} rows={review.rows.filter(row => showRoutines || !quietRoutine(row.item))} />}
+      {week && list.some(({item, quiet}) => !quiet && item.done && (commitment(item) || inMonthView(item))) &&
+        <button type="button" className="agenda-completed link" aria-pressed={showCompleted} onClick={() => setShowCompleted(!showCompleted)}>
+          {showCompleted ? '완료한 일정 숨기기' : '완료한 일정도 보기'}
+        </button>}
+      {week && !dates.some(d => rowsFor(d).length) && <p className="muted">남은 주요 일정이 없어요.</p>}
       {dates.map(d => {
         const day = list.filter(({item}) => item.date === d);
-        const rows = showRoutines ? day : day.filter(({quiet}) => !quiet);
+        const rows = rowsFor(d);
+        if (week && !rows.length) return null;
         return <section key={d} aria-label={longDate(d)}>
           <div className="agenda-day"><button type="button" title="시간표 열기" onClick={() => onCalendar(d)}>{longDate(d)}</button>
             <button type="button" className="icon-button" aria-label={longDate(d) + ' 일정 추가'} onClick={() => onCreate(d)}><Icon name="plus" size={16} /></button>

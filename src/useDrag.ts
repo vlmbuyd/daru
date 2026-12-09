@@ -6,7 +6,7 @@ import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
 export type DragSource = 'timeline' | 'panel' | 'allday';
 
 /** What the screen should draw while a card is held. */
-export type DragView = {id: string; source: DragSource; item: Item | null; x: number; y: number};
+export type DragView = {overPanel?: boolean; moving: boolean; id: string; source: DragSource; item: Item | null; x: number; y: number};
 
 type Session = {
   item: Item;
@@ -26,6 +26,7 @@ type Session = {
   scroller?: number;
   /** Held over the panel's discard strip. */
   trash?: boolean;
+  overPanel?: boolean;
 };
 
 type Options = {
@@ -40,7 +41,7 @@ function trashAt(x: number, y: number) {
   const el = document.querySelector<HTMLElement>('[data-trash]');
   const r = el?.getBoundingClientRect();
   // Past the strip, toward the window edge, still counts as throwing it away.
-  return el && r && x >= r.left && y >= r.top - 40 && y < r.bottom + 40 ? el : null;
+  return el && r && r.width > 0 && x >= r.left && x <= window.innerWidth && y >= r.top && y <= r.bottom ? el : null;
 }
 
 function columnAt(x: number, y: number) {
@@ -98,7 +99,7 @@ export function useDrag(options: Options) {
     if (card.lastElementChild && card.lastElementChild.textContent !== label) card.lastElementChild.textContent = label;
   }
   useLayoutEffect(() => {
-    if (view?.source === 'panel' && session.current) follow(session.current);
+    if ((view?.source === 'panel' || view?.overPanel) && session.current) follow(session.current);
   }, [view]);
   useEffect(() => () => cancelSession.current?.(), []);
 
@@ -117,14 +118,16 @@ export function useDrag(options: Options) {
     const s = session.current!;
     const {scale} = opts.current;
     let preview: Item | null = null;
+    let overPanel = false;
     try {
       if (s.mode === 'move') {
         // On narrow screens the task panel floats above part of the calendar.
-        const panel = s.source === 'panel' ? document.querySelector<HTMLElement>('.panel')?.getBoundingClientRect() : undefined;
-        const trash = s.source === 'panel' ? trashAt(x, y) : null;
+        const panel = document.querySelector<HTMLElement>('.panel')?.getBoundingClientRect();
+        const trash = !s.item.google?.readOnly && trashAt(x, y);
         s.trash = !!trash;
         document.querySelector('[data-trash]')?.toggleAttribute('data-armed', s.trash);
-        const overPanel = trash || (panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom);
+        overPanel = !!trash || (!!panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom);
+        s.overPanel = overPanel;
         const allday = overPanel ? null : alldayAt(x, y);
         const column = overPanel || allday ? null : columnAt(x, y);
         if (s.source === 'panel') highlight(allday?.el ?? column?.el ?? null, column ? y - column.rect.top : undefined);
@@ -164,7 +167,7 @@ export function useDrag(options: Options) {
     // No calendar reflow during a panel drag. The cursor crosses column edges
     // freely, and this candidate is recomputed at the release coordinates.
     if (s.source === 'panel') { follow(s); return; }
-    setView({id: s.item.id, source: s.source, item: preview, x, y});
+    setView({moving: s.mode === 'move' && !s.item.google?.readOnly, id: s.item.id, source: s.source, item: preview, overPanel, x, y});
   }
 
   function autoScroll() {
@@ -188,7 +191,7 @@ export function useDrag(options: Options) {
 
   function start(s: Session) {
     s.started = true;
-    if (s.source === 'panel') setView({id: s.item.id, source: s.source, item: null, x: s.lastX, y: s.lastY});
+    if (s.source === 'panel') setView({moving: s.mode === 'move' && !s.item.google?.readOnly, id: s.item.id, source: s.source, item: null, x: s.lastX, y: s.lastY});
     s.scroller = window.setInterval(autoScroll, 30);
     locate(s.lastX, s.lastY);
   }
@@ -212,7 +215,11 @@ export function useDrag(options: Options) {
     suppressClick.current = true;
     window.setTimeout(() => { suppressClick.current = false; }, 0);
     document.querySelector('[data-trash]')?.removeAttribute('data-armed');
-    if (commit && s.trash) { opts.current.onTrash?.(s.item); return; }
+    if (commit && s.trash) {
+      opts.current.onTrash?.(s.item);
+      return;
+    }
+    if (commit && s.source !== 'panel' && s.overPanel) return;
     const next = s.preview;
     if (commit && next && (next.kind !== s.item.kind || next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
       opts.current.onCommit(next, s.item);
@@ -236,7 +243,10 @@ export function useDrag(options: Options) {
   }
   const onUp = (e: PointerEvent) => {
     const s = session.current;
-    if (s?.started && s.source === 'panel') locate(e.clientX, e.clientY);
+    if (s?.started && s.mode === 'move') {
+      if (s.source === 'panel') locate(e.clientX, e.clientY);
+      else s.trash = !s.item.google?.readOnly && !!trashAt(e.clientX, e.clientY);
+    }
     finish(true);
   };
   const onCancel = () => finish(false);

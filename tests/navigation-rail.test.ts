@@ -45,7 +45,7 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
   try {
     await ui.findByLabelText('보기');
     assert.deepEqual(order(), DEFAULT_RAIL);
-    assert.equal(active(), '캘린더');
+    assert.equal(active(), '일정표');
     assert.equal(button('설정').draggable, true);
     assert.ok(button('설정').classList.contains('rail-bottom'));
     const drag = transfer();
@@ -62,7 +62,7 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
     const dragged = ['calendar', 'settings', 'chat', 'stats', 'routines'];
     assert.deepEqual(order(), dragged);
     assert.deepEqual(saved(), dragged);
-    assert.equal(active(), '캘린더');
+    assert.equal(active(), '일정표');
     assert.equal(button('설정').classList.contains('rail-bottom'), false);
     fireEvent.keyDown(button('설정'), {ctrlKey: true, key: 'z', code: 'KeyZ'});
     await waitFor(() => {
@@ -74,7 +74,7 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
     assert.deepEqual(order(), ['chat', 'calendar', 'stats', 'routines', 'settings']);
     assert.equal(document.activeElement, button('다루'));
     assert.match(rail().querySelector('[aria-live]')!.textContent!, /다루.*1번째/);
-    assert.equal(active(), '캘린더');
+    assert.equal(active(), '일정표');
     fireEvent.keyDown(button('다루'), {altKey: true, key: 'ArrowUp'});
     fireEvent.keyDown(button('다루'), {metaKey: true, key: 'ㅋ', code: 'KeyZ'});
     await waitFor(() => assert.deepEqual(order(), DEFAULT_RAIL));
@@ -87,7 +87,7 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
     ui = render(React.createElement(App));
     await ui.findByLabelText('보기');
     assert.deepEqual(order(), final);
-    assert.equal(active(), '캘린더');
+    assert.equal(active(), '일정표');
     fireEvent.click(button('통계'));
     assert.equal(active(), '통계');
   } finally { cleanup(); }
@@ -105,16 +105,16 @@ test('drag cancellation, outside drags and the temporary update button never mod
     assert.equal(update.draggable, false);
     drag(button('통계'), 'drop');
     drag(button('루틴'), 'dragstart');
-    drag(button('캘린더'), 'dragover');
+    drag(button('일정표'), 'dragover');
     drag(button('루틴'), 'dragend');
     assert.equal(ui.container.querySelector('[data-drop-edge]'), null);
-    drag(button('캘린더'), 'drop');
+    drag(button('일정표'), 'drop');
     drag(button('루틴'), 'dragstart');
     drag(update, 'dragover');
     drag(update, 'drop');
     assert.equal(installs, 0);
     assert.equal(changes.length, 0);
-    drag(button('캘린더'), 'dragstart');
+    drag(button('일정표'), 'dragstart');
     drag(button('통계'), 'dragover');
     drag(button('통계'), 'drop');
     assert.deepEqual(changes, [['chat', 'stats', 'calendar', 'routines', 'settings']]);

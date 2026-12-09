@@ -41,7 +41,7 @@ test('date stepping and comparisons preserve the calendar day, clamp short month
   assert.equal(shiftReview('month', '2026-03-31', -1, now), '2026-02-28');
 });
 
-test('historical untimed years show actual topics and category counts, with day navigation and manual logging', async t => {
+test('historical untimed years show actual topics and category counts, with day navigation and period comparison', async t => {
   t.mock.timers.enable({apis:['Date'], now:Date.parse(now + 'T13:00:00+09:00')});
   const dom = new JSDOM('<body></body>', {url:'https://retro.invalid', pretendToBeVisual:true});
   Object.assign(globalThis, {
@@ -62,15 +62,13 @@ test('historical untimed years show actual topics and category counts, with day 
     item('팀 회의', {date:'2025-08-05', category:'회의'}),
     item('초안 작성', {date:'2024-06-07', category:'프로젝트'}),
   ];
-  const logs:unknown[] = [];
-  const ui = render(React.createElement(StatsView, {items, palette:categories, categoryLabels:{프로젝트:'개발'}, busy:false,
-    onLog:(x:Item, date:string, minutes:number) => logs.push([x.title, date, minutes])}));
+  const ui = render(React.createElement(StatsView, {items, palette:categories, categoryLabels:{프로젝트:'개발'}}));
   const review = () => ui.getByRole('region', {name:'활동 회고'});
   const click = (name:string) => fireEvent.click(ui.getByRole('button', {name}));
   const date = () => (ui.getByLabelText('기준 날짜') as HTMLInputElement).value;
   assert.match(review().textContent!, /직접 기록 35분/);
   assert.doesNotMatch(review().textContent!, /내일 일정/);
-  assert.equal(ui.container.querySelectorAll('.st-detail:not([open])').length, 2);
+  assert.equal(ui.container.querySelectorAll('details.st-detail:not([open])').length, 1);
   click('년');
   click('이전 기간');
   assert.equal(date(), '2025-12-09');
@@ -84,11 +82,17 @@ test('historical untimed years show actual topics and category counts, with day 
   click('이전 기간');
   assert.equal(date(), '2025-08-04');
   click('다음 기간');
-  fireEvent.click(ui.container.querySelector('.st-log summary')!);
-  fireEvent.change(ui.getByLabelText('공부 항목'), {target:{value:items[0].id}});
-  fireEvent.change(ui.getByLabelText('공부한 시간(분)'), {target:{value:'40'}});
-  click('더하기');
-  assert.deepEqual(logs, [['독서', '2025-08-05', 40]]);
+  assert.equal(ui.queryByText('공부 시간 입력'),null);
+  click('월');
+  const pick = (label:string) => fireEvent.click(within(ui.getByRole('region',{name:'기간 선택'})).getByRole('button',{name:label}));
+  pick('7월');
+  click('기간 비교');
+  pick('8월');
+  pick('9월');
+  assert.equal(ui.container.querySelectorAll('.period-reports article').length,3);
+  assert.match(ui.container.querySelector('.period-reports')!.textContent!,/2025년 7월.*2025년 8월.*앱 출시.*2025년 9월/);
+  click('비교 끝내기');
+  click('일');
   click('오늘');
   assert.equal(date(), now);
   assert.ok((ui.getByRole('button', {name:'다음 기간'}) as HTMLButtonElement).disabled);

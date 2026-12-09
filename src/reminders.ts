@@ -1,18 +1,37 @@
 import {deadlineTime, isDue, addDays, inMonthView, koreanTime, minutes, mondayOf, nowMinutes, shortDate, today, weekdayName, type Item} from './domain';
-import {birthdaysNear} from './birthdays';
+import {routineIcon} from './daily';
+import {birthdaysNear, isBirthday} from './birthdays';
 import {byTime} from './rules';
 
 export {isDue};
+/** A recurring lunch with someone is still an appointment, even when routines are hidden. */
+export function quietRoutine(item: Item) {
+  if (isDue(item) || item.priority === '높음' || item.category === '개인 약속' || item.category === '회의') return false;
+  if (routineIcon(item)) return true;
+  return !!item.routine && !inMonthView(item) && !/외식|식당|모임|스터디|회의|약속|회식|식사|브런치|(?:와|과|랑|함께|같이)\s*(?:아침|점심|저녁|밥)/.test(item.title);
+}
+
+// A time slot by itself doesn't turn a personal plan into a reminder.
+export function commitment(x: Item) {
+  if (x.kind === 'note' || quietRoutine(x)) return false;
+  if (isDue(x) || isBirthday(x) || x.priority === '높음') return true;
+  if (x.category === '개인 약속' || x.category === '회의') return true;
+  const title = x.title.replace(/\s/g, '');
+  if (/이어보기|혼자|(?:회의|스터디|발표|면접|세미나|워크숍|모임|시험|수업|인터뷰)(?:준비|연습|자료정리)/.test(title)) return false;
+  return /약속|면접|미팅|회의|스터디|모임|회식|예약|검진|병원|치과|진료|행사|세미나|워크숍|시험|수업|상담|결혼식|커피챗|인터뷰|출국|항공|기차|(?:와|과|랑|함께|같이)(?:아침|저녁|점심|식사|밥|영화|브런치)/.test(title)
+    || !!x.google || x.monthly === true;
+}
+
 const name = (x: Item) => x.title.replace(/\s+/g, ' ').trim();
-const briefName = (x: Item) => name(x).length > 36 ? name(x).slice(0, 35) + '…' : name(x);
+const briefName = name;
 const when = (x: Item) => deadlineTime(x) ? koreanTime(deadlineTime(x)) + ' ' : '';
 
 /** Only the current week's outstanding commitments. A timed meeting ends, an unfinished deadline stays due. */
 export function weekAhead(items: Item[], date = today(), clock = nowMinutes()) {
   const end = addDays(mondayOf(date), 6);
   return birthdaysNear(items, date).filter(x => !x.done && x.kind !== 'note' && x.date >= date && x.date <= end
-    && (isDue(x) || inMonthView(x))
-    && (x.date !== date || !x.time || isDue(x) || minutes(x.time) + x.duration > clock))
+    && (isDue(x) || (x.monthly !== false && commitment(x)))
+    && (x.date !== date || !x.time || isDue(x) || minutes(x.time) > clock))
     .sort((a, b) => a.date.localeCompare(b.date) || Number(!!isDue(b)) - Number(!!isDue(a)) || (isDue(a) ? (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00') : 0) || byTime(a, b));
 }
 

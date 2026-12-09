@@ -44,6 +44,8 @@ test('daily meals, sleep and individual routines stay compact, editable and opti
   const button = (title: string) => ui.getByRole('button', {name: title + ' 수정'});
   const row = (title: string) => button(title).closest('.agenda-item')!;
   try {
+    assert.equal(ui.queryByRole('button', {name:'점심 식사 수정'}), null);
+    fireEvent.click(ui.getByRole('checkbox', {name:'루틴 포함'}));
     for (const title of ['점심 식사', '취침 기록', '저녁밥 먹기', '책상 정리'])
       assert.ok(row(title).classList.contains('is-routine'), title);
     assert.ok(button('점심 식사').querySelector('.routine-icon-meal'));
@@ -71,9 +73,8 @@ test('a collapsed calendar retains agenda navigation, adding, week selection, ed
   const meeting = {...blank(tomorrow, '15:00'), title: '팀 회의'};
   const {ui, actions, click} = mount([...dailyItems([], emptyProfile(), [date], date), meeting]);
   try {
-    click('달력 접기');
+    assert.ok(ui.getByRole('button', {name:'달력 펼치기'}));
     assert.equal(ui.queryByRole('group', {name: '작은 달력'}), null);
-    fireEvent.click(ui.getByRole('checkbox', {name: '루틴 포함'}));
     assert.ok(ui.getByText('루틴 외에 잡힌 일정이 없어요.'));
     click('다음 기간');
     click('팀 회의 수정');
@@ -81,9 +82,30 @@ test('a collapsed calendar retains agenda navigation, adding, week selection, ed
     const day = within(ui.getByRole('region', {name: longDate(tomorrow)}));
     fireEvent.click(day.getByRole('button', {name: longDate(tomorrow) + ' 일정 추가'}));
     fireEvent.click(day.getByRole('button', {name: longDate(tomorrow)}));
+    assert.equal(ui.queryByText('루틴 포함'),null);
+    assert.equal(ui.queryByRole('button',{name:'달력 펼치기'}),null);
+    click('하루');
     click('달력 펼치기');
     assert.ok(ui.getByRole('group', {name: '작은 달력'}));
     fireEvent.keyDown(ui.getByRole('button', {name: '일정 패널 닫기'}), {key: 'Escape'});
     assert.deepEqual(actions, ['edit:' + meeting.id, 'add:' + tomorrow, 'open:' + tomorrow, 'close']);
   } finally { cleanup(); }
+});
+
+test('weekly agenda puts remaining commitments first and keeps everyday meals and the month out', () => {
+  const items = [
+    {...blank(date,'12:00'), title:'점심 식사', routine:true},
+    {...blank(date,'13:00'), title:'친구와 점심', routine:true},
+    {...blank(date,'17:00'), title:'발표 마감', done:true},
+  ];
+  const {ui,click} = mount(items);
+  try {
+    click('주간');
+    assert.equal(ui.queryByText('점심 식사'),null);
+    assert.equal(ui.queryByText('발표 마감'),null);
+    assert.ok(ui.getByText('친구와 점심'));
+    assert.equal(ui.container.querySelector('.mini-grid'),null);
+    click('완료한 일정도 보기');
+    assert.ok(ui.getByText('발표 마감'));
+  } finally {cleanup();}
 });

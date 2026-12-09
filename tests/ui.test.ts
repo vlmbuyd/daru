@@ -172,7 +172,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.pointerUp(window, {pointerType: 'mouse'});
   const newTitle = ui.getByLabelText('제목') as HTMLInputElement;
   await waitFor(() => assert.equal(document.activeElement, newTitle));
-  assert.equal(ui.container.querySelector('.ev-new'), null);
+  assert.equal(ui.container.querySelector('.ev-new .ev-meta')?.textContent, '13:00–15:00');
   fireEvent.change(newTitle, {target: {value: '샘플 끌어 만든 일정'}});
   fireEvent.click(ui.getByRole('button', {name: '저장'}));
   await waitFor(() => assert.ok(find('샘플 끌어 만든 일정')));

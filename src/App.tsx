@@ -6,6 +6,7 @@ import {
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
+import {BirthdayIcon} from './components/DaruObjects';
 import {Birthdays} from './components/Birthdays';
 import {birthdaysNear, isBirthday} from './birthdays';
 import {saveOccurrences, type RepeatChoice} from './series';
@@ -52,7 +53,8 @@ import {dateLabel, toneStyle} from './components/cards';
 
 type Section = 'calendar' | 'chat' | 'stats' | 'routines' | 'settings';
 type Toast = {message: string; undo?: () => void; error?: boolean; id: number; leaving?: boolean};
-type Editing = {item: Item; isNew: boolean; warnings: string[]; returnTo: HTMLElement | null};
+type SelectionRange = import('./components/Timeline').Range;
+type Editing = {selection?: SelectionRange; item: Item; isNew: boolean; warnings: string[]; returnTo: HTMLElement | null};
 
 const MODES: CalendarMode[] = ['day', '5day', 'week', 'month', 'year'];
 const isTimeline = (mode: CalendarMode) => mode === 'day' || mode === '5day' || mode === 'week';
@@ -161,6 +163,7 @@ export function App() {
 
   // ---------------------------------------------------------------- records
   const showToast = useCallback((message: string, undo?: () => void, error = false) => {
+    setToastHeld(false);
     setToast({message, undo, error, id: Date.now()});
   }, []);
 
@@ -202,12 +205,13 @@ export function App() {
     setToast(t => t && (id === undefined || t.id === id) ? {...t, leaving: true} : t);
     window.setTimeout(() => setToast(t => t?.leaving && (id === undefined || t.id === id) ? null : t), 260);
   }, []);
+  const toastDuration = toast?.message.match(/’ 완료(?: 취소)?$/) ? 2000 : toast?.undo ? 4500 : 2500;
   const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
     if (!toast || toast.error || toast.leaving || toastHeld) return;
-    const timer = window.setTimeout(() => dismissToast(toast.id), toast.undo ? 6000 : 3200);
+    const timer = window.setTimeout(() => dismissToast(toast.id), toastDuration);
     return () => window.clearTimeout(timer);
-  }, [toast, toastHeld, dismissToast]);
+  }, [toast, toastHeld, dismissToast, toastDuration]);
 
   async function commit(next: Item[], message?: string, options?: SaveOptions) {
     if (!loaded.current) return false;
@@ -226,7 +230,8 @@ export function App() {
     : isDaily(next) ? [...itemsRef.current, next] : itemsRef.current;
 
   async function toggleDone(x: Item) {
-    const next = {...x, done: !x.done, updatedAt: new Date().toISOString()};
+    const current = itemsRef.current.find(item => item.id === x.id) ?? x;
+    const next = {...current, done: !current.done, updatedAt: new Date().toISOString()};
     const list = replace(next);
     if (list === itemsRef.current) return;
     if (next.done) playDone(prefs.sound);
@@ -517,12 +522,12 @@ export function App() {
   }, []);
 
   // ---------------------------------------------------------------- editor
-  function openEditor(item: Item, isNew = false, warnings: string[] = []) {
+  function openEditor(item: Item, isNew = false, warnings: string[] = [], selection?: SelectionRange) {
     if (!isNew && isBirthday(item)) {
       setBirthdays({initial: itemsRef.current.find(x => x.id === item.id) ?? item});
       return;
     }
-    setEditing({item: {...item}, isNew, warnings, returnTo: document.activeElement as HTMLElement | null});
+    setEditing({item: {...item}, isNew, warnings, selection, returnTo: document.activeElement as HTMLElement | null});
   }
 
   function closeEditor() {
@@ -611,13 +616,8 @@ export function App() {
     if (await commit(itemsRef.current.filter(y => y.id !== x.id), `‘${original.title}’ 삭제했어요.`)) closeEditor();
   }
 
-  function createAt(date: string, time: string, duration = 60, deadline = false) {
-    openEditor({...blank(date, time), duration, ...(deadline ? {deadline: true} : {}), ...(section === 'calendar' && mode === 'month' ? {kind: 'event' as const} : {})}, true);
-  }
-
-  function logStudy(item: Item, date: string, amount: number) {
-    const studyLog = {...item.studyLog, [date]: Math.min(1440, (item.studyLog?.[date] ?? 0) + amount)};
-    void commit(replace({...item, studyLog, updatedAt: new Date().toISOString()}), `${shortDate(date)} ‘${item.title}’ ${amount}분 기록했어요.`);
+  function createAt(date: string, time: string, duration = 60, deadline = false, selection?: SelectionRange) {
+    openEditor({...blank(date, time), ...(selection && {id: selection.draft.id}), duration, ...(deadline ? {deadline: true} : {}), ...(section === 'calendar' && mode === 'month' ? {kind: 'event' as const} : {})}, true, [], selection);
   }
 
   // ---------------------------------------------------------------- model connection
@@ -678,11 +678,12 @@ export function App() {
   };
   function showPending() {
     pending.dismiss();
-    if (section === 'chat') { setChatSettings(false); setChatDate(day); setScheduleOpen(true); }
+    if (section === 'chat') { setChatSettings(false); setChatDate(day); setChatWeek(false); setScheduleOpen(true); }
     else setPref({panelOpen: true, panelView: 'upcoming', panelCategory: ''});
     window.requestAnimationFrame(() => document.querySelector('.pending-review')?.scrollIntoView?.({block: 'nearest'}));
   }
-  const ghost = drag.view?.source === 'panel' ? items.find(x => x.id === drag.view!.id) : undefined;
+  const ghost = drag.view?.source === 'panel' || drag.view?.overPanel
+    ? items.find(x => x.id === drag.view!.id) ?? drag.view.item : undefined;
 
   const showMini = mode === '5day' || mode === 'week';
   const compactMini = useCompactCalendar(calendarRef, section === 'calendar' && showMini);
@@ -732,6 +733,9 @@ export function App() {
         <button type="button" className="icon-button" aria-label={`다음 ${pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
+        <button type="button" className="ghost small birthday-open" aria-label="생일 목록과 추가" title="생일 추가 및 관리" onClick={() => setBirthdays({})}>
+          <BirthdayIcon size={16}/><span>생일</span>
+        </button>
         {isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
@@ -775,7 +779,7 @@ export function App() {
           <span className="update-icon" aria-hidden="true"><Icon name="update" /></span>
           <div>
             <strong id="update-title">새 업데이트가 있어요</strong>
-            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `다루 ${updateReady}을 받아 두었어요. 지금 다시 시작하거나, 다음에 종료할 때 자동으로 설치돼요.`}</p>
+            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `다루 ${updateReady} · 종료할 때 자동으로 설치돼요.`}</p>
           </div>
           <div className="update-actions">
             <button type="button" className="ghost small" disabled={installing} onClick={putOff}>나중에</button>
@@ -800,7 +804,7 @@ export function App() {
                 onOpen={x => { setMiniOverlayOpen(false); openEditor(x); }}
                 onBirthdays={() => { setMiniOverlayOpen(false); setBirthdays({}); }} />}
               <Timeline categoryLabels={prefs.categoryLabels} dates={dates} buffer={2} items={timelineItems} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
-                onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openDay}
+                selection={editing?.selection} onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openDay}
                 onNudge={(next, before, fromMorning) => {
                   moveCommit(next, before);
                   window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -823,7 +827,7 @@ export function App() {
               </div>
             )}
             {mode === 'month' && <MonthView month={anchor.slice(0, 7)} anchor={anchor} items={monthlyItems} palette={prefs.palette} onAgenda={openDay}
-              onMonthChange={setAnchor} onCreate={d => createAt(d, '')} onOpen={x => openEditor(x)} onToggleDone={toggleDone} />}
+              drag={drag} onMonthChange={setAnchor} onCreate={d => createAt(d, '')} onOpen={x => openEditor(x)} onToggleDone={toggleDone} />}
             {mode === 'year' && <YearView year={anchor.slice(0, 4)} items={items} onDay={openDay} onMonth={openMonth} />}
             </div>
             </div>
@@ -837,7 +841,7 @@ export function App() {
         </>}
         {section === 'chat' && <div className="chat-workspace">
           {/* Two columns: today's reminder cards (or the schedule) on the left, the conversation on the right. */}
-          {(!scheduleOpen || chatSettings) && <ChatBrief items={items} day={day} minute={minute} name={profile.name}
+          {(!scheduleOpen || chatSettings) && <ChatBrief items={items} day={day} minute={minute}
             onOpen={x => openEditor(x)} onToggle={toggleDone}
             onWeek={() => { setChatSettings(false); setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }} />}
           {/* Kept mounted behind the settings so its calendar and period stay as they were. */}
@@ -846,13 +850,13 @@ export function App() {
             onCreate={d => createAt(d, '')} onCalendar={d => { chooseSection('calendar'); openDay(d); }}
             onClose={() => setScheduleOpen(false)} />}
           <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen && !chatSettings} contextDate={scheduleOpen ? chatDate : undefined}
-            settingsOpen={chatSettings} onToggleSettings={() => setChatSettings(v => !v)} onOpenItem={x => openEditor(x)}
+            settingsOpen={chatSettings} onToggleSettings={() => setChatSettings(v => !v)} onToggleItem={toggleDone} onOpenItem={x => openEditor(x)}
             onToggleSchedule={() => { setChatSettings(false); setScheduleOpen(chatSettings || !scheduleOpen); }}
             onClose={() => chatSettings ? closeChatSettings() : chooseSection('calendar')} />
           {chatSettings && <DaruSettings onClose={closeChatSettings} morning={prefs.morning}
             onMorningChange={morning => setPref({morning})} onMorningOpen={morning.show} />}
         </div>}
-        {section === 'stats' && <StatsView categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
+        {section === 'stats' && <StatsView categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} />}
         {section === 'routines' && <RoutinesView morning={prefs.morning} onMorningChange={morning => setPref({morning})}
           onMorningOpen={morning.show} onRun={r => { sayRoutine(r); openChat(); }} />}
         {section === 'settings' && (
@@ -906,10 +910,13 @@ export function App() {
           <span className="toast-text">{toast.message}</span>
           {toast.undo && <button type="button" className="toast-undo" disabled={busy} onClick={() => { const undo = toast.undo!; dismissToast(toast.id); undo(); }}>되돌리기</button>}
           <button type="button" className="icon-button" aria-label="알림 닫기" onClick={() => dismissToast(toast.id)}><Icon name="close" size={13} /></button>
-          {!toast.error && <span className="toast-timer" style={{animationDuration: toast.undo ? '6s' : '3.2s'}} aria-hidden="true" />}
+          {!toast.error && <span className="toast-timer" style={{animationDuration: toastDuration + 'ms'}} aria-hidden="true" />}
         </div>
       )}
 
+      {drag.view?.moving && <div className="panel-trash" data-trash="" aria-hidden="true">
+        <Icon name="trash" size={21}/><span>놓으면 삭제</span>
+      </div>}
       {ghost && drag.view && (
         <div ref={drag.ghost} className="drag-ghost" style={toneStyle(ghost, prefs.palette)} aria-hidden="true">
           <strong>{ghost.title}</strong>

@@ -22,6 +22,7 @@ export type Item = {
   deadline?: boolean;
   dueTime?: string;
   seriesId?: string;
+  continuationOf?: string;
   sleepWakeDate?: string;
   studyLog?: Record<string, number>;
 };
@@ -275,6 +276,7 @@ export function validate(items: unknown): asserts items is Item[] {
       throw Error('공부 기록의 날짜와 시간을 확인해 주세요.');
     if ((x?.category !== undefined && typeof x.category !== 'string') || (x?.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(x.color))
       || (x?.monthly !== undefined && typeof x.monthly !== 'boolean') || (x?.routine !== undefined && typeof x.routine !== 'boolean')
+      || (x?.continuationOf !== undefined && (typeof x.continuationOf !== 'string' || !x.continuationOf || x.continuationOf === x.id))
       || (x?.seriesId !== undefined && (typeof x.seriesId !== 'string' || !/^[a-f0-9-]{36}$/i.test(x.seriesId)))
       || (x?.sleepWakeDate !== undefined && (typeof x.sleepWakeDate !== 'string' || !validDate(x.sleepWakeDate)))
       || (x?.dueTime !== undefined && (typeof x.dueTime !== 'string' || !/^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(x.dueTime)))
@@ -309,7 +311,7 @@ export function splitAtMidnight(item: Item, continuationId: string): Item[] {
   if (remaining < 15 || item.duration - remaining < 15) throw Error('자정 앞뒤로 각각 15분 이상이 되도록 시간을 조정해 주세요.');
   return [
     {...item, duration: remaining, deadline: false, dueTime: undefined},
-    {...item, id: continuationId, date: addDays(item.date, 1), time: '00:00', duration: item.duration - remaining, studyLog: undefined},
+    {...item, id: continuationId, continuationOf: item.id, date: addDays(item.date, 1), time: '00:00', duration: item.duration - remaining, studyLog: undefined},
   ];
 }
 

@@ -81,7 +81,9 @@ test('empty side lane shares day layout, cancels cleanly and creates only on the
     drag(early, 90, 45);
     fireEvent.pointerUp(window);
     checkTime(date, '00:45', '01:30');
+    assert.equal(preview()?.querySelector('.ev-meta')?.textContent, '00:45–01:30');
     const added = await save('독서');
+    assert.equal(preview(), null);
     assert.deepEqual([added.date, added.time, added.duration], [date, '00:45', 45]);
     assert.match(card(added).style.width, /50%/);
     fireEvent.click(ui.getByLabelText('0시–7시 접기'));
@@ -93,6 +95,7 @@ test('empty side lane shares day layout, cancels cleanly and creates only on the
     assert.match(card(late).style.width, /50%/);
     fireEvent.pointerUp(window);
     checkTime(next, '01:15', '02:00');
+    assert.ok(preview()?.closest('.tl-next-items'));
     const after = await save('야간 연습');
     assert.deepEqual([after.date, after.time, after.duration], [next, '01:15', 45]);
     fireEvent.click(ui.getByLabelText('0시–7시 펼치기'));

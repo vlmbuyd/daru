@@ -65,6 +65,6 @@ export function ReplySettings({compact = false}: {compact?:boolean}) {
       </div>
     </form>
     {stale ? <p role="alert">다른 창에서 지침이 바뀌었어요. 최신 지침을 불러온 뒤 수정해 주세요.</p> : notice && <p role="status">{notice}</p>}
-    <p className="muted">{compact ? '켠 지침은 대화할 때 ChatGPT나 Claude에 보내요.' : '지침을 켜면 대화할 때 선택한 ChatGPT나 Claude에 함께 보내요. 기본 다루에서는 지침을 확인하고 수정할 수 있어요. 일정 저장과 삭제 확인 방식은 바뀌지 않아요.'}</p>
+    {!compact && <p className="muted">사용 중인 지침은 대화할 때 선택한 AI에 전달됩니다.</p>}
   </section>;
 }

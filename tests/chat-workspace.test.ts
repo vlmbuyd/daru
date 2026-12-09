@@ -26,7 +26,7 @@ test('one searchable conversation includes previous messages, keeps the composer
   const input = () => ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
   // Each day starts fresh in the 다루 tab; earlier days wait behind a button.
   assert.equal(ui.queryByText('예전 대화'), null);
-  assert.ok(ui.getByText(/오늘은 어떤 일을 해 볼까요/));
+  assert.ok(ui.getByText(/오늘은 일정이 비어 있어요/));
   fireEvent.click(ui.getByRole('button', {name: '이전 대화 보기'}));
   assert.ok(ui.getByText('예전 대화'));
   assert.equal(ui.getByText('새 메시지').tagName, 'STRONG');

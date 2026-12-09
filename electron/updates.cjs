@@ -2,10 +2,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createSelfUpdater} = require('./selfUpdate.cjs');
 
-// Checked shortly after launch, every hour, and when Daru comes to the front
-// (at most every 20 minutes), so a new release shows up without opening settings.
-const CHECK_EVERY = 60 * 60 * 1000;
-const FOCUS_GAP = 20 * 60 * 1000;
+// Checked shortly after launch, every three minutes, and when Daru comes to the front
+// (at most every two minutes), so a new release shows up without opening settings.
+const CHECK_EVERY = 3 * 60 * 1000;
+const FOCUS_GAP = 2 * 60 * 1000;
 
 /** Where the running app lives, if it is a writable .app bundle. */
 function bundleOf(execPath) {
@@ -26,7 +26,7 @@ function createUpdates(app, updaterFactory, platform = process.platform, resourc
     checkSoon() { if (Date.now() - lastCheck > FOCUS_GAP) { lastCheck = Date.now(); void check(); } },
     start() {
       setTimeout(() => { lastCheck = Date.now(); void check(); }, 5000).unref?.();
-      setInterval(() => { lastCheck = Date.now(); void check(); }, CHECK_EVERY).unref?.();
+      setInterval(() => { if (Date.now() - lastCheck >= FOCUS_GAP) { lastCheck = Date.now(); void check(); } }, CHECK_EVERY).unref?.();
     },
   });
   if (!app.isPackaged || platform !== 'darwin') return off('설치한 Mac 앱에서만 업데이트해요.');

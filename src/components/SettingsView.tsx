@@ -89,7 +89,7 @@ function RemindersField() {
       <label className="inline"><input type="checkbox" checked={value.atStart !== false} disabled={!value.on}
         onChange={e => void apply({...value, atStart: e.target.checked})} />정각에도 알림</label>
       </div>
-      <p className="muted setting-help">Mac 알림 센터로 보내요. 다루 창을 닫아도 메뉴 막대에 있으면 알려 드려요.
+      <p className="muted setting-help">
         {desktop.testReminder && <> <button type="button" className="link" onClick={() => void desktop.testReminder!().then(ok => { if (!ok) alert('이 Mac에서는 알림을 보낼 수 없어요. 시스템 설정 → 알림에서 다루를 허용해 주세요.'); })}>알림 보내 보기</button></>}</p>
       {value.on && <div className="notice-sample" aria-label="알림 예시">
         <Mascot size={26} /><div><strong>{value.lead}분 뒤 시작해요{value.atStart !== false ? ' · 정각에 한 번 더' : ''}</strong><span>팀 회의</span></div>
@@ -281,7 +281,7 @@ export function DaruSettings({onClose, ...controls}: DaruControls & {onClose?: (
         <Toggle label={r.title + ' 채팅 알림'} on={r.on} disabled={!ready || saving} onChange={on => void change(r.id, on)} />
       </div>)}
       {error && <p role="alert">알림을 저장하지 못했어요. 다시 시도해 주세요.</p>}
-      <p className="muted">루틴에서 알림을 추가하거나 시간을 바꿀 수 있어요.</p>
+
     </section>
   </>;
   if (!onClose) return <div className="daru-controls">{content}</div>;

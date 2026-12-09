@@ -93,6 +93,9 @@ test('editor stages a category, saves a series and undoes both. Birthdays are se
       assert.deepEqual(read(),[entry]);
       assert.equal(loadPrefs().categoryLabels[key],undefined);
     });
+    fireEvent.click(ui.getByRole('button',{name:'생일 목록과 추가'}));
+    fireEvent.click(ui.getByRole('dialog'), {clientX: -5, clientY: -5});
+    assert.equal(ui.queryByRole('dialog'), null);
     fireEvent.click(ui.getByRole('button',{name:'생일 관리'}));
     fireEvent.click(ui.getByRole('button',{name:'생일 추가'}));
     fireEvent.change(ui.getByLabelText('이름'),{target:{value:'새봄'}});

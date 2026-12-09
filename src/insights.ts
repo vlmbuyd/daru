@@ -388,3 +388,10 @@ export function insightsFor(period: Period, cur: Summary, prev: Summary, week: n
   if (streak.current >= 3) lines.push(`${streak.current}일 연속으로 집중 시간을 기록하고 있어요.`);
   return lines;
 }
+
+/** Drop trailing chapter ranges and parenthetical detail, never half a word. */
+export function activityTitle(title: string) {
+  const short = title.replace(/\s*[（(][^()（）]*[）)]\s*$/, '')
+    .replace(/\s+\d+(?:[-.]\d+)?\s*[~–—]\s*\d+(?:[-.]\d+)?(?:강|장|절)?$/, '').trim();
+  return short || title;
+}

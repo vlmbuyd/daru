@@ -7,6 +7,7 @@ import {Icon} from './Icon';
 import {isBirthday} from '../birthdays';
 
 type Props = {
+  drag?: import('../useDrag').Drag;
   month: string;
   anchor: string;
   items: Item[];
@@ -22,7 +23,7 @@ const VISIBLE_WEEKS = 6;
 const weekStart = (date: string) => addDays(date, -weekday(date));
 
 /** Keep one extra week at each edge so partial rows slide into view without blank space. */
-export function MonthView({month, anchor, items, palette, onAgenda, onCreate, onOpen, onToggleDone, onMonthChange}: Props) {
+export function MonthView({drag, month, anchor, items, palette, onAgenda, onCreate, onOpen, onToggleDone, onMonthChange}: Props) {
   const area = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(3);
@@ -91,6 +92,7 @@ export function MonthView({month, anchor, items, palette, onAgenda, onCreate, on
     <div key={x.id} data-item-id={x.id} className={`m-entry${x.done ? ' is-done' : ''}`} style={toneStyle(x, palette)}>
       {isBirthday(x) ? <BirthdayIcon size={14} /> : x.kind !== 'note' && <input type="checkbox" aria-label={`${x.title} 완료`} checked={x.done} onChange={() => onToggleDone(x)} />}
       <button type="button" className="m-item" title={`${deadlineTime(x)} ${x.title}`.trim()}
+        onPointerDown={e => { if (!more && !isBirthday(x) && !x.google?.readOnly) drag?.begin(e,x,'move','panel'); }}
         aria-label={`${x.title} 수정`} onClick={() => { if (more) closeMore(); onOpen(x); }}>
         {isDue(x) && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{deadlineTime(x) && <span className="m-time">{deadlineTime(x)}</span>}{x.title}
       </button>

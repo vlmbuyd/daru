@@ -27,7 +27,8 @@ type Props = {
   busy: boolean;
   ready: boolean;
   drag: Drag;
-  onCreate: (date: string, time: string, duration?: number, deadline?: boolean) => void;
+  selection?: Range;
+  onCreate: (date: string, time: string, duration?: number, deadline?: boolean, selection?: Range) => void;
   onOpen: (item: Item) => void;
   onToggleDone: (item: Item) => void;
   onAgenda: (date: string) => void;
@@ -40,7 +41,7 @@ type Props = {
 };
 
 const STEP = 15;
-type Range = {column: string; from: number; to: number; draft: Item};
+export type Range = {column: string; from: number; to: number; draft: Item};
 type Place = {column: number; columns: number};
 const columnStyle = ({column, columns}: Place) => ({
   left: `calc(${column * 100 / columns}% + 1px)`, width: `calc(${100 / columns}% - 3px)`,
@@ -53,7 +54,7 @@ const span = (r: Range) => {
 
 const hourLabel = (hour: number) => String(hour).padStart(2, '0');
 
-/** Fold toggle and hours, docked at the bottom of the hour column so they stay reachable while scrolling. */
+/** Fold toggle and hours aligned with the start of the time grid. */
 function FoldControl({fold, onToggleFold, onFoldHours}: Pick<Props, 'fold' | 'onToggleFold' | 'onFoldHours'>) {
   const [editing, edit] = useState<'start' | 'end' | null>(null);
   const [start, setStart] = useState(fold.start);
@@ -294,7 +295,8 @@ export function Timeline(props: Props) {
   }, []);
 
   // Hour slots and the lane beside a card use the same snapped, scroll-aware range.
-  const [range, setRange] = useState<Range | null>(null);
+  const [activeRange, setRange] = useState<Range | null>(null);
+  const range = activeRange ?? (props.selection && !items.some(x => x.id === props.selection!.draft.id) ? props.selection : null);
   const skipClick = useRef(false);
   const cancelRange = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelRange.current?.(), []);
@@ -352,7 +354,7 @@ export function Timeline(props: Props) {
       skipClick.current = true;
       if (commit) {
         const {start, end} = span(current);
-        props.onCreate(start >= DAY ? addDays(columnDate, 1) : columnDate, clock(start % DAY), Math.min(DAY, end - start));
+        props.onCreate(start >= DAY ? addDays(columnDate, 1) : columnDate, clock(start % DAY), Math.min(DAY, end - start), false, current);
       }
     };
     const up = () => finish(true);
@@ -504,7 +506,6 @@ export function Timeline(props: Props) {
       <AllDayLane {...laneProps} due />
       <AllDayLane {...laneProps} due={false} />
 
-      {/* Bottom left, under the hours it folds, instead of beside the day headers. */}
       <div className="tl-fold-dock">
         <FoldControl fold={fold} onToggleFold={props.onToggleFold} onFoldHours={props.onFoldHours} />
       </div>

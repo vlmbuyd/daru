@@ -39,6 +39,7 @@ type Props = {
   onToggleSchedule?: () => void;
   contextDate?: string;
   /** 다루 tab: open an item from today's cards. */
+  onToggleItem?: (item: Item) => void;
   onOpenItem?: (item: Item) => void;
 };
 
@@ -77,9 +78,12 @@ export function AgentChat(props: Props) {
   // In the 다루 tab each day starts fresh; earlier days wait behind "이전 대화 보기".
   const [pastOpen, setPastOpen] = useState(false);
   const dayStart = new Date(today() + 'T00:00:00+09:00').getTime();
+  useEffect(() => setPastOpen(false), [dayStart]);
   const freshDay = !!props.fullPage && !pastOpen && !query;
-  const shownLog = freshDay ? log.filter(e => e.at >= dayStart) : log;
-  const hiddenPast = log.length - shownLog.length;
+  // The live plan replaces the saved launch summary. Keep its original in history/search.
+  const shownLog = freshDay ? log.filter(e => e.at >= dayStart &&
+    !(e.proactive && e.chips?.some(c => c.label === '이번 주 일정') && !e.routine)) : log;
+  const hiddenPast = freshDay && log.some(e => e.at < dayStart);
   const visible = shownLog.slice(-limit);
   const searchRef = useRef<HTMLInputElement>(null);
   const targetRef = useRef<HTMLLIElement>(null);
@@ -435,7 +439,7 @@ export function AgentChat(props: Props) {
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
         {props.fullPage && props.onToggleSettings ? <button type="button" id="daru-identity" className="daru-identity" aria-label="다루 설정"
           title="다루 설정" onClick={props.onToggleSettings} aria-expanded={!!props.settingsOpen} aria-controls={props.settingsOpen ? 'daru-preferences' : undefined}>
-          <Mascot size={51} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
+          <Mascot size={26} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
           <strong>다루 <Icon name="right" size={12}/></strong>
         </button> : <div className="daru-identity">
           <Mascot size={props.fullPage ? 51 : 34} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
@@ -472,13 +476,14 @@ export function AgentChat(props: Props) {
           const list = e.currentTarget;
           setAway(list.scrollHeight - list.scrollTop - list.clientHeight > 48);
         }}>
-          {props.fullPage && hiddenPast > 0 && <li className="chat-earlier"><button type="button" className="ghost small" onClick={() => {
+          {props.fullPage && hiddenPast && <li className="chat-earlier"><button type="button" className="ghost small" onClick={() => {
             const list = listRef.current, offset = list ? list.scrollHeight - list.scrollTop : 0;
             setAway(true);
             setPastOpen(true);
             requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight - offset; });
           }}>이전 대화 보기</button></li>}
-          {props.fullPage && freshDay && <DaruToday items={items} name={profile.name} onOpen={props.onOpenItem} starters={STARTERS}
+          {props.fullPage && pastOpen && !query && <li className="chat-earlier"><button type="button" className="ghost small" onClick={() => setPastOpen(false)}>오늘 대화로 돌아가기</button></li>}
+          {props.fullPage && freshDay && <DaruToday key={dayStart} onToggle={props.onToggleItem} items={items} name={profile.name} onOpen={props.onOpenItem} starters={STARTERS}
             onAsk={s => void send(s)} />}
           {!log.length && !props.fullPage && (
             <li className="agent-empty">
