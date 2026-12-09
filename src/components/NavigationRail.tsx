@@ -4,7 +4,7 @@ import {Icon, type IconName} from './Icon';
 import {Mascot} from './Mascot';
 
 const pages: Record<RailPage, {label: string; icon: IconName}> = {
-  calendar: {label: '일정', icon: 'calendar'},
+  calendar: {label: '캘린더', icon: 'calendar'},
   chat: {label: '다루', icon: 'chat'},
   stats: {label: '통계', icon: 'stats'},
   routines: {label: '루틴', icon: 'clock'},

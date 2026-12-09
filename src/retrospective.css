@@ -78,3 +78,9 @@
   .rv-bars i { animation: rv-grow .34s var(--ease-out); }
   @keyframes rv-grow { from { transform: scaleX(.25); opacity: .32; } }
 }
+
+.rv-themes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.rv-themes li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: 12.5px; }
+.rv-themes i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.rv-themes small { color: var(--muted); font-size: 11.5px; }
+.rv-hint { margin: -2px 0 6px; font-size: 11.5px; color: var(--faint); }

@@ -1,4 +1,5 @@
 import {useImeEnter} from '../useImeEnter';
+import {Select} from './Select';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   addDays, isDue, categoryKey, categoryLabel, clock, colorOf, inMonthView, isSleepSlice, minutes, overlaps, splitAtMidnight, today, validate,
@@ -226,12 +227,12 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
             <button type="button" aria-pressed={draft.priority === '높음'} onClick={() => set('priority', draft.priority === '높음' ? '보통' : '높음')}>중요</button>
             {draft.kind !== 'note' && <button type="button" aria-pressed={isDue(draft)} onClick={() => setDraft(d => ({...d, deadline: !isDue(d), dueTime: undefined}))}>마감</button>}
             <label className="month-choice">월간
-              <select aria-label="월간 표시" value={draft.monthly === undefined ? 'auto' : draft.monthly ? 'show' : 'hide'}
+              <Select aria-label="월간 표시" value={draft.monthly === undefined ? 'auto' : draft.monthly ? 'show' : 'hide'}
                 onChange={e => set('monthly', e.target.value === 'auto' ? undefined : e.target.value === 'show')}>
                 <option value="auto">자동 ({inMonthView({...draft, category, routine: repeating || draft.routine, monthly: undefined}) ? '표시' : '숨김'})</option>
                 <option value="show">항상 표시</option>
                 <option value="hide">항상 숨김</option>
-              </select>
+              </Select>
             </label>
             <button type="button" className="link ed-more-toggle" aria-expanded={details} onClick={() => setDetails(x => !x)}>{details ? '접기' : '더보기'}</button>
           </div>
@@ -247,11 +248,11 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
           {details && (
             <div className="fields">
               {!isDaily(initial) && !initial.seriesId && <label className="ed-type">기록 방식
-                <select aria-label="기록 방식" value={draft.kind} onChange={e => set('kind', e.target.value as Item['kind'])}>
+                <Select aria-label="기록 방식" value={draft.kind} onChange={e => set('kind', e.target.value as Item['kind'])}>
                   <option value="task">할 일 · 완료율에 포함</option>
                   <option value="event">약속과 일정 · 완료율에서 제외</option>
                   <option value="note">메모 · 체크 없이 기록</option>
-                </select>
+                </Select>
               </label>}
               <label>목록<input value={draft.list === '받은함' ? '기본 목록' : draft.list} onChange={e => set('list', e.target.value)} /></label>
               <label>태그<input value={draft.tags} placeholder="쉼표로 구분" onChange={e => set('tags', e.target.value)} /></label>

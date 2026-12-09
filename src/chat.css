@@ -295,3 +295,23 @@
   @keyframes obj-pop { 40% { transform: scale(1.14) rotate(-6deg); } }
   @keyframes obj-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 }
+
+/* Priority reads at a glance: the urgent card is warm and full size, today is calm, the week ahead recedes. */
+.brief-now { --accent: #ffb08a; --tint: 255, 140, 96; border-color: rgba(255, 158, 112, 0.28);
+  background: radial-gradient(ellipse 220px 120px at 0 0, rgba(var(--tint), .16), transparent), #221f23; }
+.brief-now h2 { font-size: 14.5px; }
+.brief-now .brief-item > span { font-size: 14.5px; font-weight: 560; }
+.brief-now .brief-item em { padding: 1px 7px; border-radius: 999px; background: rgba(255, 158, 112, 0.14); }
+.brief-now .brief-item em.past { background: rgba(250, 158, 158, 0.14); }
+.brief-today { --accent: #94dbc8; --tint: 96, 208, 173; }
+.brief-soon { --accent: #a8c4fc; --tint: 128, 161, 252; background: #1b1d22; box-shadow: none; }
+.brief-soon h2 { font-size: 13px; color: #c7ccd6; }
+.brief-soon li { padding: 6px 0; }
+.brief-soon .brief-item > span { font-size: 12.5px; color: #c4c8d1; -webkit-line-clamp: 1; }
+.brief-soon .brief-item small { font-size: 11px; }
+.brief-recap { padding: 12px 14px; border-radius: 17px; background: #1b1d22; border: 1px dashed #ffffff14; }
+.brief-recap h2 { margin: 0 0 8px; font-size: 13px; font-weight: 630; color: #c7ccd6; }
+.brief-recap dl { display: grid; gap: 7px; margin: 0; }
+.brief-recap dl > div { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.brief-recap dt { font-size: 11.5px; color: var(--faint); }
+.brief-recap dd { margin: 0; font-size: 12.5px; line-height: 1.5; color: #d3d7df; word-break: keep-all; overflow-wrap: anywhere; }

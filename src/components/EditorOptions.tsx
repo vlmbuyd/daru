@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {Select} from './Select';
 import {categoryLabel, compactCategory, longDate, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {dailyLabels, isDaily, SLEEP_CHECK, validSlot, type DailyKey, type DailyTime} from '../daily';
 import type {Profile} from '../profile';
@@ -95,12 +96,12 @@ export function RepeatOptions({draft, original, items, value, onChange}: {
   const setMode = (mode: Repeat) => onChange(mode === 'once' ? once : {mode, count: mode === 'weekly' ? 4 : mode === 'weekdays' ? 5 : 7});
   return <div className="ed-repeat">
     <div className="ed-repeat-line"><label><Icon name="refresh" size={15} />반복
-      <select aria-label="반복 주기" value={value.mode} onChange={e => setMode(e.target.value as Repeat)}>
+      <Select aria-label="반복 주기" value={value.mode} onChange={e => setMode(e.target.value as Repeat)}>
         <option value="once">안 함</option>
         <option value="daily">매일</option>
         <option value="weekdays">평일마다</option>
         <option value="weekly">매주 {weekdayName(draft.date)}요일</option>
-      </select>
+      </Select>
     </label>
     {value.mode !== 'once' && <label>총 <input type="number" min={2} max={52} aria-label="반복 횟수"
       value={value.count || ''} onChange={e => onChange({...value, count: Number(e.target.value)})} />회</label>}

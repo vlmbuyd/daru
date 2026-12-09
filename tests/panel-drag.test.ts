@@ -121,7 +121,7 @@ test('resizing keeps the requested view and a panel drag commits only its final 
 
     // A quick memo joins the schedule as one task, including its original identity.
     fireEvent.change(ui.getByLabelText('생각나는 일'), {target: {value: '자료 정리'}});
-    fireEvent.click(ui.getByRole('button', {name: '담기'}));
+    fireEvent.click(ui.getByRole('button', {name: '메모에 담기'}));
     await waitFor(() => assert.ok(row()?.textContent?.includes('자료 정리')));
     const memo = () => (JSON.parse(localStorage.getItem(key)!) as Item[]).filter(x => x.title === '자료 정리');
     const note = memo()[0];

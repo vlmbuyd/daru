@@ -132,9 +132,14 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.keyDown(document.body, {key: 'd', code: 'KeyD'});
 
   // 하루 has a brain dump next to the timeline; a note can become a task.
-  const dump = ui.getByLabelText('하루 메모 입력') as HTMLTextAreaElement;
-  fireEvent.change(dump, {target: {value: '샘플 생각 하나\n샘플 생각 둘'}});
-  fireEvent.keyDown(dump, {key: 'Enter'});
+  const dump = ui.getByLabelText('하루 메모 입력') as HTMLInputElement;
+  for (const line of ['샘플 생각 하나', '샘플 생각 둘']) {
+    fireEvent.change(dump, {target: {value: line}});
+    fireEvent.keyDown(dump, {key: 'Enter'});
+    await waitFor(() => assert.equal(dump.value, ''));
+    // One Enter per thought; a second Enter within 150ms counts as the IME echo.
+    await new Promise(r => setTimeout(r, 170));
+  }
   await waitFor(() => assert.equal(stored().filter(x => x.title.startsWith('샘플 생각')).length, 2));
   fireEvent.click(ui.getByRole('button', {name: '샘플 생각 하나 할 일로 바꾸기'}));
   await waitFor(() => assert.equal((find('샘플 생각 하나') as Row & {kind: string}).kind, 'task'));
@@ -179,7 +184,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.keyDown(document.body, {key: 'd', code: 'KeyD'});
   fireEvent.keyDown(document.body, {key: 't', code: 'KeyT'});
   await waitFor(() => assert.equal(heading(), longDate(t)));
-  const calendar = ui.getByRole('region', {name: '일정'});
+  const calendar = ui.getByRole('region', {name: '캘린더'});
   // jsdom has no layout, so one day column counts as 700px here.
   fireEvent.wheel(calendar, {deltaX: 60, deltaY: 0});
   await waitFor(() => assert.equal(heading(), longDate(addDays(t, 1))), {timeout: 2000});
@@ -219,9 +224,9 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
 
   // Routines: defaults are listed, can be paused, and new ones are added.
   fireEvent.click(ui.getByRole('button', {name: '루틴'}));
-  await waitFor(() => assert.ok(ui.getByRole('button', {name: '아침 오늘 할 일 브리핑 루틴 편집'})));
+  await waitFor(() => assert.ok(ui.getByRole('button', {name: '오늘 할 일 브리핑 루틴 편집'})));
   const profile = () => JSON.parse(localStorage.getItem('daru.preview.profile.v1') || '{}');
-  fireEvent.click(ui.getByRole('switch', {name: '아침 오늘 할 일 브리핑 켜기'}));
+  fireEvent.click(ui.getByRole('switch', {name: '오늘 할 일 브리핑 켜기'}));
   await waitFor(() => assert.equal(profile().routines.find((x: {id: string}) => x.id === 'morning-brief').on, false));
   fireEvent.click(ui.getByRole('button', {name: /새 루틴/}));
   const editor = ui.getByRole('complementary', {name: '새 루틴'});

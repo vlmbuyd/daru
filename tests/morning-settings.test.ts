@@ -55,12 +55,12 @@ test('morning modal preferences survive reopening and allow manual opening witho
     });
   }
   let ui = render(React.createElement(Harness));
-  const region = () => within(ui.getByRole('region', {name: '아침 브리핑'}));
-  const toggle = () => region().getByRole('switch', {name: '아침 브리핑 창 자동으로 열기'});
-  const time = () => region().getByLabelText('아침 브리핑 시간') as HTMLInputElement;
+  const region = () => within(ui.getByRole('region', {name: '하루 브리핑'}));
+  const toggle = () => region().getByRole('switch', {name: '하루 브리핑 창 자동으로 열기'});
+  const time = () => region().getByLabelText('하루 브리핑 시간') as HTMLInputElement;
   const choose = (name: string) => fireEvent.click(region().getByRole('radio', {name}));
   try {
-    const reminder = await ui.findByRole('switch', {name: '아침 오늘 할 일 브리핑 켜기'});
+    const reminder = await ui.findByRole('switch', {name: '오늘 할 일 브리핑 켜기'});
     assert.equal(reminder.getAttribute('aria-checked'), 'true');
     assert.ok(region().getByText(/오전 5시 이후.*하루 한 번/));
     assert.ok(region().getByText(/채팅 알림.*따로/));
@@ -82,7 +82,7 @@ test('morning modal preferences survive reopening and allow manual opening witho
     assert.equal(time().value, '09:25');
     fireEvent.click(toggle());
     choose('처음 사용할 때');
-    assert.equal(region().queryByLabelText('아침 브리핑 시간'), null);
+    assert.equal(region().queryByLabelText('하루 브리핑 시간'), null);
     assert.deepEqual(loadPrefs().morning, {enabled: true, mode: 'first', time: '09:25'});
     assert.equal(profileWrites, 0);
     assert.equal(remindersRun, 0);
@@ -100,7 +100,7 @@ test('the app opens a manual briefing while automatic opening is off and undoes 
   try {
     await ui.findByLabelText('보기');
     fireEvent.click(ui.getByRole('button', {name: '루틴'}));
-    const card = within(ui.getByRole('region', {name: '아침 브리핑'}));
+    const card = within(ui.getByRole('region', {name: '하루 브리핑'}));
     assert.equal(ui.queryByRole('dialog'), null);
     fireEvent.click(card.getByRole('button', {name: '지금 열기'}));
     const modal = await ui.findByRole('dialog');

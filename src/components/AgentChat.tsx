@@ -309,6 +309,7 @@ export function AgentChat(props: Props) {
       if (reply.next) {
         const {next, by, changes, undo, chips} = reply;
         await persist(next, () => say({text: reply.text, by, changes, undo, chips, applied: appliedVersions(next, undo)}));
+        if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
       } else {
         const {by, chips, error} = reply;
         say({text: reply.text, by, chips, error, retry: !reply.review && !reply.remember ? input : undefined});

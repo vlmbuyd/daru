@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {Select} from './Select';
 import {addDays, koreanTime, nowMinutes, today} from '../domain';
 import {ACTIONS, describeSchedule, nextRun, type Routine, type RoutineAction} from '../profile';
 import {useProfile} from '../useProfile';
@@ -47,22 +48,22 @@ export function MorningSettings({morning, onMorningChange, onMorningOpen, compac
   const {enabled, mode, time} = morning;
   const disabled = !enabled || !onMorningChange;
   const change = (patch: Partial<Prefs['morning']>) => onMorningChange?.({...morning, ...patch});
-  return <section className="morning-settings" aria-label="아침 브리핑">
+  return <section className="morning-settings" aria-label="하루 브리핑">
     <div className="morning-row">
-      <h2>아침 브리핑</h2>
+      <h2>하루 브리핑</h2>
       {onMorningOpen && <button type="button" className="ghost small" onClick={onMorningOpen}>지금 열기</button>}
     </div>
     <div className="routine-list morning-card">
       <div className="morning-row">
         <strong>브리핑 창 자동으로 열기</strong>
-        <Switch label="아침 브리핑 창 자동으로 열기" on={enabled} disabled={!onMorningChange} onChange={value => change({enabled: value})} />
+        <Switch label="하루 브리핑 창 자동으로 열기" on={enabled} disabled={!onMorningChange} onChange={value => change({enabled: value})} />
       </div>
-      <div className="morning-options" role="radiogroup" aria-label="아침 브리핑을 여는 시점">
+      <div className="morning-options" role="radiogroup" aria-label="하루 브리핑을 여는 시점">
         <label><input type="radio" name="morning-mode" disabled={disabled} checked={mode === 'first'}
           onChange={() => change({mode: 'first'})} />처음 사용할 때</label>
         <label><input type="radio" name="morning-mode" disabled={disabled} checked={mode === 'time'}
           onChange={() => change({mode: 'time'})} />시간 지정</label>
-        {mode === 'time' && <input type="time" step={60} aria-label="아침 브리핑 시간" value={time} disabled={disabled}
+        {mode === 'time' && <input type="time" step={60} aria-label="하루 브리핑 시간" value={time} disabled={disabled}
           onChange={e => { if (isMorningTime(e.target.value)) change({time: e.target.value}); }} />}
       </div>
       <p className="muted">{!enabled ? '자동으로 열지 않아도 ‘지금 열기’로 브리핑을 볼 수 있어요.'
@@ -186,7 +187,7 @@ export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: P
               <Switch on={r.on} label={`${r.title} 켜기`} disabled={saving} onChange={on => toggle(r, on)} />
             </li>
           ))}
-          {!profile.routines.length && <li className="routine-empty muted">루틴이 없어요. 새 루틴으로 아침 브리핑이나 마감 알림을 만들어 보세요.</li>}
+          {!profile.routines.length && <li className="routine-empty muted">루틴이 없어요. 새 루틴으로 하루 브리핑이나 마감 알림을 만들어 보세요.</li>}
         </ul>
       </div>
 
@@ -197,7 +198,7 @@ export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: P
             <button type="button" className="icon-button" aria-label="편집 닫기" onClick={() => setEditor(null)}><Icon name="close" size={16} /></button>
           </header>
           <label className="re-field">이름
-            <input value={draft.title} maxLength={80} placeholder="예) 매일 아침 오늘 할 일 브리핑" autoFocus={isNew} onChange={e => set('title', e.target.value)} />
+            <input value={draft.title} maxLength={80} placeholder="예) 매일 오늘 할 일 브리핑" autoFocus={isNew} onChange={e => set('title', e.target.value)} />
           </label>
 
           <div className="re-field">반복
@@ -222,9 +223,9 @@ export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: P
             </label>
             {draft.repeat === 'interval' && <>
               <label className="re-field">간격
-                <select value={draft.every ?? 3} onChange={e => set('every', Number(e.target.value))}>
+                <Select value={draft.every ?? 3} onChange={e => set('every', Number(e.target.value))}>
                   {[1, 2, 3, 4, 5, 6].map(h => <option key={h} value={h}>{h}시간마다</option>)}
-                </select>
+                </Select>
               </label>
               <label className="re-field">끝
                 <input type="time" step={300} value={draft.until ?? '22:00'} onChange={e => e.target.value && set('until', e.target.value)} />

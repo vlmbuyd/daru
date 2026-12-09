@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('daru', {
   setShortcut: (name, value) => ipcRenderer.invoke('shortcut:set', name, value),
   getReminders: () => ipcRenderer.invoke('reminders:get'),
   setReminders: value => ipcRenderer.invoke('reminders:set', value),
+  testReminder: () => ipcRenderer.invoke('reminders:test'),
   onChatOpen: listen('chat:open'),
   onChatFocus: listen('chat:focus'),
   onTodayFocus: listen('today:focus'),

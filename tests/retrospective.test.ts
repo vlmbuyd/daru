@@ -21,8 +21,9 @@ test('review counts completed items without estimating time and keeps manual stu
   assert.equal(result.completed, 4);
   assert.equal(result.completedDays, 1);
   assert.equal(result.logged, 50);
-  assert.equal(result.highlights[0].title, '지원서 제출');
-  assert.equal(result.highlights[0].timed, 0);
+  // What took the most time and kept coming back leads, not a one-off deadline.
+  assert.equal(result.highlights[0].title, '독해');
+  assert.equal(result.highlights.find(x => x.title === '지원서 제출')!.timed, 0);
   assert.deepEqual(new Set(result.highlights.map(x => x.title)), new Set(['지원서 제출', '독해', '친구와 점심', '팀 회의']));
   const reading = result.highlights.find(x => x.title === '독해')!;
   assert.deepEqual([reading.done, reading.timed, reading.logged, reading.days.size], [1,45,50,2]);
@@ -73,7 +74,7 @@ test('historical untimed years show actual topics and category counts, with day 
   click('년');
   click('이전 기간');
   assert.equal(date(), '2025-12-09');
-  assert.match(review().querySelector('.rv-copy')!.textContent!, /앱 출시.*4건.*개발에서.*사이트 개편.*3건/);
+  assert.match(review().querySelector('.rv-copy')!.textContent!, /사이트 개편.*4건.*개발에서.*앱 출시.*3건/);
   assert.match(within(review()).getByRole('region', {name:'분류별 완료 건수'}).textContent!, /개발3건\+2건/);
   assert.match(review().textContent!, /일을 마친 날3일/);
   assert.doesNotMatch(review().textContent!, /집중 시간|0분/);

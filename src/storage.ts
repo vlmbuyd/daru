@@ -17,7 +17,7 @@ export type CalendarAccount = {
 export type ConnectionInfo = {server: string; tools: {name: string; description: string; inputSchema: object}[]};
 
 export type ClaudeStatus = {available: boolean; models: {id: string; name: string}[]};
-export type Reminders = {on: boolean; lead: number};
+export type Reminders = {on: boolean; lead: number; atStart: boolean};
 export type ShortcutName = 'chat' | 'today';
 
 declare global {
@@ -37,6 +37,7 @@ declare global {
       setShortcut: (name: ShortcutName, value: string) => Promise<ShortcutStatus>;
       getReminders: () => Promise<Reminders>;
       setReminders: (value: Reminders) => Promise<Reminders>;
+      testReminder?: () => Promise<boolean>;
       onChatOpen: (fn: () => void) => () => void;
       onChatFocus: (fn: () => void) => () => void;
       onTodayFocus: (fn: () => void) => () => void;

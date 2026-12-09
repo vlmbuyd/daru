@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {Select} from './Select';
 import {today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {CategorySettings} from './CategorySettings';
 import {MemoryField} from './MemoryField';
@@ -81,13 +82,17 @@ function RemindersField() {
       <div className="row">
       <label className="inline"><input type="checkbox" checked={value.on} onChange={e => void apply({...value, on: e.target.checked})} />시작 전에 알림</label>
       <label className="inline">
-        <select aria-label="알림 시점" value={value.lead} disabled={!value.on} onChange={e => void apply({...value, lead: Number(e.target.value)})}>
+        <Select aria-label="알림 시점" value={value.lead} disabled={!value.on} onChange={e => void apply({...value, lead: Number(e.target.value)})}>
           {[5, 10, 15, 30].map(m => <option key={m} value={m}>{m}분 전</option>)}
-        </select>
+        </Select>
       </label>
+      <label className="inline"><input type="checkbox" checked={value.atStart !== false} disabled={!value.on}
+        onChange={e => void apply({...value, atStart: e.target.checked})} />정각에도 알림</label>
       </div>
+      <p className="muted setting-help">Mac 알림 센터로 보내요. 다루 창을 닫아도 메뉴 막대에 있으면 알려 드려요.
+        {desktop.testReminder && <> <button type="button" className="link" onClick={() => void desktop.testReminder!().then(ok => { if (!ok) alert('이 Mac에서는 알림을 보낼 수 없어요. 시스템 설정 → 알림에서 다루를 허용해 주세요.'); })}>알림 보내 보기</button></>}</p>
       {value.on && <div className="notice-sample" aria-label="알림 예시">
-        <Mascot size={26} /><div><strong>{value.lead}분 뒤 시작해요</strong><span>팀 회의</span></div>
+        <Mascot size={26} /><div><strong>{value.lead}분 뒤 시작해요{value.atStart !== false ? ' · 정각에 한 번 더' : ''}</strong><span>팀 회의</span></div>
       </div>}
     </div>
   );

@@ -1,4 +1,5 @@
 import {applyReview, type Revision} from './taskReview';
+import {Select} from './components/Select';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   addDays, blank, inMonthView, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, swipeLabel, today, visibleDates,
@@ -751,9 +752,9 @@ export function App() {
           </div>
         )}
         <label className="sr-only" htmlFor="view-mode">보기</label>
-        <select id="view-mode" className="view-select" title={`보기 바꾸기 (${MODES.map(m => keys[m as KeyAction] ? `${keys[m as KeyAction]} ${modeLabels[m]}` : '').filter(Boolean).join(', ')})`} value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
+        <Select id="view-mode" aria-label="보기" className="view-select" title={`보기 바꾸기 (${MODES.map(m => keys[m as KeyAction] ? `${keys[m as KeyAction]} ${modeLabels[m]}` : '').filter(Boolean).join(', ')})`} value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
           {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{m === mode && reducedDays ? ` (현재 ${dayCount}일)` : keys[m as KeyAction] ? ` (${keys[m as KeyAction]})` : ''}</option>)}
-        </select>
+        </Select>
         {!prefs.panelOpen && (
           <button type="button" className="ghost small panel-open" aria-label="할 일 열기" onClick={() => setPref({panelOpen: true})}>
             <Icon name="panel" size={16} /><span>할 일</span>
@@ -785,7 +786,7 @@ export function App() {
 
       <main className="workspace">
         {section === 'calendar' && <>
-          <section className="calendar" aria-label="일정" ref={calendarRef}>
+          <section className="calendar" aria-label="캘린더" ref={calendarRef}>
             {header}
             {profileReady && profile.name === undefined && <NameField welcome />}
             <div className="cal-body">

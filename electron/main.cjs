@@ -347,15 +347,22 @@ else app.whenReady().then(async () => {
   // ---------------------------------------------------------------- reminders
   // A system notification a few minutes before a timed item starts, even while Daru is hidden.
   const reminderFile = dataFile('reminders.json');
-  let reminders = {on: true, lead: 10, ...(await readJson(reminderFile))};
+  let reminders = {on: true, lead: 10, atStart: true, ...(await readJson(reminderFile))};
   const reminded = new Set();
   ipcMain.handle('reminders:get', e => { trusted(e); return reminders; });
   ipcMain.handle('reminders:set', async (e, next) => {
     trusted(e);
     const lead = [5, 10, 15, 30].includes(next?.lead) ? next.lead : reminders.lead;
-    reminders = {on: next?.on !== false, lead};
+    reminders = {on: next?.on !== false, lead, atStart: next?.atStart !== false};
     await writeJson(reminderFile, reminders).catch(() => {});
     return reminders;
+  });
+  // Lets the person check that macOS shows Daru's notifications at all.
+  ipcMain.handle('reminders:test', e => {
+    trusted(e);
+    if (!Notification.isSupported()) return false;
+    new Notification({title: '다루 알림이 이렇게 와요', body: '일정 시작 전과 정각에 알려 드릴게요.'}).show();
+    return true;
   });
   async function remind() {
     if (!reminders.on || !Notification.isSupported()) return;
@@ -367,11 +374,20 @@ else app.whenReady().then(async () => {
       if (x.done || x.kind === 'note' || x.date !== now.date || !/^\d\d:\d\d$/.test(x.time)) continue;
       const left = Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) - now.minutes;
       const key = `${x.id}@${x.date} ${x.time}`;
+      const show = title => {
+        const note = new Notification({title, body: displayDailyItem(x).title});
+        note.on('click', () => showMain(() => win.webContents.send('item:open', x.id)));
+        note.show();
+      };
+      // On the hour: the minute it starts (the timer ticks every 30 seconds).
+      if (left === 0 && reminders.atStart && !reminded.has(key + '@start')) {
+        reminded.add(key + '@start');
+        show('지금 시작해요');
+        continue;
+      }
       if (left <= 0 || left > reminders.lead || reminded.has(key)) continue;
       reminded.add(key);
-      const note = new Notification({title: `${left}분 뒤 시작해요`, body: displayDailyItem(x).title});
-      note.on('click', () => showMain(() => win.webContents.send('item:open', x.id)));
-      note.show();
+      show(`${left}분 뒤 시작해요`);
     }
   }
   const reminderTimer = setInterval(() => { void remind(); void runRoutines(); }, 30000);

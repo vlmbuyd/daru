@@ -35,7 +35,7 @@
   .cal-title { font-size: 15px; flex-basis: 100%; }
   .mini-toggle + .cal-title { flex-basis: calc(100% - 38px); }
   .cal-head .cal-nav, .cal-head .cal-tools { gap: 2px; }
-  .cal-head .view-select { padding-left: 7px; font-size: 12px; }
+  .cal-head .view-select .sel-button { padding-left: 7px; font-size: 12px; }
   .day-link { padding-inline: 1px; gap: 0; }
   .day-link strong { min-width: 21px; }
 }

@@ -75,7 +75,7 @@ test('chat shows actionable cards, reuses the full settings and restores the pre
     fireEvent.change(field,{target:{value:'목록으로 알려 줘'}});
     fireEvent.click(pane.getByRole('button',{name:'지침 저장'}));
     await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(profileKey)!).replyGuidance?.text,'목록으로 알려 줘'));
-    fireEvent.click(pane.getByRole('switch',{name:'아침 브리핑 창 자동으로 열기'}));
+    fireEvent.click(pane.getByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}));
     assert.equal(loadPrefs().morning.enabled,true);
     fireEvent.click(await pane.findByRole('switch',{name:'이번 주 일정과 마감 채팅 알림'}));
     await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(profileKey)!).routines[0].on,false));
@@ -92,7 +92,7 @@ test('chat shows actionable cards, reuses the full settings and restores the pre
     go('설정');
     fireEvent.click(ui.getByRole('tab',{name:'다루'}));
     await waitFor(()=>assert.equal((ui.getByLabelText('사용자 지정 지침') as HTMLTextAreaElement).value,'목록으로 알려 줘'));
-    assert.equal(ui.getByRole('switch',{name:'아침 브리핑 창 자동으로 열기'}).getAttribute('aria-checked'),'true');
+    assert.equal(ui.getByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}).getAttribute('aria-checked'),'true');
     assert.equal(ui.getByRole('switch',{name:'이번 주 일정과 마감 채팅 알림'}).getAttribute('aria-checked'),'false');
   } finally {cleanup();dom.window.close();}
 });

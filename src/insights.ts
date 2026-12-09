@@ -123,8 +123,43 @@ export type Highlight = {
 };
 
 /** A log records time on its own date. It is never evidence that the task was completed. */
+/** A title without its episode numbers or quoted extras: "알고리즘 3문제 (BFS)" → "알고리즘 문제". */
+export function plainTitle(title: string) {
+  return title.trim().replace(/\s+/g, ' ')
+    .replace(/[<《「“"(（\[][^>》」”")）\]]*[>》」”")）\]]$/, '')
+    .replace(/\s*\d+\s*(?:회차|회|장|문제|강|일차|주차|번째|차|편|권|개|쪽|p)?(?=\s|$)/g, '')
+    .replace(/\s+/g, ' ').trim() || title.trim();
+}
+
+/**
+ * What a run of records was really about. A [tag] wins; otherwise a first word
+ * shared by several different titles ("알고리즘 스터디", "알고리즘 문제 풀기")
+ * becomes the theme, and a title used alone stays itself.
+ */
+export function themer(items: Item[]) {
+  const firsts = new Map<string, Set<string>>();
+  for (const x of items) {
+    const plain = plainTitle(x.title.replace(/^\s*\[[^\]]+\]\s*/, ''));
+    const first = plain.split(' ')[0];
+    if (first.length >= 2 && plain.includes(' ')) firsts.set(first, (firsts.get(first) ?? new Set()).add(plain));
+  }
+  return (title: string) => {
+    const tag = title.match(/^\s*\[([^\]]+)\]/)?.[1].trim();
+    if (tag) return tag;
+    const plain = plainTitle(title);
+    const first = plain.split(' ')[0];
+    return (firsts.get(first)?.size ?? 0) >= 2 ? first : plain;
+  };
+}
+
+/** How much an activity mattered in a period: time spent and how often it came back count most. */
+export const weightOf = (row: Pick<Highlight, 'timed' | 'logged' | 'days' | 'done' | 'rank'>) =>
+  row.timed + row.logged + row.days.size * 40 + row.done * 15 + (row.rank >= 3 ? 30 : 0);
+
 export function retrospective(items: Item[], dates: string[], now = today(), palette?: CategoryColors) {
   const days = new Set(dates.filter(date => date <= now));
+  const theme = themer(items.filter(x => days.has(x.date)));
+  const titles = new Map<string, Map<string, number>>();
   const groups = new Map<string, Highlight>();
   const completedDays = new Set<string>();
   const byCategory = new Map<string, number>();
@@ -132,12 +167,17 @@ export function retrospective(items: Item[], dates: string[], now = today(), pal
   function record(item: Item, date: string, add: number, done: boolean) {
     const category = !done ? '공부' : palette ? categoryKey(item.category, palette) : categoryName(item.category);
     const title = item.title.trim().replace(/\s+/g, ' ');
-    const key = JSON.stringify([category, title]);
+    const key = JSON.stringify([category, theme(title)]);
     let row = groups.get(key);
     if (!row) {
       row = {title, category, date, lastDate:date, done:0, timed:0, logged:0, rank:0, days:new Set()};
       groups.set(key, row);
     }
+    const seen = titles.get(key) ?? new Map<string, number>();
+    seen.set(title, (seen.get(title) ?? 0) + 1);
+    titles.set(key, seen);
+    // One title keeps its full name; several become their shared theme.
+    row.title = seen.size > 1 ? JSON.parse(key)[1] : title;
     row.days.add(date);
     if (row.date > date) row.date = date;
     if (row.lastDate < date) row.lastDate = date;
@@ -163,9 +203,9 @@ export function retrospective(items: Item[], dates: string[], now = today(), pal
       if (days.has(date) && m > 0) record(x, date, m, false);
     }
   }
+  // What you spent the most time on and kept coming back to leads; a one-off deadline doesn't.
   const highlights = [...groups.values()].sort((a,b) =>
-    b.rank - a.rank || b.days.size - a.days.size || b.timed + b.logged - a.timed - a.logged
-    || b.lastDate.localeCompare(a.lastDate) || a.title.localeCompare(b.title, 'ko'));
+    weightOf(b) - weightOf(a) || b.lastDate.localeCompare(a.lastDate) || a.title.localeCompare(b.title, 'ko'));
   return {completed, logged, highlights, completedDays: completedDays.size, byCategory};
 }
 

@@ -44,7 +44,17 @@ export function actionToDraft(action: RawAction, shared: Item[], all: Item[], in
   return {key: `model-${index}-${item.id}`, line: action.op === 'create' ? '추가' : '수정', item, warnings, before: target};
 }
 
-export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안', allowed: ReadonlyMap<string, string> = defaults): {text: string; draft?: Item; drafts?: Draft[]} {
+export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안', allowed: ReadonlyMap<string, string> = defaults): {text: string; draft?: Item; drafts?: Draft[]; remember?: string} {
+  const read = readSuggestionBody(reply, shared, all, source, allowed);
+  let remember: string | undefined;
+  try {
+    const value = JSON.parse(reply.trim().replace(/^\x60\x60\x60(?:json)?\s*/, '').replace(/\s*\x60\x60\x60$/, ''));
+    if (typeof value?.remember === 'string' && value.remember.trim()) remember = value.remember.trim().slice(0, 200);
+  } catch { /* plain text reply */ }
+  return remember ? {...read, remember} : read;
+}
+
+function readSuggestionBody(reply: string, shared: Item[], all: Item[], source: string, allowed: ReadonlyMap<string, string>): {text: string; draft?: Item; drafts?: Draft[]} {
   let value;
   try { value = JSON.parse(reply.trim().replace(/^\x60\x60\x60(?:json)?\s*/, '').replace(/\s*\x60\x60\x60$/, '')); }
   catch { return {text: reply}; }

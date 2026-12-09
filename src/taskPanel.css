@@ -38,19 +38,17 @@
 .panel-list:has(.triage) { padding-bottom:8px; }
 .panel:has(.triage) .capture { display:none; }
 
-/* 머릿속 비우기: a clear brain-dump card at the top of the panel. */
-.panel .capture { display:grid; gap:4px; align-items:stretch; padding:10px 10px 8px; border-radius:14px;
-  background:linear-gradient(150deg,#8edaca10,#a3aafa08 70%); border:1px solid #a6e2d424; }
-.panel .capture:focus-within { border-color:#98dcc880; background:linear-gradient(150deg,#8edaca18,#a3aafa0c 70%); box-shadow:0 0 0 3px #86dfc812; }
-.capture-head { display:flex; align-items:center; gap:6px; color:#a3e8d6; cursor:text; }
-.capture-head strong { font-size:12.5px; font-weight:650; }
-.capture-head small { margin-left:auto; color:var(--faint); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.panel .capture textarea { padding:4px 2px; font-size:13px; line-height:19px; }
+/* 머릿속 비우기: docked at the bottom of the panel, like a message composer. */
+.panel .capture { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:2px 6px; margin-top:auto;
+  padding:8px 8px 6px 12px; border-radius:16px; background:#ffffff09; border:1px solid var(--line); flex:none; }
+.panel .capture:focus-within { border-color:#98dcc880; background:linear-gradient(150deg,#8edaca14,#a3aafa0a 70%); box-shadow:0 0 0 3px #86dfc812; }
+.panel .capture textarea { padding:5px 0; font-size:13px; line-height:19px; max-height:84px; }
 .panel .capture textarea::placeholder { color:#8d939d; }
-.capture footer { display:flex; align-items:center; gap:6px; }
-.capture footer small { margin-right:auto; color:var(--faint); font-size:11px; }
-.capture footer button { display:inline-flex; align-items:center; gap:4px; }
-
+.panel .capture .capture-send { display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%; transition:transform .18s var(--ease-out), background .18s; }
+.panel .capture .capture-send:disabled { opacity:.35; }
+.panel .capture.has-text .capture-send { transform:scale(1.06); }
+.capture-hint { grid-column:1 / -1; color:var(--faint); font-size:11px; max-height:0; overflow:hidden; opacity:0; transition:max-height .2s, opacity .2s; }
+.panel .capture:focus-within .capture-hint, .panel .capture.has-text .capture-hint { max-height:18px; opacity:1; }
 .capture-help b { font-weight:550; color:var(--text); }
 
 /* 다가오는 일: one section per day with room between them. */
@@ -76,3 +74,8 @@
 .row-menu button:hover, .row-menu button:focus-visible { background:rgba(255,255,255,.09); }
 .row-menu .danger:hover { background:#ff817422; }
 @media (prefers-reduced-motion:reduce) { .panel-trash, .row-menu, .panel-trash[data-armed] svg { animation:none; } }
+.panel .capture { margin:6px 4px 10px 0; }
+.panel:has(.capture) .panel-list { padding-bottom:12px; }
+/* The 다루 button floats at the bottom right: the input sits beside it, as a pair. */
+.app.with-panel .panel .capture { margin:6px 62px 16px 0; min-height:54px; }
+.app:has(.triage) .panel .capture { margin-right:4px; }

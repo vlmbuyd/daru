@@ -53,6 +53,6 @@ test('memory learns from records, keeps what the person wrote, and forgets on re
   assert.equal(p.learnedAt, NOW);
   const forAgent = profileForAgent(p);
   assert.ok(forAgent.about_me.includes('평일 오전엔 알고리즘'));
-  assert.ok(forAgent.routines.some(x => x.includes('아침 오늘 할 일 브리핑')));
+  assert.ok(forAgent.routines.some(x => x.includes('오늘 할 일 브리핑')));
   assert.match(routineNotice(r({action: 'backlog', title: '마무리'}), [], NOW, 22 * 60).body, /모두 끝냈어요/);
 });

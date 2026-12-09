@@ -1,4 +1,5 @@
 import {BirthdayIcon} from './DaruObjects';
+import {Select} from './Select';
 import React, {useEffect, useRef, useState} from 'react';
 import {birthdayItem, birthdayList} from '../birthdays';
 import {shortDate, type Item} from '../domain';
@@ -64,7 +65,7 @@ export function Birthdays({items, day, initial, onClose, save}: Props) {
     </> : <form onSubmit={e => { e.preventDefault(); void apply(); }}>
       <div className="birthday-entry">
         <input className="birthday-name" maxLength={80} aria-label="이름" placeholder="이름이나 별명" value={name} onChange={e => setName(e.target.value)} />
-        <select aria-label="호칭" value={suffix} onChange={e => setSuffix(e.target.value as '생일' | '생신')}><option>생일</option><option>생신</option></select>
+        <Select aria-label="호칭" value={suffix} onChange={e => setSuffix(e.target.value as '생일' | '생신')}><option>생일</option><option>생신</option></Select>
       </div>
       <div className="birthday-entry"><DatePicker label="생일 날짜" value={date} onChange={setDate} />
         <small>매년 같은 달과 날짜에 표시돼요.</small></div>

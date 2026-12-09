@@ -53,7 +53,7 @@ const span = (r: Range) => {
 
 const hourLabel = (hour: number) => String(hour).padStart(2, '0');
 
-/** Keep both controls in the header, including when the folded region is off screen. */
+/** Fold toggle and hours, docked at the bottom of the hour column so they stay reachable while scrolling. */
 function FoldControl({fold, onToggleFold, onFoldHours}: Pick<Props, 'fold' | 'onToggleFold' | 'onFoldHours'>) {
   const [editing, edit] = useState<'start' | 'end' | null>(null);
   const [start, setStart] = useState(fold.start);
@@ -488,9 +488,7 @@ export function Timeline(props: Props) {
   return (
     <div className={`timeline${range ? ' is-selecting' : ''}${drag.view ? ' is-moving' : ''}`} style={{'--hour': `${scale.hourHeight}px`, '--sbw': `${scrollbar}px`} as React.CSSProperties}>
       <div className="tl-head">
-        <div className="tl-corner">
-          <FoldControl fold={fold} onToggleFold={props.onToggleFold} onFoldHours={props.onFoldHours} />
-        </div>
+        <div className="tl-corner" />
         <div className="tl-viewport">
         <div className="tl-strip" style={strip}>
         {all.map(d => (
@@ -506,6 +504,10 @@ export function Timeline(props: Props) {
       <AllDayLane {...laneProps} due />
       <AllDayLane {...laneProps} due={false} />
 
+      {/* Bottom left, under the hours it folds, instead of beside the day headers. */}
+      <div className="tl-fold-dock">
+        <FoldControl fold={fold} onToggleFold={props.onToggleFold} onFoldHours={props.onFoldHours} />
+      </div>
       <div className="tl-scroll" ref={scrollRef} data-timeline-scroll="">
         <div className="tl-body" style={{height: scale.height}}>
           <div className="tl-gutter">

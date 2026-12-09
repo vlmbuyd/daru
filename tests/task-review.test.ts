@@ -59,7 +59,7 @@ test('panel captures multiple notes without dates, previews and undoes a cleanup
     assert.equal(panel.queryByRole('tab',{name:/^오늘/}), null);
     await panel.findByRole('tab', {name:/미완료.*2/});
     fireEvent.change(panel.getByLabelText('생각나는 일'), {target:{value:'구상하기\n발표 연습'}});
-    fireEvent.click(panel.getByText('담기'));
+    fireEvent.click(panel.getByRole('button', {name: '메모에 담기'}));
     await panel.findByText('발표 연습');
     assert.equal(read().filter(x => x.kind === 'note' && !x.date).length, 2);
     fireEvent.click(panel.getByRole('tab', {name:/미완료/}));

@@ -3,6 +3,7 @@
  * typed plans by Daru's own rules; with ChatGPT or Claude it hands the request and
  * the relevant records to the model and applies what comes back, with an undo.
  */
+import {recalled, historyOverview, periodRecap} from './recall';
 import {isDue, addDays, categoryLabel, categoryName, deadlineTime, endTime, koreanTime, nowMinutes, overlaps, timeRange, today, weekdayName, type Item} from './domain';
 import {inputCategoryLabels} from './prefs';
 import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './commands';
@@ -202,7 +203,10 @@ function payloadFor(input: string, items: Item[], now: string, profile?: Profile
   const labels = inputCategoryLabels();
   const allowed = modelCategories(labels);
   const selected = selected_date ? items.filter(x => x.date === selected_date) : [];
-  const records = [...new Set([...selected, ...agentRecords(items, now)])];
+  // Periods and titles the request names come first, so trimming never drops what was asked about.
+  const asked = recalled(items, input, now);
+  const records = [...new Set([...asked.items, ...selected, ...agentRecords(items, now)])];
+  const history = historyOverview(items, now);
   const clock = nowMinutes();
   const stamp = `${now} ${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')} (${weekdayName(now)})`;
   const shape = (x: Item) => ({id: x.id, title: x.title, kind: x.kind, date: x.date, time: x.time, duration: x.duration, done: x.done,
@@ -211,9 +215,10 @@ function payloadFor(input: string, items: Item[], now: string, profile?: Profile
   let shared = records;
   const about = profile ? profileForAgent(profile) : {};
   const reply_preferences = profile?.replyGuidance?.enabled ? profile.replyGuidance.text : undefined;
-  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], ...about, reply_preferences, records: shared.map(shape)});
+  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], ...about, reply_preferences,
+    ...(asked.ranges.length ? {requested_ranges: asked.ranges} : {}), history, records: shared.map(shape)});
   let text = build();
-  while (text.length > 26000 && shared.length > 10) {
+  while (text.length > 48000 && shared.length > 10) {
     shared = shared.slice(0, Math.floor(shared.length * 0.8));
     text = build();
   }
@@ -262,11 +267,12 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
       const current = modelCategories(inputCategoryLabels());
       for (const [name, key] of allowed) if (current.get(name) !== key) allowed.delete(name);
       const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (다루 채팅)`, allowed);
-      if (!suggestion.drafts?.length) return {text: suggestion.text, by: label};
+      const remember = suggestion.remember;
+      if (!suggestion.drafts?.length) return {text: suggestion.text, by: label, ...(remember ? {remember} : {})};
       if (suggestion.drafts.some(d => d.remove)) return reviewDelete(suggestion.drafts);
       const result = apply(items, suggestion.drafts);
       if ('blocked' in result) return {text: `${suggestion.text}\n\n적용하지 못했어요. ${result.blocked}`, by: label, error: true};
-      return {text: result.review ? '저장하기 전에 일정과 시간을 확인해 주세요.' : suggestion.text, by: label, ...result};
+      return {text: result.review ? '저장하기 전에 일정과 시간을 확인해 주세요.' : suggestion.text, by: label, ...result, ...(remember ? {remember} : {})};
     } catch (e) {
       return {text: (e as Error).message, by: label, error: true};
     } finally { signal?.removeEventListener('abort', cancel); }
@@ -290,6 +296,8 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const addition = single && !quick && input.match(ADD);
   const request = single && !addition && !quick;
   if (request) {
+    const recap = periodRecap(items, input, now);
+    if (recap) return {text: recap, by: '다루'};
     const answer = localQuery(input, items, now, contextDate);
     if (answer) return answer;
   }

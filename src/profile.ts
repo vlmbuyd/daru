@@ -53,7 +53,7 @@ const upcoming: Routine = {
 export const DEFAULT_ROUTINES: Routine[] = [
   upcoming,
   sleepCheck,
-  {id: 'morning-brief', title: '아침 오늘 할 일 브리핑', on: true, repeat: 'daily', time: '08:00', action: 'brief', notify: true},
+  {id: 'morning-brief', title: '오늘 할 일 브리핑', on: true, repeat: 'daily', time: '08:00', action: 'brief', notify: true},
   {id: 'evening-backlog', title: '하루 마무리 못 한 일 정리', on: true, repeat: 'daily', time: '22:00', action: 'backlog', notify: true},
   {id: 'weekly-review', title: '한 주 돌아보기', on: false, repeat: 'weekly', days: [0], time: '20:00', action: 'ask',
     text: '이번 주에 한 일과 못 끝낸 일을 돌아보고 다음 주 계획을 제안해 줘', notify: true},

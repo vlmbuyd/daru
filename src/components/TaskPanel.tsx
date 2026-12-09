@@ -208,19 +208,6 @@ export function TaskPanel(props: Props) {
       <h2>할 일</h2>
       <button type="button" className="icon-button" aria-label="할 일 접기" title="할 일 접기" onClick={props.onClose}><Icon name="panel" /></button>
     </header>
-    <div className={'capture' + (draft.trim() ? ' has-text' : '')}>
-      <label className="capture-head" htmlFor="brain-dump">
-        <Icon name="spark" size={14} /><strong>머릿속 비우기</strong>
-        <small>Enter로 담기</small>
-      </label>
-      <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(2, draft.split('\n').length))} aria-label="생각나는 일"
-        placeholder={'떠오르는 할 일, 아이디어를\n한 줄에 하나씩 적어 두세요'} value={draft}
-        onChange={e => setDraft(e.target.value)} />
-      {draft.trim() && <footer>
-        <small>{lines > 1 ? `메모 ${lines}개` : '⇧Enter 줄 바꿈'}</small>
-        <button type="button" onClick={add} disabled={adding || busy}><Icon name="plus" size={13} />담기</button>
-      </footer>}
-    </div>
     <div className="panel-tabs" role="tablist" aria-label="할 일 보기">
       {VIEWS.map(([v, label]) => {
         const count = v === 'upcoming' ? upcomingCount : lists[v].length;
@@ -254,6 +241,16 @@ export function TaskPanel(props: Props) {
         </> : section('', shown)}
         {!shown.length && !idea && !reviewRows.length && <div className="panel-empty"><p>{empty}</p></div>}
       </>}
+    </div>
+    {/* Brain dump docked at the bottom like a composer: the list stays on top, the thought goes in where the thumb rests. */}
+    <div className={'capture' + (draft.trim() ? ' has-text' : '')}>
+      <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(1, draft.split('\n').length))} aria-label="생각나는 일"
+        placeholder="머릿속 비우기 · 적고 Enter" value={draft}
+        onChange={e => setDraft(e.target.value)} />
+      <button type="button" className="capture-send" aria-label="메모에 담기" title="메모에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
+        <Icon name="send" size={14} />
+      </button>
+      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : '메모 탭에 모여요 · ⇧Enter 줄 바꿈'}</small>
     </div>
     {dragging && <div className="panel-trash" data-trash="" aria-hidden="true"><Icon name="trash" size={18} /><span>여기에 놓으면<br />버려져요</span></div>}
     {menu && createPortal(<div className="row-menu" role="menu" aria-label={menu.item.title} style={{left: menu.x, top: menu.y}} onPointerDown={e => e.stopPropagation()}>

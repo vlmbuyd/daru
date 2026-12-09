@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import {Select} from './Select';
 import {addDays, categories, categoryKey, categoryLabel, categoryName, isCustomCategory, validDate, longDate, mondayOf, rangeProgress, shortDate, today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {
   clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, peakWindow,
@@ -24,7 +25,12 @@ function Review({current, prior, period, cur, prev, day, name, color, select}: R
   const {highlights, completed, logged} = current;
   const lead = highlights.find(x => x.done);
   const caption = (text:string) => text.length > 38 ? text.slice(0,37) + '…' : text;
-  const heading = lead ? '‘' + caption(lead.title) + '’' + (completed > 1 ? ' 등 ' + completed + '건을 마쳤어요.' : ' 완료했어요.')
+  // The period in one line: what you kept coming back to, then how much got done.
+  const focus = highlights[0] && (highlights[0].days.size > 1 || highlights[0].timed + highlights[0].logged >= 60) ? highlights[0] : undefined;
+  const themes = highlights.slice(0, 3).filter(x => x.days.size > 1 || x.timed + x.logged >= 60);
+  const spent = focus && (focus.timed + focus.logged ? hm(focus.timed + focus.logged) + '을' : focus.days.size + '일을');
+  const heading = focus ? '주로 ‘' + caption(focus.title) + '’에 ' + spent + (completed ? ' 썼고, 모두 ' + completed + '건을 마쳤어요.' : ' 썼어요.')
+    : lead ? '‘' + caption(lead.title) + '’' + (completed > 1 ? ' 등 ' + completed + '건을 마쳤어요.' : ' 완료했어요.')
     : logged ? '공부한 시간 ' + hm(logged) + '을 직접 기록했어요.'
     : cur.focus ? '집중 시간 ' + hm(cur.focus) + '을 기록했어요.'
     : cur.sleep.nights ? '취침 기록이 ' + cur.sleep.nights + '일 있어요.' : '이 기간에는 주요 활동 기록이 없어요.';
@@ -68,6 +74,9 @@ function Review({current, prior, period, cur, prev, day, name, color, select}: R
         <h2><Mascot size={33} mood={highlights.length ? 'happy' : 'idle'}/>{period.label} 돌아보기</h2>
         <p aria-live="polite">{heading}</p>
         {description && <div>{description}</div>}
+        {themes.length > 1 && <ul className="rv-themes" aria-label="이 기간의 주요 활동">
+          {themes.map(x => <li key={x.title}><i style={{background: color(x.category)}} />{caption(x.title)}<small>{x.timed + x.logged ? hm(x.timed + x.logged) : x.days.size + '일'}</small></li>)}
+        </ul>}
       </div>
       <section className="rv-compare" aria-label="이전 기간과 비교">
         <div className="rv-legend"><span>{range(dates)}</span><span>{range(period.prev)}</span></div>
@@ -79,6 +88,7 @@ function Review({current, prior, period, cur, prev, day, name, color, select}: R
       <section className="rv-highlights" aria-label="주요 활동">
         <h2>주요 활동</h2>
         {!highlights.length && <p className="rv-empty">완료한 약속과 할 일, 직접 더한 공부 시간을 보여 드려요. 매일 반복하는 취침과 식사는 뺐어요.</p>}
+        {!!highlights.length && <p className="rv-hint">시간을 많이 쓰고 자주 한 일부터 보여 드려요.</p>}
         <ul>{highlights.slice(0,limit).map(row => {
           const label = name(row.category);
           const date = row.days.size > 1 ? row.days.size + '일간' : shortDate(row.date);
@@ -352,9 +362,9 @@ export function StatsView({items, palette, categoryLabels, busy, onLog}: Props) 
             if (!period.dates.includes(logDate)) go(logDate);
             setAmount('');
           }}>
-            <select aria-label="공부 항목" value={chosen?.id} onChange={e => setTarget(e.target.value)}>
+            <Select aria-label="공부 항목" value={chosen?.id} onChange={e => setTarget(e.target.value)}>
               {candidates.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
-            </select>
+            </Select>
             <input type="date" aria-label="공부한 날짜" value={logDate} max={now} onChange={e => setLogDate(e.target.value)} />
             <input type="number" aria-label="공부한 시간(분)" min={1} max={1440} placeholder="분" value={amount} onChange={e => setAmount(e.target.value)} />
             <button type="submit" className="primary small" disabled={busy || !amount}>더하기</button>

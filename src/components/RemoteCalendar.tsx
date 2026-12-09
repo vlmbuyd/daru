@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import {Select} from './Select';
 import {addDays, blank, clock, endTime, minutes, nowMinutes, today, validDate, type Item} from '../domain';
 import {byTime, classify} from '../rules';
 
@@ -190,23 +191,23 @@ export function RemoteCalendar({items, onSave}: Props) {
       </div>
       <form className="remote-query" onSubmit={e => { e.preventDefault(); void run('일정 조회 중', check); }}>
         {connection.tools.length > 1 && <label>조회 방법
-          <select required value={connection.selected} disabled={!!busy} onChange={e => remember({...connection, selected: e.target.value})}>
+          <Select required value={connection.selected} disabled={!!busy} onChange={e => remember({...connection, selected: e.target.value})}>
             <option value="">선택하세요</option>
             {connection.tools.map(t => <option key={t.name} value={t.name}>{t.description || toolLabel(t.name)}</option>)}
-          </select>
+          </Select>
         </label>}
         {tool && <>
           <details><summary>연결한 앱에서 사용하는 기능</summary><p>{tool.name}</p><p className="muted">{tool.description}</p></details>
           <div className="remote-fields">{fields.map(f => {
             const attrs = {required: f.required, disabled: !!busy, value: filters[f.name] ?? f.initial,
-              onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+              onChange: (e: {target: {value: string}}) => {
                 reset(); setFilters({...filters, [f.name]: e.target.value});
               }};
             return <label key={f.name}>{f.label}{f.required && ' (필수)'}
-              {f.options.length ? <select {...attrs}>
+              {f.options.length ? <Select {...attrs}>
                 <option value="">선택하세요</option>
                 {f.options.map(v => <option value={v} key={v}>{f.boolean ? v === 'true' ? '예' : '아니요' : v}</option>)}
-              </select> : <input {...attrs} type={f.type} autoComplete="off" maxLength={1000} />}
+              </Select> : <input {...attrs} type={f.type} autoComplete="off" maxLength={1000} />}
             </label>;
           })}</div>
           <button className="ghost small" type="submit" disabled={!!busy}>일정 미리 보기</button>
