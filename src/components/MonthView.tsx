@@ -1,5 +1,5 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
-import {inMonthView, longDate, monthDates, today, type CategoryColors, type Item} from '../domain';
+import {inMonthView, longDate, monthDates, progressByDate, progressLevel, today, type CategoryColors, type Item} from '../domain';
 import {toneStyle} from './cards';
 
 type Props = {
@@ -20,7 +20,7 @@ export function MonthView({month, items, palette, onAgenda, onOpen}: Props) {
     if (!grid || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       const cell = grid.querySelector<HTMLElement>('.m-day');
-      if (cell) setLimit(Math.max(1, Math.floor((cell.clientHeight - 30) / 21)));
+      if (cell) setLimit(Math.max(1, Math.floor((cell.clientHeight - 36) / 21)));
     };
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
@@ -29,6 +29,7 @@ export function MonthView({month, items, palette, onAgenda, onOpen}: Props) {
   }, []);
 
   const t = today();
+  const progressOf = progressByDate(items);
   return (
     <div className="month" ref={gridRef} role="grid" aria-label={`${month.replace('-', '년 ')}월 달력`}>
       <div className="m-weekdays" role="row">
@@ -41,12 +42,24 @@ export function MonthView({month, items, palette, onAgenda, onOpen}: Props) {
           const others = items.filter(x => x.date === date && !inMonthView(x) && !x.done).length;
           const visible = rows.slice(0, rows.length > limit || (others && rows.length >= limit) ? limit - 1 : limit);
           const hidden = rows.length - visible.length;
+          const p = progressOf(date);
+          const done = p.total > 0 ? `, 할 일 ${p.total}개 중 ${p.done}개 완료` : '';
           return (
             <div key={date} role="gridcell"
               className={`m-day${date.startsWith(month) ? '' : ' is-outside'}${date === t ? ' is-today' : ''}`}>
-              <button type="button" className="m-date" aria-label={`${longDate(date)} 아젠다 열기, 표시 일정 ${rows.length}개`} onClick={() => onAgenda(date)}>
-                {Number(date.slice(8))}
-              </button>
+              <div className="m-top">
+                <button type="button" className="m-date" aria-label={`${longDate(date)} 아젠다 열기, 표시 일정 ${rows.length}개${done}`} onClick={() => onAgenda(date)}>
+                  {Number(date.slice(8))}
+                </button>
+                {p.total > 0 && (
+                  <span className={`m-rate lv-${progressLevel(p)}`} title={`할 일 ${p.total}개 중 ${p.done}개 완료`} aria-hidden="true">
+                    {p.rate}%
+                  </span>
+                )}
+              </div>
+              {p.total > 0 && (
+                <span className={`rate-bar lv-${progressLevel(p)}`} aria-hidden="true"><i style={{width: `${p.rate}%`}} /></span>
+              )}
               {visible.map(x => (
                 <button type="button" key={x.id} className={`m-item${x.done ? ' is-done' : ''}`} style={toneStyle(x, palette)}
                   aria-label={`${x.title} 수정`} onClick={() => onOpen(x)}>

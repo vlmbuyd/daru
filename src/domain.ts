@@ -370,11 +370,18 @@ export function inMonthView(x: Item) {
   return x.monthly ?? (!x.routine && (x.kind === 'event' || x.priority === '높음' || !!x.deadline));
 }
 
-export type CalendarMode = 'day' | '5day' | 'week' | 'month' | 'agenda';
+export type CalendarMode = 'day' | '5day' | 'week' | 'month' | 'agenda' | 'year';
 
 export const modeLabels: Record<CalendarMode, string> = {
-  day: '일간', '5day': '5일', week: '주간', month: '월간', agenda: '아젠다',
+  day: '일간', '5day': '5일', week: '주간', month: '월간', agenda: '아젠다', year: '연간',
 };
+
+/** Every date of one year, January 1st first. */
+export function yearDates(year: string) {
+  const first = `${year}-01-01`;
+  const length = validDate(`${year}-02-29`) ? 366 : 365;
+  return Array.from({length}, (_, i) => addDays(first, i));
+}
 
 /** Dates shown by a mode around an anchor date. */
 export function visibleDates(mode: CalendarMode, anchor: string): string[] {
@@ -382,23 +389,85 @@ export function visibleDates(mode: CalendarMode, anchor: string): string[] {
   if (mode === '5day') return Array.from({length: 5}, (_, i) => addDays(anchor, i));
   if (mode === 'week') return Array.from({length: 7}, (_, i) => addDays(mondayOf(anchor), i));
   if (mode === 'agenda') return Array.from({length: 7}, (_, i) => addDays(anchor, i));
+  if (mode === 'year') return yearDates(anchor.slice(0, 4));
   return monthDates(anchor.slice(0, 7));
 }
 
 export function shiftAnchor(mode: CalendarMode, anchor: string, direction: number) {
   if (mode === 'month') return monthShift(anchor.slice(0, 7), direction) + '-01';
+  if (mode === 'year') {
+    const next = `${Number(anchor.slice(0, 4)) + direction}${anchor.slice(4)}`;
+    return validDate(next) ? next : next.slice(0, 8) + '28';
+  }
   const step = {day: 1, '5day': 5, week: 7, agenda: 7}[mode];
   return addDays(anchor, step * direction);
 }
 
 export function rangeTitle(mode: CalendarMode, anchor: string) {
   if (mode === 'month') return `${anchor.slice(0, 4)}년 ${Number(anchor.slice(5, 7))}월`;
+  if (mode === 'year') return `${anchor.slice(0, 4)}년`;
   const dates = visibleDates(mode, anchor);
   const first = dates[0], last = dates[dates.length - 1];
   if (first === last) return longDate(first);
   const tail = first.slice(0, 7) === last.slice(0, 7) ? `${Number(last.slice(8))}일` : shortDate(last);
   const year = first.slice(0, 4) !== last.slice(0, 4) ? `${first.slice(0, 4)}년 ` : '';
   return `${year}${shortDate(first)} – ${tail}`;
+}
+
+// ---------------------------------------------------------------------------
+// Completion rate
+// ---------------------------------------------------------------------------
+
+/** Dated tasks are what a day is graded on; events and notes are not. */
+export const counts = (x: Item) => x.kind === 'task' && !!x.date;
+
+export type Progress = {total: number; done: number; rate: number};
+const progress = (total: number, done: number): Progress => ({total, done, rate: total ? Math.round(done / total * 100) : 0});
+
+/** Tasks and completed tasks per date, built once for a whole view. */
+export function progressByDate(items: Item[]) {
+  const map = new Map<string, {total: number; done: number}>();
+  for (const x of items) {
+    if (!counts(x)) continue;
+    const row = map.get(x.date) ?? {total: 0, done: 0};
+    row.total += 1;
+    if (x.done) row.done += 1;
+    map.set(x.date, row);
+  }
+  return (date: string): Progress => {
+    const row = map.get(date);
+    return progress(row?.total ?? 0, row?.done ?? 0);
+  };
+}
+
+export function rangeProgress(items: Item[], dates: string[]): Progress {
+  const set = new Set(dates);
+  const list = items.filter(x => counts(x) && set.has(x.date));
+  return progress(list.length, list.filter(x => x.done).length);
+}
+
+/** 0 = nothing planned, 1 = planned but nothing done, 2–5 = higher completion. */
+export function progressLevel(p: Progress) {
+  if (!p.total) return 0;
+  if (!p.done) return 1;
+  if (p.rate < 34) return 2;
+  if (p.rate < 67) return 3;
+  if (p.rate < 100) return 4;
+  return 5;
+}
+
+/** The longest run of days, up to `until`, on which every planned task was done. */
+export function streaks(dates: string[], at: (date: string) => Progress, until = today()) {
+  let current = 0, best = 0;
+  for (const date of dates) {
+    if (date > until) break;
+    const p = at(date);
+    if (!p.total) continue; // a day without plans neither breaks nor extends a run
+    if (date === until && p.done < p.total) continue; // today is still open
+    current = p.done === p.total ? current + 1 : 0;
+    best = Math.max(best, current);
+  }
+  return {current, best};
 }
 
 /** Side-by-side columns for overlapping timed items in one day. */

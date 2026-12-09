@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-import {addDays, shortDate, today} from '../src/domain';
+import {addDays, longDate, shortDate, today} from '../src/domain';
 
 const KEY = 'daru.preview.records.v1';
 type Row = {title: string; date: string; time: string; duration: number; done: boolean};
@@ -145,6 +145,35 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   fireEvent.click(ui.getByRole('button', {name: '저장'}));
   await waitFor(() => assert.ok(find('샘플 끌어 만든 일정')));
   assert.deepEqual([find('샘플 끌어 만든 일정').date, find('샘플 끌어 만든 일정').time, find('샘플 끌어 만든 일정').duration], [day, '13:00', 120]);
+
+  // A two-finger swipe moves by as far as it travelled: fingers left goes forward, right goes back.
+  const heading = () => ui.getByRole('heading', {level: 1}).textContent;
+  fireEvent.keyDown(document.body, {key: '1', code: 'Digit1', metaKey: true});
+  fireEvent.keyDown(document.body, {key: 't', code: 'KeyT', metaKey: true});
+  const todayTitle = heading();
+  const calendar = ui.getByRole('region', {name: '일정'});
+  const pause = () => new Promise(r => setTimeout(r, 220)); // one gesture ends after a short quiet
+  fireEvent.wheel(calendar, {deltaX: 70, deltaY: 0});
+  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 1))));
+  fireEvent.wheel(calendar, {deltaX: 220, deltaY: 0});
+  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 3))));
+  await pause();
+  fireEvent.wheel(calendar, {deltaX: -330, deltaY: 0});
+  await waitFor(() => assert.equal(heading(), todayTitle));
+  await pause();
+  fireEvent.wheel(calendar, {deltaX: 0, deltaY: 120});
+  assert.equal(heading(), todayTitle);
+
+  // Completion rate shows in the header, day headers, month cells and the year grass.
+  fireEvent.click(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
+  fireEvent.keyDown(document.body, {key: '4', code: 'Digit4', metaKey: true});
+  fireEvent.keyDown(document.body, {key: '6', code: 'Digit6', metaKey: true});
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'year');
+  assert.equal(heading(), `${t.slice(0, 4)}년`);
+  assert.ok(ui.container.querySelectorAll('.y-grass .y-cell').length >= 365);
+  fireEvent.click(ui.getByRole('button', {name: /^1월 월간 보기/}));
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'month');
+  assert.equal(heading(), `${t.slice(0, 4)}년 1월`);
 
   // Stats show only real records.
   fireEvent.click(ui.getByRole('button', {name: '통계'}));

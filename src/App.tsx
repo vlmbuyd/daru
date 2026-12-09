@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  blank, endTime, koreanTime, modeLabels, overlaps, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, endTime, koreanTime, modeLabels, overlaps, rangeProgress, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {applyDrafts, needsReview, planInput, type Draft} from './commands';
@@ -9,10 +9,12 @@ import {storage, type ModelStatus} from './storage';
 import {loadPrefs, savePrefs, HOUR_MAX, HOUR_MIN, type Prefs} from './prefs';
 import {makeScale} from './timeline';
 import {useDrag} from './useDrag';
+import {slideIn, useSwipe} from './swipe';
 import {Icon} from './components/Icon';
 import {Timeline} from './components/Timeline';
 import {MonthView} from './components/MonthView';
 import {AgendaView} from './components/AgendaView';
+import {YearView} from './components/YearView';
 import {TaskPanel} from './components/TaskPanel';
 import {QuickChat, type LogEntry} from './components/QuickChat';
 import {Editor} from './components/Editor';
@@ -24,14 +26,14 @@ type Section = 'calendar' | 'stats' | 'settings';
 type Toast = {message: string; undo?: () => void; error?: boolean; id: number};
 type Editing = {item: Item; isNew: boolean; warnings: string[]; returnTo: HTMLElement | null};
 
-const MODES: CalendarMode[] = ['day', '5day', 'week', 'month', 'agenda'];
+const MODES: CalendarMode[] = ['day', '5day', 'week', 'month', 'agenda', 'year'];
 const MODE_KEYS: Partial<Record<CalendarMode, string>> = {day: 'T', week: 'W', month: 'M'};
 const isTimeline = (mode: CalendarMode) => mode === 'day' || mode === '5day' || mode === 'week';
 const coarsePointer = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
-const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'week', Digit4: 'month', Digit5: 'agenda'};
+const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'week', Digit4: 'month', Digit5: 'agenda', Digit6: 'year'};
 const editable = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input,textarea,select,[contenteditable="true"]');
-const unitLabel: Record<CalendarMode, string> = {day: '날', '5day': '5일', week: '주', month: '달', agenda: '주'};
+const unitLabel: Record<CalendarMode, string> = {day: '날', '5day': '5일', week: '주', month: '달', agenda: '주', year: '해'};
 
 export function App() {
   const [section, setSection] = useState<Section>('calendar');
@@ -152,31 +154,62 @@ export function App() {
   const scale = useMemo(() => makeScale(prefs.hourHeight, fold), [prefs.hourHeight, fold]);
   const drag = useDrag({scale, busy, onCommit: moveCommit});
   const dates = visibleDates(mode, anchor);
+  const progress = rangeProgress(items, mode === 'month' ? dates.filter(d => d.startsWith(anchor.slice(0, 7))) : dates);
 
+  // Month and year views keep their anchor on the 1st or any day; leaving the
+  // current month or year lands on today rather than on that arbitrary day.
   function setMode(next: CalendarMode) {
     if (next === mode) return;
-    const thisMonth = anchor.slice(0, 7) === today().slice(0, 7);
-    if (mode === 'month' && thisMonth) setAnchor(today());
-    if (next === 'agenda') setAgendaFocus(mode === 'month' && thisMonth ? today() : anchor);
+    const t = today();
+    const current = (mode === 'month' && anchor.slice(0, 7) === t.slice(0, 7)) || (mode === 'year' && anchor.slice(0, 4) === t.slice(0, 4));
+    const base = current ? t : mode === 'year' && next !== 'month' ? anchor.slice(0, 4) + '-01-01' : anchor;
+    setAnchor(base);
+    if (next === 'agenda') setAgendaFocus(base);
     setModeState(next);
     setOptionsOpen(false);
   }
+
+  const paneRef = useRef<HTMLDivElement>(null);
+  const calendarRef = useRef<HTMLElement>(null);
 
   function navigate(direction: number) {
     const next = shiftAnchor(mode, anchor, direction);
     setAnchor(next);
     setAgendaFocus(next);
+    slideIn(paneRef.current, direction);
   }
 
   function goToday() {
-    setAnchor(today());
-    setAgendaFocus(today());
+    const t = today();
+    if (!visibleDates(mode, anchor).includes(t)) slideIn(paneRef.current, t > anchor ? 1 : -1);
+    setAnchor(t);
+    setAgendaFocus(t);
   }
 
   function openAgenda(date: string) {
     setAnchor(date);
     setAgendaFocus(date);
     setModeState('agenda');
+  }
+
+  // A swipe moves by days in the free-standing views (일간, 5일, 아젠다) and by
+  // whole weeks, months or years where the view is tied to the calendar.
+  const byDay = mode === 'day' || mode === '5day' || mode === 'agenda';
+  const stepWord = byDay ? '일' : {week: '주', month: '달', year: '년'}[mode as 'week' | 'month' | 'year'];
+  function moveBy(steps: number) {
+    const shift = (a: string) => byDay ? addDays(a, steps) : shiftAnchor(mode, a, steps);
+    setAnchor(shift);
+    setAgendaFocus(shift);
+  }
+  useSwipe({
+    area: calendarRef, enabled: section === 'calendar' && !editing && !drag.view && !optionsOpen,
+    unit: byDay ? 110 : 200, onMove: moveBy,
+    label: steps => `${Math.abs(steps)}${stepWord} ${steps > 0 ? '뒤' : '전'}`,
+  });
+
+  function openMonth(month: string) {
+    setAnchor(month === today().slice(0, 7) ? today() : month + '-01');
+    setModeState('month');
   }
 
   // Letters and digits without ⌘ always start quick input, so view shortcuts
@@ -426,6 +459,13 @@ export function App() {
   const header = (
     <header className="cal-head">
       <h1 className="cal-title" aria-live="polite">{rangeTitle(mode, anchor)}</h1>
+      {progress.total > 0 && (
+        <span className="cal-rate" title={`이 기간 할 일 ${progress.total}개 중 ${progress.done}개 완료`}
+          aria-label={`완료율 ${progress.rate}%, 할 일 ${progress.total}개 중 ${progress.done}개 완료`}>
+          <span className="rate-ring" style={{'--rate': progress.rate} as React.CSSProperties} aria-hidden="true" />
+          {progress.rate}%
+        </span>
+      )}
       <div className="cal-nav">
         <button type="button" className="icon-button" aria-label={`이전 ${unitLabel[mode]}`} onClick={() => navigate(-1)}><Icon name="left" /></button>
         <button type="button" className="ghost small" onClick={goToday}>오늘</button>
@@ -466,7 +506,7 @@ export function App() {
           </div>
         )}
         <label className="sr-only" htmlFor="view-mode">보기</label>
-        <select id="view-mode" className="view-select" title="보기 바꾸기 (⌘1 일간, ⌘2 5일, ⌘3 주간, ⌘4 월간, ⌘5 아젠다)" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
+        <select id="view-mode" className="view-select" title="보기 바꾸기 (⌘1 일간, ⌘2 5일, ⌘3 주간, ⌘4 월간, ⌘5 아젠다, ⌘6 연간)" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
           {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{MODE_KEYS[m] ? ` (${MODE_KEYS[m]})` : ''}</option>)}
         </select>
         {!prefs.panelOpen && (
@@ -499,8 +539,12 @@ export function App() {
 
       <main className="workspace">
         {section === 'calendar' && <>
-          <section className="calendar" aria-label="일정">
+          <section className="calendar" aria-label="일정" ref={calendarRef}>
             {header}
+            <div className="cal-body">
+            <div className="swipe-hint swipe-prev" aria-hidden="true"><Icon name="left" size={16} /><span /></div>
+            <div className="swipe-hint swipe-next" aria-hidden="true"><span /><Icon name="right" size={16} /></div>
+            <div className="cal-pane" ref={paneRef} data-swipe-pane="">
             {isTimeline(mode) && (
               <Timeline dates={dates} items={items} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
                 onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openAgenda}
@@ -514,6 +558,9 @@ export function App() {
             {mode === 'month' && <MonthView month={anchor.slice(0, 7)} items={items} palette={prefs.palette} onAgenda={openAgenda} onOpen={x => openEditor(x)} />}
             {mode === 'agenda' && <AgendaView dates={dates} focus={agendaFocus} items={items} palette={prefs.palette} busy={busy} ready={ready}
               onOpen={x => openEditor(x)} onToggleDone={toggleDone} onCreate={createAt} />}
+            {mode === 'year' && <YearView year={anchor.slice(0, 4)} items={items} onDay={openAgenda} onMonth={openMonth} />}
+            </div>
+            </div>
           </section>
           {panelVisible && (
             <TaskPanel items={items} palette={prefs.palette} filter={prefs.filter} groupBy={prefs.groupBy} busy={busy} drag={drag}

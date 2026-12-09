@@ -1,6 +1,6 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
-  addDays, changeTime, clock, endTime, layoutDay, longDate, minutes, nowMinutes, shortDate, today, weekdayName,
+  addDays, changeTime, clock, endTime, layoutDay, longDate, minutes, nowMinutes, progressByDate, progressLevel, shortDate, today, weekdayName,
   type CategoryColors, type Item,
 } from '../domain';
 import {Icon} from './Icon';
@@ -239,6 +239,7 @@ export function Timeline(props: Props) {
   }
 
   const hours = Array.from({length: 24}, (_, h) => h).filter(h => !scale.active || h < fold.start || h >= fold.end);
+  const progressOf = progressByDate(items);
   const alldayRows = Math.min(ALLDAY_LIMIT, Math.max(1, ...dates.map(d => shown.filter(x => x.date === d && !x.time).length)));
 
   return (
@@ -251,13 +252,21 @@ export function Timeline(props: Props) {
             <Icon name={fold.folded ? 'unfold' : 'fold'} size={15} />
           </button>
         </div>
-        {dates.map(d => (
-          <div key={d} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
-            <button type="button" className="day-link" aria-label={`${longDate(d)} 아젠다 열기`} onClick={() => props.onAgenda(d)}>
-              <span>{weekdayName(d)}</span><strong>{Number(d.slice(8))}</strong>
-            </button>
-          </div>
-        ))}
+        {dates.map(d => {
+          const p = progressOf(d);
+          return (
+            <div key={d} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
+              <button type="button" className="day-link" onClick={() => props.onAgenda(d)}
+                aria-label={`${longDate(d)} 아젠다 열기${p.total ? `, 할 일 ${p.total}개 중 ${p.done}개 완료` : ''}`}>
+                <span>{weekdayName(d)}</span><strong>{Number(d.slice(8))}</strong>
+              </button>
+              <span className={`day-rate${p.total ? '' : ' is-empty'}`} aria-hidden="true" title={p.total ? `할 일 ${p.total}개 중 ${p.done}개 완료` : undefined}>
+                <span className={`rate-bar lv-${progressLevel(p)}`}><i style={{width: `${p.rate}%`}} /></span>
+                <em>{p.rate}%</em>
+              </span>
+            </div>
+          );
+        })}
         <div className="tl-allday-label">종일</div>
         {dates.map(d => {
           const list = shown.filter(x => x.date === d && !x.time).sort((a, b) => Number(a.done) - Number(b.done));
