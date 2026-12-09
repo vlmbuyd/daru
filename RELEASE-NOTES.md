@@ -2,6 +2,10 @@
 
 [최신 버전 다운로드](https://github.com/vlmbuyd/daru/releases/latest) | [이전 버전 다운로드](https://github.com/vlmbuyd/daru/releases)
 
+## 0.12.1 (2026-12-09)
+
+- 작은 달력을 접으면 시간표 왼쪽 위에 달력 아이콘만 표시됩니다. 버튼에 마우스를 올리면 ‘작은 달력 열기’가 표시됩니다.
+
 ## 0.12.0 (2026-12-09)
 
 ### 자정 이후에도 이어지는 시간표

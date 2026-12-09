@@ -2,7 +2,7 @@
 .calendar { container: calendar / inline-size; }
 .timeline-wrap.with-mini { flex-direction: row; position: relative; }
 .with-mini .timeline { min-width: 0; }
-.mini-toggle { display: inline-flex; flex: none; align-items: center; gap: 5px; }
+.mini-toggle { flex: none; }
 .cal-side { width: clamp(188px, 19cqw, 218px); flex: none; padding: 6px 11px; border-right: 1px solid var(--line); overflow: auto; }
 .mini-heading { display: flex; gap: 1px; align-items: center; padding: 0 0 6px 3px; font-size: 13px; }
 .mini-heading > :first-child { padding: 4px 2px; font-weight: 620; margin-right: auto; border: 0; background: none; }
@@ -26,10 +26,6 @@
 .mini-events button span, .agenda-item button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-events small, .agenda-item small { display: block; color: var(--muted); font-size: 11px; }
 .finished span { text-decoration: line-through; opacity: 0.6; }
-@container calendar (max-width: 855px) {
-  .mini-toggle { padding-inline: 7px; }
-  .mini-toggle span { display: none; }
-}
 @media (max-width: 759px) {
   .mini-toggle + .cal-title { flex-basis: calc(100% - 40px); }
 }

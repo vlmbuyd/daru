@@ -603,8 +603,8 @@ export function App() {
 
   const header = (
     <header className="cal-head">
-      {showMini && !miniVisible && <button type="button" aria-label="작은 달력 열기" className="ghost small mini-toggle"
-        title="작은 달력 열기" onClick={() => toggleMini(true)}><Icon name="calendar" size={16} /><span>작은 달력</span></button>}
+      {showMini && !miniVisible && <button type="button" aria-label="작은 달력 열기" className="icon-button mini-toggle"
+        title="작은 달력 열기" onClick={() => toggleMini(true)}><Icon name="calendar" size={17} /></button>}
       <h1 className="cal-title" aria-live="polite">{title}</h1>
       <div className="cal-nav">
         <button type="button" className="icon-button" aria-label={`이전 ${unitLabel[mode]}`} onClick={() => navigate(-1)}><Icon name="left" /></button>

@@ -146,6 +146,11 @@ test('mini calendar remembers the wide layout and opens temporarily when the tim
     assert.equal(visible(), true, 'existing preferences default to a visible calendar');
     click('작은 달력 접기');
     assert.equal(visible(), false);
+    const open = ui.getByRole('button', {name: '작은 달력 열기'});
+    assert.equal(open.getAttribute('aria-label'), '작은 달력 열기');
+    assert.equal(open.title, '작은 달력 열기');
+    assert.ok(open.querySelector('svg'));
+    assert.equal(open.textContent?.trim(), '');
     assert.equal(prefs().miniOpen, false);
     assert.equal(prefs().panelOpen, false);
     cleanup();
