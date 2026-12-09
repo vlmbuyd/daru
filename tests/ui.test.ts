@@ -181,9 +181,16 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'month');
   assert.equal(heading(), `${t.slice(0, 4)}년 1월`);
 
-  // Stats show only real records.
+  // Stats: periods switch between week, month and year, and the grass covers a year.
   fireEvent.click(ui.getByRole('button', {name: '통계'}));
-  assert.ok(ui.getByText('실제 기록 없음'));
+  assert.ok(ui.getByRole('heading', {name: '통계'}));
+  assert.match(ui.container.querySelector('.stats-head p')!.textContent!, new RegExp(`${t.slice(0, 4)}년 ${Number(t.slice(5, 7))}월`));
+  fireEvent.click(ui.getByRole('button', {name: '년'}));
+  assert.match(ui.container.querySelector('.stats-head p')!.textContent!, new RegExp(`^${t.slice(0, 4)}년 `));
+  assert.equal(ui.container.querySelectorAll('.flow-col').length, 12);
+  fireEvent.click(ui.getByRole('button', {name: '주'}));
+  assert.equal(ui.container.querySelectorAll('.flow-col').length, 7);
+  assert.equal(ui.container.querySelectorAll('.grass-cells .y-cell').length, 53 * 7);
 
   cleanup();
   dom.window.close();

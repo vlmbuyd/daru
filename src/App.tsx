@@ -93,9 +93,18 @@ export function App() {
     if (!desktop) return;
     const poll = () => void desktop.updates().then(u => setUpdateReady(u.phase === 'ready' ? u.nextVersion ?? '' : '')).catch(() => {});
     poll();
-    const timer = window.setInterval(poll, 60000);
+    const timer = window.setInterval(poll, 30000);
     return () => window.clearInterval(timer);
   }, []);
+  // The prompt stays away for a version the person put off, until the next one arrives.
+  const [laterFor, setLaterFor] = useState(() => localStorage.getItem('daru.update.later') ?? '');
+  const [installing, setInstalling] = useState(false);
+  const putOff = () => { localStorage.setItem('daru.update.later', updateReady); setLaterFor(updateReady); };
+  const install = async () => {
+    setInstalling(true);
+    const ok = await window.daru?.installUpdate().catch(() => false);
+    if (!ok) { setInstalling(false); showToast('업데이트를 시작하지 못했어요. 설정에서 다시 확인해 주세요.', undefined, true); }
+  };
 
   useEffect(() => {
     if (!toast || toast.error) return;
@@ -550,7 +559,7 @@ export function App() {
         ))}
         {updateReady && (
           <button type="button" className="rail-update" aria-label={`새 버전 ${updateReady} 설치하고 다시 열기`}
-            onClick={() => void window.daru?.installUpdate()}>
+            onClick={() => void install()}>
             <Icon name="update" /><span>업데이트</span>
           </button>
         )}
@@ -558,6 +567,20 @@ export function App() {
           <Icon name="settings" /><span>설정</span>
         </button>
       </nav>
+
+      {updateReady && laterFor !== updateReady && (
+        <div className="update-prompt" role="alertdialog" aria-labelledby="update-title" aria-describedby="update-text">
+          <span className="update-icon" aria-hidden="true"><Icon name="update" /></span>
+          <div>
+            <strong id="update-title">새 업데이트가 있어요</strong>
+            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `다루 ${updateReady}을 지금 설치할까요? 앱이 잠깐 닫혔다 다시 열려요.`}</p>
+          </div>
+          <div className="update-actions">
+            <button type="button" className="ghost small" disabled={installing} onClick={putOff}>나중에</button>
+            <button type="button" className="primary small" disabled={installing} onClick={() => void install()}>{installing ? '설치 중…' : '업데이트'}</button>
+          </div>
+        </div>
+      )}
 
       <main className="workspace">
         {section === 'calendar' && <>
@@ -591,7 +614,7 @@ export function App() {
               onCompose={() => { setQuickOpen(true); captureRef.current?.focus(); }} />
           )}
         </>}
-        {section === 'stats' && <StatsView items={items} busy={busy} onLog={logStudy} />}
+        {section === 'stats' && <StatsView items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
         {section === 'settings' && (
           <SettingsView items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
             onPalette={palette => setPref({palette})}

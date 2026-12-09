@@ -1,0 +1,257 @@
+import {addDays, categoryName, minutes, mondayOf, monthDates, today, weekday, yearDates, type Item} from './domain';
+
+/**
+ * Statistics are built from time that was actually spent: timed items marked done,
+ * plus minutes written in a study log. Plans that were not done never count.
+ */
+export type Entry = {date: string; start: number | null; minutes: number; category: string; title: string; sleep: boolean};
+
+export const FOCUS = ['공부', '프로젝트', '취업', '미분류'] as const;
+const SLEEP = /취침|수면|낮잠|^잠$|잠자기/;
+
+export const isSleep = (title: string) => SLEEP.test(title);
+
+export function entriesOf(items: Item[]): Entry[] {
+  const list: Entry[] = [];
+  for (const x of items) {
+    if (x.kind === 'note') continue;
+    const category = categoryName(x.category);
+    if (x.done && x.date && x.time)
+      list.push({date: x.date, start: minutes(x.time), minutes: x.duration, category, title: x.title, sleep: isSleep(x.title)});
+    for (const [date, m] of Object.entries(x.studyLog ?? {}))
+      if (m > 0) list.push({date, start: null, minutes: m, category: '공부', title: x.title, sleep: false});
+  }
+  return list;
+}
+
+export const isFocus = (e: Entry) => !e.sleep && (FOCUS as readonly string[]).includes(e.category);
+
+// ---------------------------------------------------------------------------
+// Periods
+// ---------------------------------------------------------------------------
+
+export type Scope = 'week' | 'month' | 'year';
+
+export type Period = {scope: Scope; dates: string[]; prev: string[]; label: string; prevLabel: string; current: boolean};
+
+/**
+ * While a period is still running, compare it with the same stretch of the one before
+ * (Dec 1–9 against Nov 1–9), so a half-finished month never looks like a drop.
+ */
+export function periodOf(scope: Scope, anchor: string, now = today()): Period {
+  const p = fullPeriod(scope, anchor, now);
+  if (!p.current) return p;
+  const elapsed = p.dates.filter(d => d <= now).length;
+  return {...p, prev: p.prev.slice(0, elapsed), prevLabel: `${p.prevLabel} 이맘때`};
+}
+
+function fullPeriod(scope: Scope, anchor: string, now: string): Period {
+  if (scope === 'week') {
+    const start = mondayOf(anchor);
+    const dates = Array.from({length: 7}, (_, i) => addDays(start, i));
+    const current = dates.includes(now);
+    return {scope, dates, prev: dates.map(d => addDays(d, -7)), current,
+      label: current ? '이번 주' : `${Number(start.slice(5, 7))}월 ${Number(start.slice(8))}일 주`, prevLabel: current ? '지난주' : '그 전 주'};
+  }
+  if (scope === 'month') {
+    const month = anchor.slice(0, 7);
+    const dates = monthDates(month).filter(d => d.startsWith(month));
+    const prevMonth = addDays(month + '-01', -1).slice(0, 7);
+    const current = month === now.slice(0, 7);
+    return {scope, dates, prev: monthDates(prevMonth).filter(d => d.startsWith(prevMonth)), current,
+      label: current ? '이번 달' : `${Number(month.slice(5))}월`, prevLabel: current ? '지난달' : `${Number(prevMonth.slice(5))}월`};
+  }
+  const year = anchor.slice(0, 4);
+  const current = year === now.slice(0, 4);
+  return {scope, dates: yearDates(year), prev: yearDates(String(Number(year) - 1)), current,
+    label: current ? '올해' : `${year}년`, prevLabel: current ? '작년' : `${Number(year) - 1}년`};
+}
+
+export function shiftPeriod(scope: Scope, anchor: string, direction: number) {
+  if (scope === 'week') return addDays(anchor, 7 * direction);
+  if (scope === 'month') {
+    const [y, m] = anchor.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1 + direction, 1)).toISOString().slice(0, 10);
+  }
+  return `${Number(anchor.slice(0, 4)) + direction}-01-01`;
+}
+
+// ---------------------------------------------------------------------------
+// Summaries
+// ---------------------------------------------------------------------------
+
+export type Summary = {
+  focus: number;
+  byCategory: Record<string, number>;
+  life: number;
+  sleep: {nights: number; average: number; bedtime: number | null};
+  /** Days with any focus time. */
+  activeDays: number;
+  /** Days that have passed (or all days, for a past period). */
+  days: number;
+  perDay: Map<string, number>;
+};
+
+/** Minutes after 18:00 the day before; 0시 30분 → 390, 23시 → 300. */
+const nightClock = (start: number) => (start + 6 * 60) % 1440;
+
+export function summarize(entries: Entry[], dates: string[], now = today()): Summary {
+  const set = new Set(dates);
+  const byCategory: Record<string, number> = {};
+  const perDay = new Map<string, number>();
+  let focus = 0, life = 0, sleepTotal = 0, nights = 0, bed = 0, bedCount = 0;
+  for (const e of entries) {
+    if (!set.has(e.date)) continue;
+    if (e.sleep) {
+      sleepTotal += e.minutes;
+      nights += 1;
+      if (e.start !== null) { bed += nightClock(e.start); bedCount += 1; }
+    } else if (isFocus(e)) {
+      focus += e.minutes;
+      byCategory[e.category] = (byCategory[e.category] ?? 0) + e.minutes;
+      perDay.set(e.date, (perDay.get(e.date) ?? 0) + e.minutes);
+    } else life += e.minutes;
+  }
+  return {
+    focus, byCategory, life, perDay,
+    sleep: {nights, average: nights ? Math.round(sleepTotal / nights) : 0, bedtime: bedCount ? (Math.round(bed / bedCount) + 18 * 60) % 1440 : null},
+    activeDays: perDay.size,
+    days: dates.filter(d => d <= now).length || dates.length,
+  };
+}
+
+/** Focus minutes per date for the whole history, for grass and streaks. */
+export function focusByDate(entries: Entry[]) {
+  const map = new Map<string, number>();
+  for (const e of entries) if (isFocus(e)) map.set(e.date, (map.get(e.date) ?? 0) + e.minutes);
+  return map;
+}
+
+export function focusLevel(m: number) {
+  if (!m) return 0;
+  if (m < 60) return 2;
+  if (m < 150) return 3;
+  if (m < 300) return 4;
+  return 5;
+}
+
+/** Consecutive days with focus time, ending today (or yesterday, while today is still open). */
+export function focusStreak(map: Map<string, number>, now = today()) {
+  let day = map.get(now) ? now : addDays(now, -1), count = 0;
+  while (map.get(day)) { count += 1; day = addDays(day, -1); }
+  let best = 0, run = 0;
+  for (const d of [...map.keys()].sort()) {
+    run = map.get(addDays(d, -1)) ? run + 1 : 1;
+    best = Math.max(best, run);
+  }
+  return {current: count, best};
+}
+
+// ---------------------------------------------------------------------------
+// Patterns across the whole history
+// ---------------------------------------------------------------------------
+
+/** Average focus minutes per weekday (0 = Monday), counting every day since the first record. */
+export function weekdayPattern(entries: Entry[], until = today()) {
+  const focus = entries.filter(isFocus);
+  if (!focus.length) return null;
+  const first = focus.reduce((a, e) => e.date < a ? e.date : a, until);
+  const totals = Array(7).fill(0), counts = Array(7).fill(0);
+  for (let d = first; d <= until; d = addDays(d, 1)) counts[(weekday(d) + 6) % 7] += 1;
+  for (const e of focus) if (e.date <= until) totals[(weekday(e.date) + 6) % 7] += e.minutes;
+  return totals.map((t, i) => counts[i] ? Math.round(t / counts[i]) : 0);
+}
+
+/** Focus minutes falling in each hour of the day. */
+export function hourPattern(entries: Entry[], until = today()) {
+  const hours = Array(24).fill(0);
+  for (const e of entries) {
+    if (!isFocus(e) || e.start === null || e.date > until) continue;
+    for (let m = e.start; m < e.start + e.minutes; m += 1) hours[Math.floor(m / 60) % 24] += 1;
+  }
+  return hours;
+}
+
+/** The `width`-hour window holding the most focus time. */
+export function peakWindow(hours: number[], width = 4) {
+  const total = hours.reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  let best = 0, at = 0;
+  for (let h = 0; h < 24; h++) {
+    if (!hours[h]) continue; // a window starts where focus starts
+    let sum = 0;
+    for (let k = 0; k < width; k++) sum += hours[(h + k) % 24];
+    if (sum > best) { best = sum; at = h; }
+  }
+  return {start: at, end: (at + width) % 24, share: Math.round(best / total * 100)};
+}
+
+/** [미션] 페이먼츠 step2 → 미션; knot 기획 회의 → knot when knot is also used as a tag. */
+export function topicOf(title: string, tags: Set<string>) {
+  const tag = title.match(/^\s*\[([^\]]+)\]/);
+  if (tag) return tag[1].trim();
+  const word = title.trim().split(/\s+/)[0];
+  return tags.has(word.toLowerCase()) ? word : title.trim();
+}
+
+export function topTopics(entries: Entry[], dates: string[], limit = 6) {
+  const set = new Set(dates);
+  const tags = new Set(entries.map(e => e.title.match(/^\s*\[([^\]]+)\]/)?.[1].trim().toLowerCase()).filter(Boolean) as string[]);
+  const totals = new Map<string, {minutes: number; category: string; count: number}>();
+  for (const e of entries) {
+    if (!set.has(e.date) || !isFocus(e)) continue;
+    const key = topicOf(e.title, tags);
+    const row = totals.get(key) ?? {minutes: 0, category: e.category, count: 0};
+    row.minutes += e.minutes;
+    row.count += 1;
+    totals.set(key, row);
+  }
+  return [...totals.entries()].map(([topic, r]) => ({topic, ...r})).sort((a, b) => b.minutes - a.minutes).slice(0, limit);
+}
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+export const hm = (m: number) => {
+  m = Math.round(m);
+  if (m < 60) return `${m}분`;
+  return `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`;
+};
+/** 52.5 → "52.5시간" for big totals, otherwise 시간·분. */
+export const hours = (m: number) => m >= 600 ? `${Math.round(m / 6) / 10}시간` : hm(m);
+export const clockWord = (m: number) => {
+  const h = Math.floor(m / 60) % 24, mm = m % 60;
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${mm ? ` ${mm}분` : ''}`;
+};
+const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+/** Whether a Korean word ends in a final consonant, for 과/와 and 이었/였. */
+const batchim = (word: string) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0;
+};
+
+/** A few plain sentences worth knowing, most useful first. */
+export function insightsFor(period: Period, cur: Summary, prev: Summary, week: number[] | null, peak: ReturnType<typeof peakWindow>, streak: {current: number}) {
+  const lines: string[] = [];
+  if (cur.focus || prev.focus) {
+    const diff = cur.focus - prev.focus;
+    const rate = Math.min(diff < 0 && cur.focus ? 99 : Infinity, prev.focus ? Math.round(Math.abs(diff) / prev.focus * 100) : 0);
+    if (!cur.focus) lines.push(`${period.label}에는 아직 집중 기록이 없어요. ${period.prevLabel}에는 ${hours(prev.focus)} 집중했어요.`);
+    else if (!prev.focus) lines.push(`${period.label} 집중 시간은 ${hours(cur.focus)}이에요.`);
+    else if (Math.abs(diff) < 30) lines.push(`${period.label} 집중 시간은 ${hours(cur.focus)}으로 ${period.prevLabel}${batchim(period.prevLabel) ? '과' : '와'} 비슷해요.`);
+    else lines.push(`${period.label} 집중 시간은 ${hours(cur.focus)}으로 ${period.prevLabel}보다 ${hm(Math.abs(diff))}(${rate}%) ${diff > 0 ? '늘었어요' : '줄었어요'}.`);
+  }
+  const cats = Object.entries(cur.byCategory).sort((a, b) => b[1] - a[1]);
+  if (cats.length && cur.focus) lines.push(`집중 시간의 ${Math.round(cats[0][1] / cur.focus * 100)}%는 ${cats[0][0]}${batchim(cats[0][0]) ? '이었어요' : '였어요'}.`);
+  if (week && week.some(Boolean)) {
+    const best = week.indexOf(Math.max(...week));
+    const worst = week.indexOf(Math.min(...week));
+    const times = week[worst] ? ` 가장 적은 ${DAYS[worst]}요일의 ${Math.round(week[best] / week[worst] * 10) / 10}배예요.` : '';
+    lines.push(`${DAYS[best]}요일에 가장 많이 집중해요. 평균 ${hm(week[best])}으로,${times || ` ${DAYS[worst]}요일은 거의 기록이 없어요.`}`);
+  }
+  if (peak) lines.push(`집중 기록의 ${peak.share}%가 ${clockWord(peak.start * 60)}–${clockWord(peak.end * 60).replace(/^오[전후] /, '')} 사이에 몰려 있어요.`);
+  if (cur.sleep.nights >= 3 && cur.sleep.bedtime !== null) lines.push(`평균 ${hm(cur.sleep.average)} 자고, 보통 ${clockWord(cur.sleep.bedtime)}쯤 잠들어요.`);
+  if (streak.current >= 3) lines.push(`${streak.current}일 연속으로 집중 시간을 기록하고 있어요.`);
+  return lines;
+}

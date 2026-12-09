@@ -1,69 +1,226 @@
-import React, {useState} from 'react';
-import {addDays, categoryName, mondayOf, shortDate, today, type Item} from '../domain';
+import React, {useMemo, useState} from 'react';
+import {addDays, categories, categoryName, longDate, mondayOf, rangeProgress, shortDate, today, type CategoryColors, type Item} from '../domain';
+import {
+  clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, insightsFor, peakWindow,
+  periodOf, shiftPeriod, summarize, topTopics, weekdayPattern, type Scope,
+} from '../insights';
+import {Icon} from './Icon';
 
-const fmt = (m: number) => m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
+type Props = {items: Item[]; palette: CategoryColors; busy: boolean; onLog: (item: Item, date: string, minutes: number) => void};
 
-type Props = {items: Item[]; busy: boolean; onLog: (item: Item, date: string, minutes: number) => void};
+const SCOPES: [Scope, string][] = [['week', '주'], ['month', '월'], ['year', '년']];
+const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
-/** Actual study time from records only. Nothing is estimated from plans. */
-export function StatsView({items, busy, onLog}: Props) {
-  const [offset, setOffset] = useState(0);
-  const base = today();
-  const monday = addDays(mondayOf(base), 7 * offset);
-  const days = Array.from({length: 7}, (_, i) => addDays(monday, i));
-  const totals = days.map(d => items.reduce((sum, x) => sum + (x.studyLog?.[d] ?? 0), 0));
-  const sum = totals.reduce((a, b) => a + b, 0);
-  const planned = items.filter(x => categoryName(x.category) === '공부' && x.time && days.includes(x.date)).reduce((s, x) => s + x.duration, 0);
-  const peak = Math.max(1, ...totals);
-  const byItem = items
-    .map(x => ({item: x, minutes: days.reduce((s, d) => s + (x.studyLog?.[d] ?? 0), 0)}))
-    .filter(r => r.minutes > 0)
-    .sort((a, b) => b.minutes - a.minutes);
-  const weeks = Array.from({length: 4}, (_, i) => {
-    const start = addDays(monday, -7 * (3 - i));
-    const total = Array.from({length: 7}, (_, j) => addDays(start, j)).reduce((s, d) => s + items.reduce((t, x) => t + (x.studyLog?.[d] ?? 0), 0), 0);
-    return {start, total};
-  });
-  const weekPeak = Math.max(1, ...weeks.map(w => w.total));
+/**
+ * Where the time went, from what was actually done: focus time by category, its flow
+ * over the period, a year of grass, and the habits the whole history shows.
+ */
+export function StatsView({items, palette, busy, onLog}: Props) {
+  const now = today();
+  const [scope, setScope] = useState<Scope>('month');
+  const [anchor, setAnchor] = useState(now);
+  const period = periodOf(scope, anchor, now);
+  const entries = useMemo(() => entriesOf(items), [items]);
+  const cur = summarize(entries, period.dates, now);
+  const prev = summarize(entries, period.prev, now);
+  const byDate = useMemo(() => focusByDate(entries), [entries]);
+  const streak = focusStreak(byDate, now);
+  const last = period.dates[period.dates.length - 1];
+  const end = last < now ? last : now;
+  const week = useMemo(() => weekdayPattern(entries, now), [entries, now]);
+  const hourly = useMemo(() => hourPattern(entries, now), [entries, now]);
+  const peak = peakWindow(hourly);
+  const lines = insightsFor(period, cur, prev, week, peak, streak);
+  const topics = topTopics(entries, period.dates);
+  const done = rangeProgress(items, period.dates.filter(d => d <= now));
+  const color = (name: string) => palette[name] ?? (categories as CategoryColors)[name] ?? categories.미분류;
+  const cats = FOCUS.filter(c => cur.byCategory[c] || prev.byCategory[c]);
 
+  const title = scope === 'week' ? `${shortDate(period.dates[0])} – ${shortDate(period.dates[6])}`
+    : scope === 'month' ? `${anchor.slice(0, 4)}년 ${Number(anchor.slice(5, 7))}월` : `${anchor.slice(0, 4)}년`;
+  const delta = cur.focus - prev.focus;
+
+  // ---- flow: one bar per day, or per month in 년
+  const columns = scope === 'year'
+    ? Array.from({length: 12}, (_, i) => {
+      const month = `${anchor.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`;
+      const s = summarize(entries, period.dates.filter(d => d.startsWith(month)), now);
+      return {key: month, label: `${i + 1}월`, tick: true, byCategory: s.byCategory, total: s.focus, today: month === now.slice(0, 7)};
+    })
+    : period.dates.map((d, i) => {
+      const s = summarize(entries, [d], now);
+      const n = Number(d.slice(8));
+      return {key: d, label: scope === 'week' ? DAYS[i] : String(n), tick: scope === 'week' || n === 1 || n % 5 === 0, byCategory: s.byCategory, total: s.focus, today: d === now};
+    });
+  const peakColumn = Math.max(1, ...columns.map(c => c.total));
+
+  // ---- grass: 53 weeks ending with the period, one column per week (Monday first)
+  const grassStart = addDays(mondayOf(end), -52 * 7);
+  const grass = Array.from({length: 53 * 7}, (_, i) => addDays(grassStart, i));
+  const monthAt = new Map<number, string>();
+  grass.forEach((d, i) => { if (i % 7 === 0 && Number(d.slice(8)) <= 7) monthAt.set(i / 7, `${Number(d.slice(5, 7))}월`); });
+  const inPeriod = new Set(period.dates);
+
+  // ---- study log form, kept from before
   const candidates = items.filter(x => x.kind !== 'note' && (categoryName(x.category) === '공부' || x.studyLog)).sort((a, b) => a.title.localeCompare(b.title));
   const [target, setTarget] = useState('');
-  const [logDate, setLogDate] = useState(base);
+  const [logDate, setLogDate] = useState(now);
   const [amount, setAmount] = useState('');
   const chosen = candidates.find(x => x.id === target) ?? candidates[0];
+  const weekMax = week ? Math.max(1, ...week) : 1;
+  const hourMax = Math.max(1, ...hourly);
 
   return (
     <div className="stats">
       <header className="stats-head">
         <div>
-          <h1>공부 시간</h1>
-          <p className="muted">{shortDate(monday)} – {shortDate(days[6])}</p>
+          <h1>통계</h1>
+          <p className="muted">{title} · 완료한 시간 기록 기준</p>
         </div>
-        <div className="seg">
-          <button type="button" className="icon-button" aria-label="지난 주 기록" onClick={() => setOffset(offset - 1)}>‹</button>
-          <button type="button" className="ghost small" disabled={offset === 0} onClick={() => setOffset(0)}>이번 주</button>
-          <button type="button" className="icon-button" aria-label="다음 주 기록" disabled={offset === 0} onClick={() => setOffset(offset + 1)}>›</button>
+        <div className="stats-controls">
+          <div className="seg-group" role="group" aria-label="기간 단위">
+            {SCOPES.map(([s, label]) => (
+              <button key={s} type="button" aria-pressed={scope === s} onClick={() => { setScope(s); setAnchor(now); }}>{label}</button>
+            ))}
+          </div>
+          <button type="button" className="icon-button" aria-label="이전 기간" onClick={() => setAnchor(a => shiftPeriod(scope, a, -1))}><Icon name="left" /></button>
+          <button type="button" className="ghost small" disabled={period.current} onClick={() => setAnchor(now)}>오늘</button>
+          <button type="button" className="icon-button" aria-label="다음 기간" disabled={period.current} onClick={() => setAnchor(a => shiftPeriod(scope, a, 1))}><Icon name="right" /></button>
         </div>
       </header>
 
+      {!entries.length && <p className="empty-note"><b>아직 완료한 시간 기록이 없어요</b> · 시간표의 할 일을 완료하거나 아래에서 공부 시간을 적으면 통계가 채워져요.</p>}
+
+      {lines.length > 0 && (
+        <section className="st-card st-insights" aria-label="한눈에 보기">
+          <h2>한눈에</h2>
+          <ul>{lines.map(l => <li key={l}>{l}</li>)}</ul>
+        </section>
+      )}
+
       <div className="metrics">
-        <div><span>실제 기록</span><strong>{fmt(sum)}</strong></div>
-        <div><span>시간표에 잡은 공부</span><strong>{fmt(planned)}</strong><small>예정 · 실제와 별도</small></div>
+        <div>
+          <span>집중 시간</span><strong>{hours(cur.focus)}</strong>
+          <small className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>
+            {prev.focus ? `${period.prevLabel} 대비 ${delta >= 0 ? '+' : '−'}${hours(Math.abs(delta))}` : `${period.prevLabel} 기록 없음`}
+          </small>
+        </div>
+        <div><span>하루 평균 집중</span><strong>{hm(cur.focus / cur.days)}</strong><small>{period.current ? `지난 ${cur.days}일 기준` : `${cur.days}일 기준`}</small></div>
+        <div><span>기록한 날</span><strong>{cur.activeDays}일</strong><small>연속 {streak.current}일 · 최장 {streak.best}일</small></div>
+        {cur.sleep.nights > 0
+          ? <div><span>평균 수면</span><strong>{hm(cur.sleep.average)}</strong><small>{cur.sleep.bedtime !== null ? `보통 ${clockWord(cur.sleep.bedtime)} 취침` : `${cur.sleep.nights}일 기록`}</small></div>
+          : <div><span>할 일 완료율</span><strong>{done.total ? `${done.rate}%` : '—'}</strong><small>{done.done}/{done.total}</small></div>}
       </div>
 
-      <div className="bars" role="img" aria-label={`요일별 실제 공부 시간: ${days.map((d, i) => `${'월화수목금토일'[i]} ${totals[i]}분`).join(', ')}`}>
-        {totals.map((v, i) => (
-          <div key={days[i]} className={days[i] === base ? 'is-today' : ''}>
-            <span>{v ? fmt(v) : ''}</span>
-            <i style={{height: `${(v / peak) * 100}%`}} />
-            <small>{'월화수목금토일'[i]}</small>
+      <section className="st-card" aria-label="집중 시간 흐름">
+        <div className="st-title"><h2>흐름</h2><span className="muted">{scope === 'year' ? '달별' : '날짜별'} 집중 시간</span></div>
+        <div className="flow" style={{gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`}}
+          role="img" aria-label={columns.map(c => `${c.label} ${hm(c.total)}`).join(', ')}>
+          {columns.map(c => (
+            <div key={c.key} className={`flow-col${c.today ? ' is-today' : ''}`}
+              title={`${scope === 'year' ? c.label : longDate(c.key)} · ${hm(c.total)}${Object.entries(c.byCategory).map(([k, v]) => `\n${k} ${hm(v)}`).join('')}`}>
+              <div className="flow-stack" style={{height: `${c.total / peakColumn * 100}%`}}>
+                {FOCUS.filter(k => c.byCategory[k]).map(k => <i key={k} style={{flexGrow: c.byCategory[k], background: color(k)}} />)}
+              </div>
+              <small>{c.tick ? c.label : ''}</small>
+            </div>
+          ))}
+        </div>
+        <div className="st-legend">{cats.map(k => <span key={k}><i style={{background: color(k)}} />{k}</span>)}</div>
+      </section>
+
+      <div className="st-grid">
+        <section className="st-card" aria-label="분류별 집중 시간">
+          <div className="st-title"><h2>분류별</h2><span className="muted">{period.prevLabel} 대비</span></div>
+          {cur.focus > 0 && (
+            <div className="share-bar" aria-hidden="true">
+              {cats.filter(k => cur.byCategory[k]).map(k => <i key={k} style={{flexGrow: cur.byCategory[k], background: color(k)}} />)}
+            </div>
+          )}
+          <ul className="cat-rows">
+            {cats.map(k => {
+              const a = cur.byCategory[k] ?? 0, b = prev.byCategory[k] ?? 0, d = a - b;
+              return (
+                <li key={k}>
+                  <i style={{background: color(k)}} /><span>{k}</span>
+                  <b>{hm(a)}</b><em>{cur.focus ? Math.round(a / cur.focus * 100) : 0}%</em>
+                  <small className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${hours(Math.abs(d))}` : '—'}</small>
+                </li>
+              );
+            })}
+            {!cats.length && <li className="muted">이 기간에는 집중 기록이 없어요.</li>}
+          </ul>
+        </section>
+
+        <section className="st-card" aria-label="많이 한 일">
+          <div className="st-title"><h2>많이 한 일</h2><span className="muted">[태그]와 이름으로 묶음</span></div>
+          <ul className="topics">
+            {topics.map(t => (
+              <li key={t.topic}>
+                <span title={t.topic}>{t.topic}</span>
+                <span className="topic-bar"><i style={{width: `${t.minutes / topics[0].minutes * 100}%`, background: color(t.category)}} /></span>
+                <b>{hm(t.minutes)}</b>
+              </li>
+            ))}
+            {!topics.length && <li className="muted">이 기간에는 집중 기록이 없어요.</li>}
+          </ul>
+        </section>
+      </div>
+
+      <section className="st-card" aria-label="최근 1년 집중 잔디">
+        <div className="st-title"><h2>잔디</h2><span className="muted">{shortDate(grassStart)}부터 하루 집중 시간 · 테두리는 보고 있는 기간</span></div>
+        <div className="grass">
+          <div className="grass-months" aria-hidden="true">{Array.from({length: 53}, (_, w) => <span key={w}>{monthAt.get(w) ?? ''}</span>)}</div>
+          <div className="grass-body">
+            <div className="grass-days" aria-hidden="true">{DAYS.map((d, i) => <span key={d}>{i % 2 ? '' : d}</span>)}</div>
+            <div className="grass-cells">
+              {grass.map(d => {
+                const m = byDate.get(d) ?? 0;
+                const future = d > now;
+                return <span key={d} className={`y-cell lv-${future ? 0 : focusLevel(m)}${d === now ? ' is-today' : ''}${future ? ' is-blank' : ''}${inPeriod.has(d) ? ' in-period' : ''}`}
+                  title={future ? undefined : `${longDate(d)} · ${m ? hm(m) : '기록 없음'}`} />;
+              })}
+            </div>
           </div>
-        ))}
-      </div>
-      {!sum && <p className="empty-note"><b>실제 기록 없음</b> · 아래에서 기록하거나 항목의 세부 설정에서 공부한 날짜와 시간을 적어 주세요.</p>}
+          <div className="y-legend" aria-hidden="true">
+            <span>없음</span><i className="y-cell lv-0" />{[2, 3, 4, 5].map(l => <i key={l} className={`y-cell lv-${l}`} />)}<span>5시간+</span>
+          </div>
+        </div>
+      </section>
 
-      <section className="stats-section" aria-label="기록 추가">
-        <h2>기록 추가</h2>
+      {week && (
+        <section className="st-card" aria-label="나의 패턴">
+          <div className="st-title"><h2>나의 패턴</h2><span className="muted">지금까지의 모든 기록</span></div>
+          <div className="pattern">
+            <div>
+              <h3>요일별 평균 집중</h3>
+              <div className="week-bars" role="img" aria-label={week.map((m, i) => `${DAYS[i]} ${hm(m)}`).join(', ')}>
+                {week.map((m, i) => (
+                  <div key={i} className={m === weekMax ? 'is-best' : ''}>
+                    <span>{m ? hm(m) : ''}</span>
+                    <i style={{height: `${m / weekMax * 100}%`}} />
+                    <small>{DAYS[i]}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h3>시간대별 집중</h3>
+              <div className="hour-strip" role="img" aria-label={peak ? `가장 많이 집중하는 시간 ${clockWord(peak.start * 60)}부터 4시간` : '기록 없음'}>
+                {hourly.map((m, h) => (
+                  <span key={h} title={`${h}시 · 누적 ${hm(m)}`} style={{opacity: 0.1 + 0.9 * (m / hourMax)}}
+                    className={peak && (h - peak.start + 24) % 24 < 4 ? 'is-peak' : ''} />
+                ))}
+              </div>
+              <div className="hour-ticks" aria-hidden="true">{[0, 6, 12, 18, 24].map(h => <span key={h}>{h}시</span>)}</div>
+              {peak && <p className="muted">{clockWord(peak.start * 60)}부터 4시간 동안 집중 기록의 {peak.share}%가 몰려 있어요.</p>}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <details className="st-card st-log">
+        <summary>공부 시간 직접 기록</summary>
         {candidates.length ? (
           <form className="log-form" onSubmit={e => {
             e.preventDefault();
@@ -75,30 +232,12 @@ export function StatsView({items, busy, onLog}: Props) {
             <select aria-label="공부 항목" value={chosen?.id} onChange={e => setTarget(e.target.value)}>
               {candidates.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
             </select>
-            <input type="date" aria-label="공부한 날짜" value={logDate} max={base} onChange={e => setLogDate(e.target.value)} />
+            <input type="date" aria-label="공부한 날짜" value={logDate} max={now} onChange={e => setLogDate(e.target.value)} />
             <input type="number" aria-label="공부한 시간(분)" min={1} max={1440} placeholder="분" value={amount} onChange={e => setAmount(e.target.value)} />
             <button type="submit" className="primary small" disabled={busy || !amount}>더하기</button>
           </form>
         ) : <p className="muted">분류를 ‘공부’로 지정한 항목이 생기면 여기서 바로 기록할 수 있어요.</p>}
-      </section>
-
-      {byItem.length > 0 && (
-        <section className="stats-section" aria-label="항목별 기록">
-          <h2>항목별</h2>
-          <ul className="by-item">
-            {byItem.map(r => <li key={r.item.id}><span>{r.item.title}</span><b>{fmt(r.minutes)}</b></li>)}
-          </ul>
-        </section>
-      )}
-
-      <section className="stats-section" aria-label="최근 4주 추세">
-        <h2>최근 4주</h2>
-        <ul className="trend">
-          {weeks.map(w => (
-            <li key={w.start}><span>{shortDate(w.start)} 주</span><i style={{width: `${(w.total / weekPeak) * 100}%`}} /><b>{w.total ? fmt(w.total) : '기록 없음'}</b></li>
-          ))}
-        </ul>
-      </section>
+      </details>
     </div>
   );
 }

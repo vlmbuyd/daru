@@ -60,3 +60,47 @@ test('a gesture keeps the axis it started with until the fingers rest', () => {
   assert.equal(lockAxis(g, 2, 30, 320), 'x');
   assert.ok(Math.abs(rubber(10000)) <= 72 && rubber(-40) < 0);
 });
+
+import {entriesOf, focusStreak, focusByDate, hourPattern, insightsFor, peakWindow, periodOf, shiftPeriod, summarize, topTopics, weekdayPattern} from '../src/insights';
+
+test('stats count finished timed work, split sleep and life, and find habits', () => {
+  const mk = (date: string, time: string, duration: number, category: string, title: string, done = true) =>
+    ({...blank(date, time), kind: 'task' as const, title, duration, category, done});
+  const items = [
+    mk('2026-12-07', '09:00', 120, '공부', '[TS] 학습'),
+    mk('2026-12-07', '14:00', 60, '프로젝트', '[knot] 회의'),
+    mk('2026-12-08', '10:00', 90, '공부', '[TS] 딥다이브'),
+    mk('2026-12-08', '00:30', 420, '생활·식사', '취침'),
+    mk('2026-12-08', '12:00', 60, '생활·식사', '점심 식사'),
+    mk('2026-12-09', '09:30', 30, '공부', '오브젝트 학습', false),
+    mk('2026-12-01', '10:00', 60, '공부', '[TS] 학습'),
+  ];
+  const entries = entriesOf(items);
+  assert.equal(entries.length, 6, 'an unfinished item is not time spent');
+  const week = periodOf('week', '2026-12-09', '2026-12-09');
+  assert.equal(week.label, '이번 주');
+  const cur = summarize(entries, week.dates, '2026-12-09');
+  assert.equal(cur.focus, 270);
+  assert.deepEqual(cur.byCategory, {공부: 210, 프로젝트: 60});
+  assert.equal(cur.life, 60);
+  assert.equal(cur.sleep.average, 420);
+  assert.equal(cur.sleep.bedtime, 30);
+  assert.equal(cur.activeDays, 2);
+  assert.equal(cur.days, 3);
+  const prev = summarize(entries, week.prev, '2026-12-09');
+  assert.equal(prev.focus, 60);
+  assert.deepEqual(topTopics(entries, week.dates).map(t => [t.topic, t.minutes]), [['TS', 210], ['knot', 60]]);
+  const hours = hourPattern(entries, '2026-12-09');
+  assert.equal(hours[9], 60);
+  assert.equal(hours[0], 0, 'sleep is not focus');
+  assert.equal(peakWindow(hours)!.start, 9);
+  const byWeekday = weekdayPattern(entries, '2026-12-09')!;
+  assert.equal(byWeekday[0], 180, 'the only Monday since the first record');
+  assert.deepEqual(focusStreak(focusByDate(entries), '2026-12-09'), {current: 2, best: 2});
+  const lines = insightsFor(week, cur, prev, byWeekday, peakWindow(hours), {current: 2});
+  assert.match(lines[0], /지난주 이맘때보다 3시간 30분\(350%\) 늘었어요/);
+  assert.match(lines[1], /78%는 공부였어요/);
+  assert.equal(shiftPeriod('month', '2026-01-31', -1), '2025-12-01');
+  assert.equal(periodOf('month', '2026-12-09', '2026-12-09').prev.length, 9);
+  assert.equal(periodOf('month', '2026-11-09', '2026-12-09').prev.length, 31);
+});
