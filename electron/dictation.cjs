@@ -2,6 +2,7 @@
 // recognizer) and forwards its live text to the window that asked. When ChatGPT
 // is connected and the person keeps "다듬기" on, the saved recording is sent to
 // ChatGPT's transcription model once and its text replaces the live one.
+const {createTranscript, coversRecording} = require('./transcript.cjs');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -34,6 +35,9 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
     const child = spawnHelper(helper, ['ko-KR', audio], {stdio: ['pipe', 'pipe', 'ignore']});
     const session = {child, send, audio, polish, done: false};
     current = session;
+    // JSON lines may span chunks in the middle of a Korean character.
+    child.stdout.setEncoding('utf8');
+    const transcript = createTranscript();
     let buffer = '';
     let finished = false;
     const end = async (text, file) => {
@@ -41,10 +45,10 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
       finished = true;
       if (current === session) current = null;
       try {
-        if (file && text !== undefined && session.polish && transcribe && (await canPolish?.())) {
+        if (file && text && session.polish && transcribe && (await canPolish?.())) {
           send({type: 'polishing', by: 'ChatGPT'});
           const better = await transcribe(file).catch(() => '');
-          if (better.trim()) send({type: 'polished', text: better.trim()});
+          if (coversRecording(text, better)) send({type: 'polished', text: better.trim()});
         }
       } finally {
         await fsp.rm(audio, {force: true}).catch(() => {});
@@ -60,16 +64,20 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
         if (!line) continue;
         let event;
         try { event = JSON.parse(line); } catch { continue; }
-        if (event.type === 'done') void end(session.cancelled ? undefined : event.text, session.cancelled || !event.text ? undefined : event.audio);
-        else if (['ready', 'partial', 'final', 'level', 'error'].includes(event.type)) send(event);
+        if (finished) continue;
+        if (event.type === 'done') {
+          const text = transcript.value() || event.text;
+          if (!session.cancelled && text && !transcript.value()) send({type: 'final', text});
+          void end(session.cancelled ? undefined : text, session.cancelled ? undefined : event.audio);
+        } else if (!session.cancelled && (event.type === 'partial' || event.type === 'final')) {
+          send({type: event.type, text: transcript.update(event)});
+        } else if (['ready', 'level', 'error'].includes(event.type)) send(event);
       }
     });
     child.on('error', () => { send({type: 'error', message: '받아쓰기를 시작하지 못했어요.'}); void end(); });
-    let sawDone = false;
-    child.stdout.on('data', chunk => { if (String(chunk).includes('"type":"done"')) sawDone = true; });
     child.on('close', code => {
       // Killed by macOS (for example a missing permission) without a word.
-      if (!sawDone && !session.cancelled && code !== 0) send({type: 'error', message: '받아쓰기가 멈췄어요. 시스템 설정 > 개인정보 보호 및 보안에서 다루의 마이크와 음성 인식 권한을 확인해 주세요.'});
+      if (!finished && !session.cancelled && code !== 0) send({type: 'error', message: '받아쓰기가 멈췄어요. 시스템 설정 > 개인정보 보호 및 보안에서 다루의 마이크와 음성 인식 권한을 확인해 주세요.'});
       void end();
     });
     return {ok: true};

@@ -720,7 +720,7 @@ export function App() {
     if (saved && changed) setChatDate(changed.sleepWakeDate ?? changed.date);
     return saved;
   }
-  const chatProps = {items, focusSignal: chatFocus, request: chatRequest, save: saveChat, onRequestHandled: () => setChatRequest(undefined)};
+  const chatProps = {items, recordsRef: itemsRef, saveProfile, focusSignal: chatFocus, request: chatRequest, save: saveChat, onRequestHandled: () => setChatRequest(undefined)};
 
   const header = (
     <header className="cal-head">

@@ -28,7 +28,10 @@ let audioURL = arguments.count > 2 ? URL(fileURLWithPath: arguments[2]) : nil
 
 final class Session {
   let recognizer: SFSpeechRecognizer
-  let request = SFSpeechAudioBufferRecognitionRequest()
+  var request = SFSpeechAudioBufferRecognitionRequest()
+  let recognitionLock = NSLock()
+  var sequence = 0
+  var stopping = false
   let engine = AVAudioEngine()
   let io = DispatchQueue(label: "daru.dictation.io")
   var task: SFSpeechRecognitionTask?
@@ -43,11 +46,6 @@ final class Session {
   init(recognizer: SFSpeechRecognizer) { self.recognizer = recognizer }
 
   func start() {
-    request.shouldReportPartialResults = true
-    if #available(macOS 13, *) { request.addsPunctuation = true }
-    if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true; onDevice = true }
-    request.taskHint = .dictation
-
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { fail("마이크를 찾지 못했어요.") }
@@ -60,25 +58,53 @@ final class Session {
 
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
       guard let self else { return }
+      self.recognitionLock.lock()
       self.request.append(buffer)
+      self.recognitionLock.unlock()
       self.level(buffer)
       self.io.async { self.write(buffer) }
     }
 
-    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-      guard let self else { return }
-      if let result {
-        self.text = result.bestTranscription.formattedString
-        emit(["type": result.isFinal ? "final" : "partial", "text": self.text])
-        if result.isFinal { self.finish() }
-      } else if error != nil {
-        self.finish()
-      }
-    }
-
+    beginRecognition()
     engine.prepare()
     do { try engine.start() } catch { fail("마이크를 켜지 못했어요.") }
     emit(["type": "ready", "onDevice": onDevice])
+  }
+
+  // Speech can finish an utterance without the user stopping the microphone.
+  // Keep one recording and give each recognition request its own time origin.
+  func beginRecognition() {
+    sequence += 1
+    let number = sequence
+    let request = SFSpeechAudioBufferRecognitionRequest()
+    request.shouldReportPartialResults = true
+    if #available(macOS 13, *) { request.addsPunctuation = true }
+    if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true; onDevice = true }
+    request.taskHint = .dictation
+
+    recognitionLock.lock()
+    self.request = request
+    recognitionLock.unlock()
+    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+      guard let self, self.sequence == number, !self.finished else { return }
+      if let result {
+        let transcription = result.bestTranscription
+        self.text = transcription.formattedString
+        let segments = transcription.segments.map {
+          ["start": $0.timestamp, "end": $0.timestamp + $0.duration, "offset": Double($0.substringRange.location)]
+        }
+        emit(["type": result.isFinal ? "final" : "partial", "text": self.text,
+              "sequence": number, "segments": segments, "complete": result.speechRecognitionMetadata != nil])
+      }
+      if self.stopping {
+        if result?.isFinal == true || error != nil { self.finish() }
+      } else if result?.isFinal == true {
+        self.beginRecognition()
+      } else if error != nil {
+        emit(["type": "error", "message": "음성 인식이 멈췄어요. 여기까지 받아쓴 내용을 확인해 주세요."])
+        self.finish()
+      }
+    }
   }
 
   func level(_ buffer: AVAudioPCMBuffer) {
@@ -109,6 +135,8 @@ final class Session {
 
   /** Stops listening; the recognizer then sends its final result. */
   func stop() {
+    guard !stopping else { return }
+    stopping = true
     engine.stop()
     engine.inputNode.removeTap(onBus: 0)
     request.endAudio()
@@ -116,8 +144,9 @@ final class Session {
   }
 
   func cancel() {
-    engine.stop()
-    engine.inputNode.removeTap(onBus: 0)
+    if !stopping { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
+    stopping = true
+    sequence += 1
     task?.cancel()
     text = ""
     finish(keepAudio: false)

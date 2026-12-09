@@ -33,6 +33,8 @@ export function useDictation({getText, setText, onSend}: Options) {
   const [error, setError] = useState('');
   const [polisher, setPolisher] = useState<string>();
   const base = useRef('');
+  // 'end' can arrive in the same render batch as the last transcription.
+  const latestText = useRef('');
   const sendOnEnd = useRef(false);
   const ignore = useRef(false);
   const stateRef = useRef(state);
@@ -48,16 +50,19 @@ export function useDictation({getText, setText, onSend}: Options) {
   useEffect(() => {
     if (!desktop?.onDictation) return;
     return desktop.onDictation((e: DictationEvent) => {
-      const {setText, getText, onSend} = latest.current;
+      const {setText, onSend} = latest.current;
       if (e.type === 'ready') setState('listening');
       if (e.type === 'level') setLevel(Math.max(0, Math.min(1, e.value)));
-      if ((e.type === 'partial' || e.type === 'final' || e.type === 'polished') && !ignore.current) setText(base.current + e.text);
+      if ((e.type === 'partial' || e.type === 'final' || e.type === 'polished') && !ignore.current && e.text.trim()) {
+        latestText.current = base.current + e.text;
+        setText(latestText.current);
+      }
       if (e.type === 'polishing') { setPolisher(e.by); setState('polishing'); }
-      if (e.type === 'error') setError(e.message);
+      if (e.type === 'error') { sendOnEnd.current = false; setError(e.message); }
       if (e.type === 'end') {
         setState('off');
         setLevel(0);
-        if (sendOnEnd.current) { sendOnEnd.current = false; const v = getText(); if (v.trim()) onSend(v); }
+        if (sendOnEnd.current) { sendOnEnd.current = false; const v = latestText.current; if (v.trim()) onSend(v); }
       }
     });
   }, []);
@@ -67,6 +72,7 @@ export function useDictation({getText, setText, onSend}: Options) {
     setError('');
     ignore.current = false;
     const current = latest.current.getText();
+    latestText.current = current;
     base.current = current && !/\s$/.test(current) ? current + ' ' : current;
     setState('starting');
     try {

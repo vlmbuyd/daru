@@ -55,3 +55,45 @@ test('a helper that dies silently tells the person to check permissions', async 
   assert.match(events.find(e => e.type === 'error')!.message!, /권한/);
   assert.equal(events.at(-1)!.type, 'end');
 });
+
+test('Korean dictation revises the current words and keeps earlier ones across pauses and recognition restarts', async () => {
+  const events = await run([
+    {type:'partial', text:'다음 주', sequence:1, segments:[{start:0, end:1, offset:0}]},
+    {type:'partial', text:'다음 달 회의', sequence:1, segments:[{start:0,end:2,offset:0}]},
+    {type:'partial', text:'첫날', sequence:1, segments:[{start:5,end:6,offset:0}]},
+    {type:'final', text:'첫날 오후 두 시', sequence:1, segments:[{start:5,end:8,offset:0}]},
+    {type:'partial', text:'', sequence:2},
+    {type:'final', text:'자료도 보내기', sequence:2},
+    {type:'done', text:'자료도 보내기', audio:'/tmp/x.wav'},
+  ], {transcribe: async () => '자료도 보내기'});
+  assert.equal(events.filter(e => e.type === 'final').at(-1)?.text, '다음 달 회의 첫날 오후 두 시 자료도 보내기');
+  assert.ok(!events.some(e => e.type === 'polished'));
+});
+
+test('sliding timestamps retain only the prefix before the overlap, including repeated words', async () => {
+  const {createTranscript} = createRequire(import.meta.url)('../electron/transcript.cjs');
+  const t = createTranscript();
+  t.update({text:'내일 회의', segments:[{start:0,end:1,offset:0},{start:1,end:2,offset:3}]});
+  assert.equal(t.update({text:'회의 준비', segments:[{start:1,end:2,offset:0},{start:2,end:3,offset:3}],complete:true}), '내일 회의 준비');
+  assert.equal(t.update({text:'자료 전달', segments:[{start:0,end:2,offset:0}]}), '내일 회의 준비 자료 전달');
+  assert.equal(t.update({text:'자료 전달', segments:[{start:4,end:5,offset:0}]}), '내일 회의 준비 자료 전달 자료 전달');
+});
+
+test('a pause with reset timestamps and a cumulative final preserve the previous speech request', () => {
+  const {createTranscript} = createRequire(import.meta.url)('../electron/transcript.cjs');
+  const t = createTranscript();
+  t.update({text:'할 일 정리', sequence:1, type:'final'}, 100);
+  t.update({text:'다음 달 발표 준비', sequence:2}, 300);
+  assert.equal(t.update({text:'추가', sequence:2}, 2300), '할 일 정리 다음 달 발표 준비 추가');
+  assert.equal(t.update({text:'다음 달 발표 준비 추가해 줘', sequence:2, type:'final'}, 2500), '할 일 정리 다음 달 발표 준비 추가해 줘');
+  assert.equal(t.update({text:'늦게 온 결과', sequence:1}), '할 일 정리 다음 달 발표 준비 추가해 줘');
+});
+
+test('a long session keeps each finalized phrase exactly once and rejects a clipped polish', async () => {
+  const phrases = Array.from({length: 75}, (_, i) => (i + 1) + '번째 할 일');
+  const events = await run([...phrases.flatMap((text, sequence) => [
+    {type:'partial', sequence, text:text.slice(0,-2)}, {type:'final', sequence, text},
+  ]), {type:'done',text:phrases.at(-1), audio:'/tmp/x.wav'}], {transcribe:async () => phrases.slice(4).join(' ')});
+  assert.equal(events.filter(e => e.type === 'final').at(-1)?.text, phrases.join(' '));
+  assert.ok(!events.some(e => e.type === 'polished'));
+});

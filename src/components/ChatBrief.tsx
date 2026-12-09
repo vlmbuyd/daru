@@ -35,8 +35,8 @@ export function briefTiming(x: Item, day: string, minute: number) {
 type Tier = 'now' | 'today' | 'soon';
 const TIERS: Record<Tier, {title: string; object: 'clock' | 'check' | 'calendar'; cls: string; empty: string}> = {
   now: {title: '지금 챙길 것', object: 'clock', cls: 'brief-now brief-due', empty: '지금 급하게 챙길 일은 없어요.'},
-  today: {title: '오늘 남은 일', object: 'check', cls: 'brief-today brief-tasks', empty: '오늘 남은 일이 없어요.'},
-  soon: {title: '다가오는 일정', object: 'calendar', cls: 'brief-soon brief-next', empty: '일주일 안에 특별한 일정은 없어요.'},
+  today: {title: '오늘 할 일', object: 'check', cls: 'brief-today brief-tasks', empty: '오늘 남은 일이 없어요.'},
+  soon: {title: '다가오는 일정', object: 'calendar', cls: 'brief-soon brief-next', empty: '내일부터 일주일간 챙길 일정이 없어요.'},
 };
 
 /**
@@ -49,17 +49,13 @@ export function ChatBrief({items, day, minute, onOpen, onToggle, onWeek}: Props)
   const tiers = useMemo(() => {
     const open = items.filter(x => x.kind !== 'note' && !x.done && !!x.date && !isBirthday(x));
     const week = addDays(day, 7);
-    const now = open.filter(x => isDue(x) && x.date <= day
-      || (x.date === day && !quietRoutine(x) && commitment(x)
-        && (x.time ? minutes(x.time) > minute && minutes(x.time) <= minute + 180 : x.priority === '높음')))
+    const now = open.filter(x => isDue(x) && x.date <= day)
       .sort((a,b) => a.date.localeCompare(b.date) || (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00'));
-    const taken = new Set(now.map(x => x.id));
     const birthdays = birthdayList(items, day).filter(x => x.days <= 7).map(x => ({...x.item, date: x.date, done: false}));
-    const soon = [...birthdays, ...open.filter(x => x.date >= day && x.date <= week && !taken.has(x.id)
-      && (x.date > day || (!!x.time && minutes(x.time) > minute)) && commitment(x))]
+    const dated = [...birthdays, ...open];
+    const soon = dated.filter(x => x.date > day && x.date <= week && commitment(x))
       .sort((a,b) => a.date.localeCompare(b.date) || Number(isBirthday(b)) - Number(isBirthday(a)) || byTime(a,b));
-    soon.forEach(x => taken.add(x.id));
-    const today = open.filter(x => x.date === day && !taken.has(x.id) && !quietRoutine(x)
+    const today = dated.filter(x => x.date === day && !isDue(x) && !quietRoutine(x)
       && !(x.kind === 'event' && x.time && minutes(x.time) + x.duration <= minute))
       .sort((a,b) => Number(b.priority === '높음') - Number(a.priority === '높음') || byTime(a,b));
     return {now, today, soon};

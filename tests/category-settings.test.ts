@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-import {blank, categories, categoryKey, colorOf, inMonthView, isCustomCategory, today, type Item} from '../src/domain';
+import {addDays, blank, categories, categoryKey, colorOf, inMonthView, isCustomCategory, today, type Item} from '../src/domain';
 import {entriesOf, summarize} from '../src/insights';
 import {modelCategories} from '../src/modelActions';
 import {defaultPrefs, loadPrefs, savePrefs} from '../src/prefs';
@@ -160,9 +160,9 @@ test('subscription models use the exact display names offered in this turn, neve
 test('editing and deleting categories updates the schedule, month, statistics, filters and chat after restart', async () => {
   localStorage.clear();
   const item: Item = {...blank(date, '15:00'), kind: 'task', title: '복습', category: '공부', done: true, monthly: true};
-  const extra: Item = {...blank(date), title: '새 메모 정리', category: '프로젝트'};
-  const upcoming: Item = {...blank(date), title: '다음 강의', category: '공부'};
-  localStorage.setItem(records, JSON.stringify([item, extra, upcoming]));
+  const extra: Item = {...blank(addDays(date, 1)), title: '새 메모 정리', category: '프로젝트'};
+  const upcoming: Item = {...blank(addDays(date, 2)), title: '다음 강의', category: '공부'};
+  localStorage.setItem(records, JSON.stringify([item, extra, upcoming, {...blank(date), title: '오늘 스터디'}]));
   const initial = defaultPrefs();
   savePrefs({...initial, panelOpen: true, sound: false, morning: {...initial.morning, enabled: false}});
   let ui = render(React.createElement(App));
@@ -204,6 +204,8 @@ test('editing and deleting categories updates the schedule, month, statistics, f
     assert.equal(color(), '#654321');
     const filters = within(ui.getByRole('complementary', {name: '할 일 패널'}));
     assert.ok(filters.getByRole('button', {name: '개인 공부'}));
+    assert.equal(filters.queryByText('오늘 스터디'), null);
+    assert.ok(filters.getByText('다음 강의'));
     change('보기', 'month');
     assert.equal(color('.m-entry'), '#654321');
     fireEvent.click(card('.m-entry')!.querySelector<HTMLButtonElement>('button[aria-label="복습 수정"]')!);

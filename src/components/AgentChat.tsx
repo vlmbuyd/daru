@@ -1,4 +1,4 @@
-import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {AMBIGUOUS_HALF, koreanTime, shortDate, today, type Item} from '../domain';
 import {DaruToday} from './DaruToday';
 import {applyDrafts, openIssues, type Draft} from '../commands';
@@ -9,7 +9,7 @@ import {Mascot} from './Mascot';
 import {ChatReply} from './ChatReply';
 import {useDictation} from '../useDictation';
 import {
-  loadChats, pushChat, selectedChat, setChatReview, updateChat, useChats, useDraft,
+  loadChats, pushChat, readDraft, selectedChat, setChatReview, updateChat, useChats, useDraft,
   writeDraft, type ChatEntry, type Chip, type Undo,
 } from '../chatStore';
 import {appliedVersions, canUndo, previewChanges, staleReview} from '../chatChanges';
@@ -24,6 +24,8 @@ import type {SaveOptions} from '../useRecords';
 type Props = {
   variant: 'panel' | 'window' | 'page';
   items: Item[];
+  recordsRef?: React.RefObject<Item[]>;
+  saveProfile?: ReturnType<typeof useProfile>['save'];
   save: (next: Item[], options?: SaveOptions) => Promise<boolean>;
   onClose: () => void;
   focusSignal?: number;
@@ -54,6 +56,20 @@ function stamp(at: number) {
 }
 
 type Request = {controller: AbortController; input: string; thread: string};
+
+// The renderer owns pending work. Switching tabs can replace every chat view.
+type Activity = {request?: Request; saving?: boolean};
+const pending = new Map<string, Activity>();
+const listeners = new Set<() => void>();
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+function activity(thread: string, next?: Activity) {
+  if (next) pending.set(thread, next);
+  else pending.delete(thread);
+  for (const notify of listeners) notify();
+}
 
 function interrupt(request: Request) {
   request.controller.abort();
@@ -89,7 +105,8 @@ export function AgentChat(props: Props) {
   const targetRef = useRef<HTMLLIElement>(null);
   const [modelRefresh, setModelRefresh] = useState(0);
   const {groups, loaded} = useModelOptions(modelRefresh);
-  const {profile, ready: profileReady, ref: profileRef, save: saveProfile} = useProfile();
+  const {profile, ready: profileReady, ref: profileRef, save: localSaveProfile} = useProfile();
+  const saveProfile = props.saveProfile ?? localSaveProfile;
   const choice = useChoice();
   const text = useDraft(id);
   const setText = (value: string) => writeDraft(id, value);
@@ -98,18 +115,19 @@ export function AgentChat(props: Props) {
   const [copied, setCopied] = useState('');
   const [notice, setNotice] = useState('');
   const [away, setAway] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const inFlight = useRef<Request | null>(null);
-  const writing = useRef(false);
-  const busy = thinking || saving;
+  const active = useSyncExternalStore(subscribe, () => pending.get(id), () => undefined);
+  const thinking = !!active?.request;
+  const saving = !!active?.saving;
+  const busy = !!active;
+  const setSaving = (value: boolean) => activity(id, value ? {saving: true} : undefined);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const composing = useRef(false);
   const sendAfterCompose = useRef(false);
   const lastSent = useRef({text: '', at: 0});
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  const fallback = useRef(items);
+  fallback.current = items;
+  const itemsRef = props.recordsRef ?? fallback;
   const current = resolveChoice(choice, groups, loaded);
   const checkingModel = current.provider !== 'local' && !loaded;
   const modelBlocked = checkingModel || !!current.unavailable;
@@ -126,10 +144,10 @@ export function AgentChat(props: Props) {
     setAway(false);
   }
   function stop() {
-    if (!inFlight.current) return;
-    interrupt(inFlight.current);
-    inFlight.current = null;
-    setThinking(false);
+    const request = pending.get(id)?.request;
+    if (!request) return;
+    interrupt(request);
+    activity(id);
   }
   useEffect(() => {
     if (finding) searchRef.current?.focus();
@@ -159,14 +177,7 @@ export function AgentChat(props: Props) {
     setEdited(undefined);
     setNotice('');
     lastSent.current = {text: '', at: 0};
-    return () => {
-      if (inFlight.current) {
-        interrupt(inFlight.current);
-        inFlight.current = null;
-      }
-    };
   }, [id]);
-  useEffect(() => { setThinking(false); }, [id]);
   useLayoutEffect(() => {
     if (!away && !finding) scrollToEnd();
   }, [log.at(-1)?.id, thinking, review?.length]);
@@ -192,8 +203,7 @@ export function AgentChat(props: Props) {
 
   const say = (entry: Omit<ChatEntry, 'id' | 'at' | 'role'>) => pushChat({role: 'agent', by: '다루', ...entry}, id);
   async function persist(next: Item[], onSaved: () => ChatEntry | void, reversing?: ChatEntry) {
-    if (writing.current) return;
-    writing.current = true;
+    if (pending.has(id)) return;
     setSaving(true);
     try {
       const undoKey = reversing?.undoKey ?? crypto.randomUUID();
@@ -207,7 +217,6 @@ export function AgentChat(props: Props) {
     } catch (e) {
       say({error: true, text: (e as Error).message});
     } finally {
-      writing.current = false;
       setSaving(false);
     }
   }
@@ -223,7 +232,7 @@ export function AgentChat(props: Props) {
   }, [variant, items, props.focusSignal]);
 
   async function answerDeadline(entry: ChatEntry & {thread: string}, answer: 'done' | 'keep', typed?: string) {
-    if (busy || writing.current || review || !entry.check) return;
+    if (pending.has(id) || review || !entry.check) return;
     const current = itemsRef.current;
     const deadline = pendingDeadline(entry, current);
     if (!deadline) {
@@ -253,7 +262,7 @@ export function AgentChat(props: Props) {
   async function send(raw?: string, retry = false) {
     const input = (raw ?? inputRef.current?.value ?? text).trim();
     sendAfterCompose.current = false;
-    if (!input || inFlight.current || writing.current || loadChats().active !== id) return;
+    if (!input || pending.has(id) || loadChats().active !== id) return;
     if (review) { setNotice('먼저 아래 변경 내용을 저장하거나 취소해 주세요.'); scrollToEnd(); return; }
     const last = log.at(-1);
     if (raw === undefined && !edited && last?.check && !last.check.answer) {
@@ -268,35 +277,32 @@ export function AgentChat(props: Props) {
     if (edited && input === edited.original) { setNotice('내용을 바꾼 뒤 보내 주세요.'); return; }
     if (!retry && input === lastSent.current.text && Date.now() - lastSent.current.at < 400) return;
     lastSent.current = {text: input, at: Date.now()};
-    if (raw === undefined || raw === text) setText(edited?.draft ?? '');
+    if (raw === undefined || raw === readDraft(id)) setText(edited?.draft ?? '');
     setEdited(undefined);
     setNotice('');
     setAway(false);
     const request = {controller: new AbortController(), input, thread: id};
-    inFlight.current = request;
+    activity(id, {request});
     const baseline = itemsRef.current;
     const history = retry ? historyLog.slice(0, -2) : historyLog;
     pushChat({role: 'user', text: input, ...(localOnly ? {localOnly} : {})}, id);
-    setThinking(true);
     try {
       const snapshot = profileReady ? profileRef.current : await profileStore.read();
       const reply = await runAgent(input, baseline, current, history, current.provider === 'local' ? '다루' : current.label,
         snapshot, props.contextDate, request.controller.signal);
       if (request.controller.signal.aborted || loadChats().active !== id) return;
       // Once saving starts, cancellation must not suggest an already-saved action was stopped.
-      inFlight.current = null;
-      setThinking(false);
+      activity(id);
       if (reply.localOnly) {
         if (reply.guidance !== undefined) {
           setSaving(true);
-          writing.current = true;
           try {
             const saved = await saveProfile(p => ({...p, replyGuidance: reply.guidance ?? undefined}));
             if (!saved) {
               say({text: '답변 지침을 저장하지 못했어요. 다시 시도해 주세요.', localOnly:true, error:true, retry:input});
               return;
             }
-          } finally { writing.current = false; setSaving(false); }
+          } finally { setSaving(false); }
         }
         say({text: reply.text, localOnly:true});
         return;
@@ -323,7 +329,7 @@ export function AgentChat(props: Props) {
     } catch (e) {
       if (!request.controller.signal.aborted) say({error: true, text: (e as Error).message, retry: input});
     } finally {
-      if (inFlight.current === request) { inFlight.current = null; setThinking(false); }
+      if (pending.get(id)?.request === request) activity(id);
     }
   }
 
@@ -361,7 +367,7 @@ export function AgentChat(props: Props) {
   }
 
   async function saveReview() {
-    if (!review || writing.current || staleReview(itemsRef.current, review) || !selectedChat().review) return;
+    if (!review || pending.has(id) || staleReview(itemsRef.current, review) || !selectedChat().review) return;
     try {
       const next = applyDrafts(itemsRef.current, review);
       const undo: Undo = {previous: review.filter(d => d.before).map(d => d.before!), added: review.filter(d => !d.before).map(d => d.item.id)};
@@ -431,7 +437,8 @@ export function AgentChat(props: Props) {
         e.preventDefault();
         if (finding) closeFind();
         else if (dictation.state !== 'off') dictation.cancel();
-        else if (thinking) stop();
+        else if (thinking && props.fullPage) stop();
+        else if (thinking) props.onClose();
         else if (edited) cancelEdit();
         else if (review && !saving) setChatReview(id);
         else props.onClose();
@@ -601,7 +608,7 @@ export function AgentChat(props: Props) {
           </button>
         )}
         {thinking
-          ? <button type="button" className="primary send" aria-label="답변 중단" title="답변 중단 (Esc)" onClick={stop}><span className="chat-stop" /></button>
+          ? <button type="button" className="primary send" aria-label="답변 중단" title={props.fullPage ? "답변 중단 (Esc)" : "답변 중단"} onClick={stop}><span className="chat-stop" /></button>
           : <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || (modelBlocked && !guidanceRequest(text, profile.replyGuidance) && !(log.at(-1)?.check && deadlineAnswer(text))) || saving || !!review || dictation.state === 'polishing' || dictation.state === 'starting'}><Icon name="send" size={17} /></button>}
       </form>
       {props.children}

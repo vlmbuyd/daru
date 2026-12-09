@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {addDays, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, minutes, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
+import {addDays, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {byTime} from '../rules';
 import {routineIcon} from '../daily';
 import type {PanelView} from '../prefs';
@@ -36,7 +36,7 @@ type Props = {
 };
 
 const VIEWS: [PanelView, string][] = [['upcoming', '다가오는 일정'], ['backlog', '미완료'], ['notes', '메모']];
-/** 다가오는 일정 looks this many days ahead, today included. */
+/** 다가오는 일정 looks this many days ahead, starting tomorrow. */
 export const UPCOMING_DAYS = 7;
 
 /**
@@ -49,10 +49,10 @@ export function everyday(x: Item) {
   return /^(?:(?:아침|점심|저녁|야식)(?:\s*(?:식사|먹기))?|식사|취침|수면|잠자기|기상|낮잠|샤워|출근|퇴근)$/.test(x.title.replace(/\s+/g, ' ').trim());
 }
 
-/** 오늘 남은 일, 내일, 모레, 3일 뒤 … with the date beside it. */
+/** 내일, 모레, 3일 뒤 … with the date beside it. */
 export function upcomingDay(date: string, now: string) {
   const n = daysBetween(now, date);
-  const name = n === 0 ? '오늘 남은 일' : n === 1 ? '내일' : n === 2 ? '모레' : `${n}일 뒤`;
+  const name = n === 1 ? '내일' : n === 2 ? '모레' : `${n}일 뒤`;
   return {name, date: `${shortDate(date)} (${weekdayName(date)})`};
 }
 const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Date.parse(date)) / 86400000);
@@ -117,15 +117,13 @@ export function TaskPanel(props: Props) {
   const minute = nowMinutes();
   const lists = useMemo(() => {
     const items = birthdaysNear(props.items, now);
-    const limit = addDays(now, UPCOMING_DAYS - 1);
-    // An event that already ended today is not something coming up.
-    const over = (x: Item) => x.date === now && x.kind === 'event' && !!x.time && minutes(x.time) + x.duration <= minute;
+    const limit = addDays(now, UPCOMING_DAYS);
     return {
       backlog: unfinished(items, now),
       notes: items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date >= now && x.date <= limit && !everyday(x) && !over(x)).sort(byTime),
+      upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= limit && !everyday(x)).sort(byTime),
     };
-  }, [props.items, now, minute]);
+  }, [props.items, now]);
   const [menu, setMenu] = useState<{item: Item; x: number; y: number}>();
   useEffect(() => {
     if (!menu) return;
@@ -194,7 +192,7 @@ export function TaskPanel(props: Props) {
   }
   const section = (label: React.ReactNode, list: Item[], key = String(label)) => list.length > 0 && <section className="task-group" key={key}>
     {label && <h3>{label}</h3>}<ul className="task-list">{list.map(row)}</ul></section>;
-  const days = Array.from({length: UPCOMING_DAYS}, (_, i) => addDays(now, i));
+  const days = Array.from({length: UPCOMING_DAYS}, (_, i) => addDays(now, i + 1));
   const daySection = (date: string) => {
     const {name, date: when} = upcomingDay(date, now);
     return section(<>{name}<small>{when}</small></>, shown.filter(x => x.date === date), date);
@@ -229,13 +227,12 @@ export function TaskPanel(props: Props) {
         {view === 'notes' && shown.length > 0 && <p className="capture-help">적어 둔 생각이에요. 시간표로 끌어 놓으면 할 일이 되고,
           <b> 패널 오른쪽 끝으로 끌어 놓으면 버려져요.</b> 오른쪽 클릭으로도 지울 수 있어요.</p>}
         {view === 'upcoming' ? <>
-          {daySection(now)}
           {idea?.date && <section className="memo-idea">
             <h3>{dateLabel(idea.date)} {idea.time}에 이 일은 어때요?</h3>
             <ul className="task-list">{row(idea.item)}</ul>
             <small>메모를 시간표로 끌어 놓으세요.</small>
           </section>}
-          {days.slice(1).map(daySection)}
+          {days.map(daySection)}
         </> : section('', shown)}
         {!shown.length && !idea && !reviewRows.length && <div className="panel-empty"><p>{empty}</p></div>}
       </>}
