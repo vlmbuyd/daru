@@ -281,11 +281,26 @@ export function ChatPanel(props: Omit<Props, 'variant' | 'style' | 'onHeaderPoin
     if (e.button !== 0) return;
     e.preventDefault();
     const start = boxRef.current, x = e.clientX, y = e.clientY;
-    const move = (m: PointerEvent) => setBox(clamp(apply(start, m.clientX - x, m.clientY - y)));
+    // Move the panel directly while dragging; React only hears about the final box.
+    const el = (e.currentTarget as HTMLElement).closest<HTMLElement>('.agent-panel');
+    let latest = start, frame = 0;
+    el?.classList.add('is-moving');
+    const move = (m: PointerEvent) => {
+      latest = clamp(apply(start, m.clientX - x, m.clientY - y));
+      if (frame || !el) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        Object.assign(el.style, {right: `${latest.right}px`, bottom: `${latest.bottom}px`, width: `${latest.width}px`, height: `${latest.height}px`});
+      });
+    };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      try { localStorage.setItem(BOX_KEY, JSON.stringify(boxRef.current)); } catch {}
+      if (frame) cancelAnimationFrame(frame);
+      el?.classList.remove('is-moving');
+      boxRef.current = latest;
+      setBox(latest);
+      try { localStorage.setItem(BOX_KEY, JSON.stringify(latest)); } catch {}
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {addDays, categories, categoryName, colorOf, today, type CategoryColors, type Item} from '../domain';
 import {backlog, byTime, urgency, urgencyLabel} from '../rules';
 import type {PanelView} from '../prefs';
@@ -35,10 +35,17 @@ export function TaskPanel(props: Props) {
   const now = today();
   const inCategory = (x: Item) => !category || categoryName(x.category) === category;
 
-  const late = backlog(items, now);
-  const todayAll = items.filter(x => x.kind !== 'note' && x.date === now && (x.kind === 'task' || !x.time));
-  const anytime = items.filter(x => x.kind === 'task' && !x.date && !x.done);
-  const upcoming = items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= addDays(now, 14)).sort(byTime);
+  // Lists depend only on the records and the day, not on drags or other screen state.
+  const {late, todayAll, anytime, upcoming, scores} = useMemo(() => {
+    const late = backlog(items, now);
+    return {
+      late,
+      todayAll: items.filter(x => x.kind !== 'note' && x.date === now && (x.kind === 'task' || !x.time)),
+      anytime: items.filter(x => x.kind === 'task' && !x.date && !x.done),
+      upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= addDays(now, 14)).sort(byTime),
+      scores: new Map(late.map(x => [x.id, urgency(x, now)])),
+    };
+  }, [items, now]);
 
   const pool = view === 'backlog' ? late : view === 'upcoming' ? upcoming : todayAll.filter(x => !x.done).sort(byTime);
   const shown = pool.filter(inCategory);
@@ -46,7 +53,7 @@ export function TaskPanel(props: Props) {
   const present = Object.keys(categories).filter(c => [...late, ...todayAll, ...upcoming, ...anytime].some(x => categoryName(x.category) === c));
 
   function row(x: Item) {
-    const score = urgency(x, now);
+    const score = scores.get(x.id) ?? urgency(x, now);
     const meta = view === 'backlog' ? `${daysLate(x.date, now)}일 지남` : view === 'upcoming' ? `${dateLabel(x.date)}${x.time ? ' ' + x.time : ''}` : x.time || '언제든';
     return (
       <li key={x.id} className={`task${x.done ? ' is-done' : ''}${drag.view?.id === x.id ? ' is-drag-source' : ''}`} style={toneStyle(x, palette)}

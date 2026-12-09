@@ -59,12 +59,11 @@ export const storage = {
     return data;
   },
   async write(items: Item[]) {
+    // The Mac app checks the rules again in the main process before writing.
+    if (window.daru) return window.daru.write(items);
     validate(items);
-    if (window.daru) await window.daru.write(items);
-    else {
-      try { localStorage.setItem(KEY, JSON.stringify(items)); }
-      catch { throw Error('이 브라우저에 저장하지 못했어요. 저장 공간이나 비공개 창 설정을 확인해 주세요.'); }
-    }
+    try { localStorage.setItem(KEY, JSON.stringify(items)); }
+    catch { throw Error('이 브라우저에 저장하지 못했어요. 저장 공간이나 비공개 창 설정을 확인해 주세요.'); }
   },
   async location() {
     return window.daru ? window.daru.location() : '이 브라우저의 localStorage (미리보기 전용)';

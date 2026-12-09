@@ -62,7 +62,7 @@ export function slideIn(pane: HTMLElement | null, direction: number, distance = 
 }
 
 type Options = {
-  /** The area that listens; it carries --swipe-x for the timetable strips. */
+  /** The area that listens; its timetable strips carry --swipe-x. */
   area: React.RefObject<HTMLElement | null>;
   enabled: boolean;
   /** Timetable: columns follow the fingers. Otherwise the [data-swipe-pane] leans. */
@@ -99,7 +99,11 @@ export function useSwipe(options: Options) {
     const apply = () => {
       const o = latest.current;
       if (!root?.isConnected) return;
-      if (o.continuous) root.style.setProperty('--swipe-x', `${-(distance - o.shift * unit)}px`);
+      if (o.continuous) {
+        // Set on the strips themselves (a non-inherited property), so only they restyle each frame.
+        const x = `${-(distance - o.shift * unit)}px`;
+        for (const strip of root.querySelectorAll<HTMLElement>('.tl-strip')) strip.style.setProperty('--swipe-x', x);
+      }
       else {
         const p = pane();
         if (p && !reduceMotion()) p.style.transform = distance ? `translateX(${rubber(-distance)}px)` : '';

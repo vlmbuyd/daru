@@ -20,10 +20,10 @@ function useRecords() {
     return window.daru?.onRecordsChanged(() => void reload());
   }, [reload]);
   const save = useCallback(async (next: Item[]) => {
+    ref.current = next;
+    setItems(next);
     try {
       await storage.write(next);
-      ref.current = next;
-      setItems(next);
       return true;
     } catch {
       await reload();

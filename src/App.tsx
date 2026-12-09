@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, datesTitle, nowMinutes, validate, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
@@ -46,7 +46,8 @@ export function App() {
   const [items, setItems] = useState<Item[]>([]);
   const itemsRef = useRef(items);
   const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Saving no longer locks the screen; kept for components that take a busy flag.
+  const busy = false;
   const [toast, setToast] = useState<Toast | null>(null);
   const [location, setLocation] = useState('');
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -117,19 +118,26 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  /**
+   * Shows the change at once and saves in the background (writes keep their order).
+   * Rules are checked first, so a rejected change never appears; if the disk write
+   * itself fails, the screen goes back to what is actually saved.
+   */
   async function commit(next: Item[], message?: string, undo?: () => void) {
-    setBusy(true);
+    try { validate(next); }
+    catch (e) { showToast(`저장하지 못했어요 · ${(e as Error).message}`, undefined, true); return false; }
+    const before = itemsRef.current;
+    itemsRef.current = next;
+    setItems(next);
+    if (message) showToast(message, undo);
     try {
       await storage.write(next);
-      itemsRef.current = next;
-      setItems(next);
-      if (message) showToast(message, undo);
       return true;
     } catch (e) {
+      if (itemsRef.current === next) { itemsRef.current = before; setItems(before); }
+      void storage.read().then(x => { itemsRef.current = x; setItems(x); }).catch(() => {});
       showToast(`저장하지 못했어요 · ${(e as Error).message}`, undefined, true);
       return false;
-    } finally {
-      setBusy(false);
     }
   }
 
