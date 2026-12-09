@@ -5,8 +5,8 @@ const beforeAppointments: CategoryColors = {
 };
 
 /** Per-viewer view preferences. Records never live here. */
-export type PanelView = 'today' | 'backlog' | 'upcoming';
-export const PANEL_VIEWS: PanelView[] = ['today', 'backlog', 'upcoming'];
+export type PanelView = 'notes' | 'backlog' | 'upcoming';
+export const PANEL_VIEWS: PanelView[] = ['notes', 'backlog', 'upcoming'];
 export const DEFAULT_RAIL = ['calendar', 'chat', 'stats', 'routines', 'settings'] as const;
 export type RailPage = typeof DEFAULT_RAIL[number];
 export const isMorningTime = (value: unknown): value is string =>
@@ -29,6 +29,7 @@ export type Prefs = {
   nextMorningOpen: boolean;
   miniOpen: boolean;
   panelOpen: boolean;
+  panelWidth?: number;
   panelView: PanelView;
   /** A stable category key, or '' for all. */
   panelCategory: string;
@@ -47,7 +48,7 @@ export function defaultPrefs(): Prefs {
   return {
     railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
-    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {},
+    panelOpen: wide, panelView: 'upcoming', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {},
   };
 }
 
@@ -74,6 +75,7 @@ export function loadPrefs(): Prefs {
     if (typeof saved.nextMorningOpen === 'boolean') next.nextMorningOpen = saved.nextMorningOpen;
     if (typeof saved.miniOpen === 'boolean') next.miniOpen = saved.miniOpen;
     if (typeof saved.panelOpen === 'boolean' && base.panelOpen) next.panelOpen = saved.panelOpen;
+    if (Number.isInteger(saved.panelWidth) && saved.panelWidth >= 236) next.panelWidth = saved.panelWidth;
     if (PANEL_VIEWS.includes(saved.panelView)) next.panelView = saved.panelView;
     if (typeof saved.sound === 'boolean') next.sound = saved.sound;
     if (typeof saved.haptics === 'boolean') next.haptics = saved.haptics;

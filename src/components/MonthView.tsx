@@ -1,3 +1,4 @@
+import {BirthdayIcon} from './DaruObjects';
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {isDue, deadlineTime, addDays, longDate, today, weekday, type CategoryColors, type Item} from '../domain';
 import {useSwipe} from '../swipe';
@@ -88,7 +89,7 @@ export function MonthView({month, anchor, items, palette, onAgenda, onCreate, on
   };
   const row = (x: Item) => (
     <div key={x.id} data-item-id={x.id} className={`m-entry${x.done ? ' is-done' : ''}`} style={toneStyle(x, palette)}>
-      {isBirthday(x) ? <Icon name="cake" size={14} /> : x.kind !== 'note' && <input type="checkbox" aria-label={`${x.title} 완료`} checked={x.done} onChange={() => onToggleDone(x)} />}
+      {isBirthday(x) ? <BirthdayIcon size={14} /> : x.kind !== 'note' && <input type="checkbox" aria-label={`${x.title} 완료`} checked={x.done} onChange={() => onToggleDone(x)} />}
       <button type="button" className="m-item" title={`${deadlineTime(x)} ${x.title}`.trim()}
         aria-label={`${x.title} 수정`} onClick={() => { if (more) closeMore(); onOpen(x); }}>
         {isDue(x) && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{deadlineTime(x) && <span className="m-time">{deadlineTime(x)}</span>}{x.title}
@@ -121,7 +122,7 @@ export function MonthView({month, anchor, items, palette, onAgenda, onCreate, on
                         className={`m-day${date.startsWith(displayedMonth) ? '' : ' is-outside'}${date === t ? ' is-today' : ''}`}
                         onClick={e => { if (e.target === e.currentTarget) onCreate(date); }}>
                         <div className="m-top">
-                          <button type="button" className="m-date" aria-label={`${label} 하루 보기, 표시 일정 ${rows.length}개`} onClick={() => onAgenda(date)}>
+                          <button type="button" className="m-date" aria-current={date === t ? 'date' : undefined} aria-label={`${label} 하루 보기, 표시 일정 ${rows.length}개`} onClick={() => onAgenda(date)}>
                             {date.endsWith('-01') && <span>{Number(date.slice(5, 7))}/</span>}{Number(date.slice(8))}
                           </button>
                           <button type="button" className="m-add" aria-label={`${label} 일정 추가`} title="일정 추가" onClick={() => onCreate(date)}>

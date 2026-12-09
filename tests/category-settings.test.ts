@@ -160,7 +160,8 @@ test('editing and deleting categories updates the schedule, month, statistics, f
   localStorage.clear();
   const item: Item = {...blank(date, '15:00'), kind: 'task', title: '복습', category: '공부', done: true, monthly: true};
   const extra: Item = {...blank(date), title: '새 메모 정리', category: '프로젝트'};
-  localStorage.setItem(records, JSON.stringify([item, extra]));
+  const upcoming: Item = {...blank(date), title: '다음 강의', category: '공부'};
+  localStorage.setItem(records, JSON.stringify([item, extra, upcoming]));
   const initial = defaultPrefs();
   savePrefs({...initial, panelOpen: true, sound: false, morning: {...initial.morning, enabled: false}});
   let ui = render(React.createElement(App));

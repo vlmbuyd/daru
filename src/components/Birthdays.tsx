@@ -1,3 +1,4 @@
+import {BirthdayIcon} from './DaruObjects';
 import React, {useEffect, useRef, useState} from 'react';
 import {birthdayItem, birthdayList} from '../birthdays';
 import {shortDate, type Item} from '../domain';
@@ -48,12 +49,12 @@ export function Birthdays({items, day, initial, onClose, save}: Props) {
   return <dialog ref={dialog} className="birthdays" aria-labelledby="birth-title" aria-modal="true"
     onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
     onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy) onClose(); } }}>
-    <header><Icon name="cake" size={21} /><h2 id="birth-title">{editing ? before ? '생일 수정' : '생일 추가' : '다가오는 생일'}</h2>
+    <header><BirthdayIcon size={21} /><h2 id="birth-title">{editing ? before ? '생일 수정' : '생일 추가' : '다가오는 생일'}</h2>
       <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label="생일 창 닫기"><Icon name="close" size={16} /></button></header>
     {!editing ? <>
       <div className="birthday-list">
         {list.map(({item, date, days}) => <button key={item.id} type="button" onClick={() => edit(item)}>
-          <span><strong>{item.title}</strong><small>{shortDate(date)}</small></span>
+          <BirthdayIcon size={23} /><span><strong>{item.title}</strong><small>{shortDate(date)}</small></span>
           <b className={days <= 7 ? 'near' : ''}>{days === 0 ? '오늘' : days === 1 ? '내일' : days + '일 뒤'}</b>
           <Icon name="right" size={15} />
         </button>)}

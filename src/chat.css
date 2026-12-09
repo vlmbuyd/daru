@@ -143,50 +143,99 @@
   .agent .msg-tools { opacity: 1; transition: none; }
 }
 
-/* Keep deadlines visible independently of the date being browsed on the right. */
+/* The reminders follow today's clock, independently of the date selected on the right. */
 .day-brief {
-  width: clamp(202px, 18vw, 284px); min-height: 0; flex: none;
-  display: flex; flex-direction: column; padding: 21px 17px 14px;
-  border-radius: var(--radius); background: var(--pane); border: 1px solid var(--glass-edge); overflow: auto;
+  width: clamp(246px, 21vw, 313px); min-height: 0; flex: none; display: flex; flex-direction: column;
+  padding: 14px 3px 10px 1px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
-.day-brief header { display: flex; gap: 10px; align-items: center; }
-.day-brief header time { font-size: 16px; font-weight: 650; }
-.day-brief button { display: block; min-width: 0; padding: 0; background: transparent; border: 0; text-align: left; }
+.day-brief header { display: flex; gap: 10px; align-items: center; padding-inline: 9px; }
+.day-brief header time { font-size: 17px; font-weight: 640; letter-spacing: -.35px; }
+.day-brief button { min-width: 0; padding: 0; background: transparent; border: 0; text-align: left; }
 .day-brief .brief-toggle { display: none; }
 .day-brief .brief-sentence {
-  margin-top: 9px; font-size: 13px; line-height: 1.62; word-break: keep-all; overflow-wrap: anywhere; color: #b6c4c7;
+  flex: none; margin: 5px 9px 0; font-size: 13px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; color: #b9bec8;
 }
-.day-brief .brief-sentence:hover, .brief-detail button:hover span { color: #91dcc7; }
-.brief-detail section { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 18px; }
-.brief-detail .more-deadlines { font-size: 12px; color: #91dcc7; padding: 6px 0; }
-.brief-detail h2 { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 8px; }
-.brief-detail h2 span { color: #deb588; font-size: 13px; font-variant-numeric: tabular-nums; }
-.brief-detail p { color: var(--muted); font-size: 12.5px; padding: 3px 0; }
-.brief-detail li { display: flex; align-items: flex-start; gap: 9px; padding: 8px 0; }
-.brief-detail li input[type=checkbox] { flex: none; margin-top: 3px; border-radius: 50%; }
-.brief-detail button { display: grid; gap: 3px; flex: 1; }
-.brief-detail button span { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-.brief-detail small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.brief-detail .past { color: #eba295; }
-.brief-detail .due-today { color: #e8be88; }
-.day-brief .brief-week, .day-brief .brief-toggle { align-items: center; gap: 5px; white-space: nowrap; color: var(--muted); font-size: 12px; }
-.day-brief .brief-week { display: flex; margin-top: auto; padding-top: 20px; }
+.day-brief .brief-sentence:hover { color: #a6e2d3; }
+.brief-detail { margin-top: 17px; display: grid; gap: 11px; }
+.brief-card {
+  --accent: #ffb292; --tint: 234, 134, 98;
+  padding: 13px 14px 10px; min-width: 0;
+  background: radial-gradient(ellipse 160px 92px at 0 0, rgba(var(--tint), .078), transparent), #1d1f25;
+  border: 1px solid #ffffff10; border-radius: 17px; box-shadow: inset 0 1px 0 #ffffff05, 0 5px 14px #080b101c;
+}
+.brief-next { --accent: #a8c4fc; --tint: 128, 161, 252; }
+.brief-tasks { --accent: #94dbc8; --tint: 96, 208, 173; }
+.brief-card h2 { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 630; margin: 0 0 4px -3px; }
+.brief-card h2 span { margin-left: auto; color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.brief-card p { color: var(--muted); font-size: 12.5px; padding: 6px 0; }
+.brief-card li { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; }
+.brief-card li + li { border-top: 1px solid var(--line-soft); }
+.brief-card li input[type=checkbox] { flex: none; margin: 2px 0 0; border-radius: 50%; --chk: var(--accent); }
+.brief-card .brief-item { display: grid; flex: 1; gap: 4px; }
+.brief-item > span { font-size: 13.5px; line-height: 1.42; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.brief-item:hover > span { color: var(--accent); }
+.brief-item small { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1px 6px; color: #aeb3bf; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.brief-item em { color: var(--accent); font-weight: 510; font-style: normal; }
+.brief-item .past { color: #fa9e9e; }
+.brief-card .brief-more { width: 100%; padding: 5px; color: var(--accent); font-size: 12px; text-align: center; }
+.day-brief .brief-week, .day-brief .brief-toggle { align-items: center; gap: 5px; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.day-brief .brief-week { display: flex; justify-content: space-between; margin: 3px 0 0; padding: 10px 12px; }
 .day-brief .brief-week:hover, .day-brief .brief-toggle:hover { color: var(--text); }
+
+.agent-page button.daru-identity { border: 0; border-radius: 15px; background: transparent; padding: 0 14px 5px; }
+.agent-page button.daru-identity:hover, .agent-page button.daru-identity[aria-expanded=true] { background: #ffffff08; }
+.agent-page button.daru-identity strong { display: inline-flex; align-items: center; gap: 3px; }
+.agent-page button.daru-identity strong svg { width: 12px; height: 12px; color: var(--muted); transform: rotate(90deg); }
+.agent-page button.daru-identity[aria-expanded=true] strong svg { transform: rotate(-90deg); }
+.chat-workspace .chat-schedule[hidden] { display: none; }
+.daru-controls { min-width: 0; }
+.daru-controls > section { min-width: 0; border-bottom: 1px solid var(--line); }
+.daru-controls .daru-alerts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.daru-alerts h3 { display: flex; gap: 6px; align-items: center; }
+.daru-alerts small { color: var(--muted); display: block; font-size: 12px; line-height: 1.4; margin-top: 3px; }
+.daru-controls .daru-alerts .setting-row { flex-wrap: wrap; gap: 8px; padding-block: 6px; }
+.daru-controls .daru-alerts .setting-row > div:first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.chat-workspace .daru-preferences { --pref-pad: 16px; padding: 0 var(--pref-pad) 20px; scrollbar-width: thin; }
+.chat-workspace .daru-preferences > header { position: sticky; z-index: 2; top: 0; padding: 15px 0 10px; border-bottom: 1px solid var(--line); margin: 0; background: #1b1d22; }
+.daru-preferences > section { flex: none; display: grid; margin: 0; padding: 16px 0; grid-template-columns: minmax(0, 1fr); gap: 11px; }
+.daru-preferences h2, .daru-preferences h3 { font-size: 14px; font-weight: 640; }
+.daru-preferences .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 0; gap: 10px; }
+.daru-preferences p, .daru-preferences label, .daru-preferences .morning-card strong, .daru-preferences .setting-row strong { font-size: 12px; line-height: 1.5; }
+.daru-preferences .reply-settings textarea { font-size: 13px; padding: 9px; min-height: 83px; }
+.daru-preferences .reply-settings form { gap: 5px; }
+.daru-preferences .reply-actions { gap: 7px; }
+.daru-preferences .reply-actions small { font-size: 11px; }
+.daru-preferences .morning-card { padding: 0; border: none; border-radius: 0; background: none; box-shadow: none; }
+.daru-preferences .switch { scale: .86; transform-origin: right; }
+.daru-preferences .morning-options { gap: 7px 12px; }
+.daru-preferences .daru-alerts .setting-row > .row { flex-wrap: wrap; }
+.daru-preferences .notice-sample { display: none; }
 @media (max-width: 1120px) {
   .workspace .chat-workspace { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); gap: 8px 0; }
-  .chat-workspace .day-brief { grid-column: 1; grid-row: 1; width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px; max-height: 38vh; }
+  .chat-workspace .day-brief { grid-column: 1; grid-row: 1; width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px; max-height: 38vh; border-radius: 14px; background: var(--pane); }
   .chat-workspace .agent-page { grid-row: 2; grid-column: 1; }
   .chat-workspace .chat-schedule { grid-row: 1 / 3; grid-column: 2; margin-left: 10px; }
+  .day-brief header { padding: 0; }
   .day-brief header time { display: none; }
   .day-brief .brief-toggle { display: flex; color: var(--text); }
   .day-brief .brief-sentence { margin: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   .day-brief .brief-week { grid-column: 3; grid-row: 1; padding: 0; margin: 0; }
-  .day-brief .brief-detail { grid-column: 1 / -1; display: none; }
-  .day-brief.is-open .brief-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
-  .brief-detail section { min-width: 0; margin-top: 0; padding-top: 12px; }
+  .day-brief .brief-detail { grid-column: 1 / -1; display: none; margin: 0; }
+  .day-brief.is-open .brief-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(198px,100%), 1fr)); gap: 10px; align-items: start; }
 }
 @media (max-width: 925px) {
   .chat-workspace .chat-schedule { grid-column: 1 / -1; margin: 0; }
+  .chat-workspace .daru-preferences { z-index: 56; }
+  .app:has(.chat-workspace) > .toast { max-width: calc(100vw - var(--rail) - 20px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .daru-preferences { animation: panel-arrive .22s var(--ease-out) both; }
+  .brief-card h2 .daru-object { animation: object-settle .55s var(--spring) both; }
+  .brief-next h2 .daru-object { animation-delay: .07s; }
+  .brief-tasks h2 .daru-object { animation-delay: .14s; }
+  .brief-card:hover .daru-object { transform: translateY(-1px) rotate(-4deg); transition: transform .25s var(--spring); }
+  @keyframes panel-arrive { from { opacity: 0; transform: translateX(9px); } }
+  @keyframes object-settle { from { opacity: 0; transform: translateY(4px) rotate(-7deg) scale(.87); } }
 }
 /* Park the launcher in the footer when the last calendar column reaches the edge. */
 .app:not(.with-panel):has(.tl-morning) .agent-launcher { bottom: 13px; right: 22px; }

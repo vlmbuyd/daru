@@ -118,7 +118,7 @@ function outgoing(item, account) {
   return body;
 }
 
-function createGoogleCalendar({app, shell, safeStorage, dialog, request = fetch, createServer = http.createServer,
+function createGoogleCalendar({app, shell, safeStorage, request = fetch, createServer = http.createServer,
   clientFile = process.env.DARU_GOOGLE_CLIENT_FILE}) {
   const file = path.join(app.getPath('userData'), 'google-calendar.enc');
   const encrypted = () => safeStorage?.isEncryptionAvailable() && safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
@@ -163,15 +163,8 @@ function createGoogleCalendar({app, shell, safeStorage, dialog, request = fetch,
 
   async function config() {
     if (session?.client) return session.client;
-    let fileName = clientFile;
-    if (!fileName) {
-      const choice = await dialog.showOpenDialog({
-        title: 'Google에서 받은 데스크톱 앱 설정 파일을 선택하세요', buttonLabel: '설정 파일 선택',
-        properties: ['openFile'], filters: [{name: 'Google 설정 파일', extensions: ['json']}],
-      });
-      if (choice.canceled) return;
-      fileName = choice.filePaths[0];
-    }
+    const fileName = clientFile;
+    if (!fileName) throw Error('이 앱에서는 Mac 캘린더를 통해 Google 일정을 가져올 수 있어요.');
     try {
       if ((await fs.stat(fileName)).size > 65536) throw Error();
       const {installed} = JSON.parse(await fs.readFile(fileName, 'utf8'));
@@ -179,7 +172,7 @@ function createGoogleCalendar({app, shell, safeStorage, dialog, request = fetch,
       const client = {client_id: installed.client_id};
       if (typeof installed.client_secret === 'string') client.client_secret = installed.client_secret;
       return client;
-    } catch { throw Error('Google Cloud에서 데스크톱 앱용으로 받은 JSON 파일을 선택해 주세요.'); }
+    } catch { throw Error('Google 직접 로그인 설정을 확인할 수 없어요. Mac 캘린더에서 연결해 주세요.'); }
   }
 
   async function fetchGoogle(url, options = {}) {
@@ -209,7 +202,6 @@ function createGoogleCalendar({app, shell, safeStorage, dialog, request = fetch,
     await run(async () => {
       if (!encrypted()) throw Error('Mac 키체인을 사용할 수 없어요. 잠금을 해제하고 다시 시도해 주세요.');
       const client = await config();
-      if (!client) return;
       const scope = readOnly ? SCOPE + '.readonly' : SCOPE;
       const grant = await token(client, await authorize(client, scope, shell, createServer));
       if (!grant.refresh || !grant.scope?.split(/\s+/).includes(scope)) throw Error('Google 로그인에서 캘린더 접근을 허용해 주세요.');
@@ -307,4 +299,4 @@ function createGoogleCalendar({app, shell, safeStorage, dialog, request = fetch,
   return {status, connect, disconnect, list, send};
 }
 
-module.exports = {createGoogleCalendar};
+module.exports = {createGoogleCalendar, toItems, validDate};

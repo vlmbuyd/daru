@@ -15,7 +15,8 @@
 .mini-grid > button { position: relative; background: none; border: 0; border-radius: 7px; height: 26px; padding: 0 0 3px; }
 .mini-grid > button.outside { color: var(--faint); }
 .mini-grid > button[aria-pressed=true] { color: #dce5ff; background: #869deb30; }
-.mini-grid > button[aria-current=date] { color: #ffae96; font-weight: 700; box-shadow: inset 0 0 0 1px #ec7a6299; }
+.mini-grid > :is(:nth-child(7n+1), :nth-child(7n)):not(.outside, [aria-current=date]) { color: var(--weekend); }
+.mini-grid > button[aria-current=date] { color: var(--now); font-weight: 700; box-shadow: inset 0 0 0 1px #86dfc89e; }
 .mini-grid > button:hover, .mini-events button:hover, .agenda-item:hover { background: var(--surface-3); color: var(--text); }
 .mini-dots { position: absolute; bottom: 3px; left: 0; width: 100%; display: flex; justify-content: center; gap: 2px; }
 .mini-dots i { width: 3px; height: 3px; border-radius: 50%; }
@@ -31,12 +32,15 @@
 }
 @container calendar (max-width: 580px) {
   .cal-head { flex-wrap: wrap; padding: 7px; gap: 3px; }
-  .cal-title { font-size: 15px; }
+  .cal-title { font-size: 15px; flex-basis: 100%; }
+  .mini-toggle + .cal-title { flex-basis: calc(100% - 38px); }
+  .cal-head .cal-nav, .cal-head .cal-tools { gap: 2px; }
+  .cal-head .view-select { padding-left: 7px; font-size: 12px; }
   .day-link { padding-inline: 1px; gap: 0; }
   .day-link strong { min-width: 21px; }
 }
 .ev-event .ev-body { padding-right: 23px; }
-.ev.is-planned { background: color-mix(in srgb,var(--c-bg) 39%,transparent); border: 1px dashed color-mix(in srgb,var(--c-bd) 52%,transparent); box-shadow: none; }
+.ev.is-planned .ev-face { background: color-mix(in srgb,var(--c-bg) 39%,transparent); border: 1px dashed color-mix(in srgb,var(--c-bd) 52%,transparent); box-shadow: none; }
 .ev.is-planned .ev-title small { margin-left: 6px; font-size: 10px; font-weight: 420; opacity: .8; }
 .month-choice, .agenda-nav label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
 .month-choice { margin-left: 6px; }
@@ -151,7 +155,7 @@
   @keyframes dictate-preview { from { max-width: 0; } to { max-width: 11em; } }
 }
 /* Keep a legible title when zoomed out or sharing a column with overlapping items. */
-.ev[data-item-id] { container: event / size; }
+.ev-face { container: event / size; }
 @container event (max-width: 180px) {
   .ev.is-compact .ev-meta { display: none; }
   .ev .ev-title small { display: none; }

@@ -4,6 +4,23 @@
   box-shadow: 0 28px 85px #07090d80, 0 1px 0 #ffffff08 inset;
 }
 .editor .ed-top { gap: 12px; }
+.editor form[hidden] { display: none; }
+.ed-scope, .ed-scope > span, .ed-daily-times { display: flex; align-items: center; gap: 7px; }
+.ed-scope {
+  justify-content: space-between; margin-bottom: 16px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: 13px;
+}
+.ed-scope .seg-group { margin: 0; }
+.ed-scope .seg-group button { min-width: 64px; }
+.ed-daily .ed-top strong { font-size: 18px; }
+.ed-daily-times { border: 0; padding: 0; margin: 18px 0 14px; gap: 12px; align-items: flex-end; }
+.ed-daily-times > div { display: grid; gap: 6px; }
+.ed-daily-times > span { align-self: flex-end; margin-bottom: 8px; }
+.ed-daily-times > div > span:first-child, .ed-daily-times > span { color: var(--muted); font-size: 12.5px; }
+.ed-daily-times em { font-style: normal; color: var(--focus); margin-left: 7px; }
+.ed-daily p, .ed-saved { font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.ed-daily p + p { margin-top: 6px; }
+.ed-saved { margin-bottom: 12px; color: var(--focus); }
 .editor .ed-top .title-field input { font-size: 20px; letter-spacing: -.45px; }
 .ed-section { padding: 16px 0; border-bottom: 1px solid var(--line-soft); }
 .ed-section .ed-when { margin: 0; gap: 7px; }

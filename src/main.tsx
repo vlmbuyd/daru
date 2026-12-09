@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {App} from './App';
 import {ChatWindow, TodayWindow} from './components/Popups';
 import './app.css';
+import './taskPanel.css';
 import './editor.css';
 import './birthdays.css';
 import './month.css';

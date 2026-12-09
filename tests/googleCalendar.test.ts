@@ -11,6 +11,17 @@ import {mergeGoogle, previewGoogle} from '../src/googleCalendar';
 const {createGoogleCalendar} = createRequire(import.meta.url)('../electron/googleCalendar.cjs');
 const account = 'sample@example.invalid';
 const date = '2026-12-09';
+test('unconfigured direct sign-in never opens a file chooser or a browser', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'daru-calendar-no-client-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const fail = () => assert.fail('no external action');
+  const calendar = createGoogleCalendar({app: {getPath: () => dir}, clientFile: '',
+    safeStorage: {isEncryptionAvailable: () => true}, shell: {openExternal: fail}, dialog: {showOpenDialog: fail}});
+  assert.equal((await calendar.status()).configured, false);
+  await assert.rejects(calendar.connect(), /Mac 캘린더/);
+  assert.equal((await calendar.status()).pending, false);
+});
+
 type Route = (url: URL, request: RequestInit) => Response;
 
 test('Google preview links duplicates, preserves local details on explicit replacement and rejects stale versions', () => {

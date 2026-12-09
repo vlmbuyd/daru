@@ -10,7 +10,7 @@
 .birthday-entry { flex-wrap: wrap; }
 .birthdays header { margin-bottom: 14px; }
 .birthdays h2 { font-size: 18px; margin: 0 auto 0 0; }
-.birthdays header > svg, .birthday-open:hover, .tl-lane-card > svg, .agenda-item > svg, .m-entry > svg, .mini-events button > svg { color: #eaa599; flex: none; }
+.birthdays header > svg, .birthday-open:hover, .tl-lane-card > svg, .agenda-item > svg, .m-entry > svg, .mini-events button > svg { color: #f398bf; flex: none; }
 .birthdays footer { justify-content: flex-end; margin-top: 18px; }
 .birthdays footer .danger { margin-right: auto; }
 .birthday-list { overflow: auto; max-height: min(52vh, 440px); scrollbar-width: thin; }
@@ -18,7 +18,7 @@
 .birthday-list button:hover { background: #ffffff09; }
 .birthday-list button span { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 3px; }
 .birthday-list button b { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; font-weight: 500; }
-.birthday-list button b.near { color: #9fe2cc; }
+.birthday-list button b.near { color: #ffb4d5; }
 .birthday-list button strong { font-weight: 550; font-size: 14px; }
 .birthdays small, .birthday-list p, .birthday-list button > svg { font-size: 12px; color: var(--muted); }
 .birthday-name { flex: 1; min-width: 0; }
@@ -27,4 +27,15 @@
 .birthdays .primary { background: #96e2cb; color: #132f26; }
 @media (prefers-reduced-motion: no-preference) { .birthdays[open] { animation: rise-in .2s var(--ease-out); } }
 
-.y-cell[data-birthday] { border-bottom: 2px solid #eaa599; }
+.y-cell[data-birthday] { border-bottom: 2px solid #f398bf; }
+
+.daru-object { flex: none; vertical-align: middle; filter: drop-shadow(0 2px 2px #11131c42); }
+.agenda-item:has(> .object-cake), .mini-events button:has(> .object-cake), .task:has(> .object-cake),
+.brief-card li:has(> .object-cake), .birthday-list button:has(> .object-cake) strong { color: #ffb4d5; }
+.agenda-item:has(> .object-cake) { background: #f398bf0a; }
+.agenda-item:has(> .object-cake) button, .task:has(> .object-cake) .task-title { color: inherit; }
+.y-cell[data-birthday] { color: #ffb4d5; }
+@media (prefers-reduced-motion: no-preference) {
+  .birthday-open:hover .object-cake, .birthday-list button:hover .object-cake { transform: rotate(-7deg) translateY(-1px); }
+  .object-cake { transition: transform .25s var(--spring); }
+}

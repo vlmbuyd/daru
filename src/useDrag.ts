@@ -1,5 +1,5 @@
-import React, {useEffect, useRef, useState} from 'react';
-import {addDays, changeTime, minutes, type DragMode, type Item} from './domain';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {addDays, changeTime, minutes, shortDate, weekdayName, type DragMode, type Item} from './domain';
 import {isDue} from './reminders';
 import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
 
@@ -38,7 +38,7 @@ function columnAt(x: number, y: number) {
     if (x < r.left || x >= r.right) continue;
     const area = el.closest('[data-timeline-scroll]')?.getBoundingClientRect();
     if (area && (y < area.top || y > area.bottom)) return null;
-    return {rect: r, date: el.dataset.colDate!};
+    return {el, rect: r, date: el.dataset.colDate!};
   }
   return null;
 }
@@ -47,7 +47,7 @@ function alldayAt(x: number, y: number) {
   for (const el of document.querySelectorAll<HTMLElement>('[data-allday-date]')) {
     const r = el.getBoundingClientRect();
     if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) {
-      return {date: el.dataset.alldayDate!, due: el.dataset.lane === 'due'};
+      return {el, date: el.dataset.alldayDate!, due: el.dataset.lane === 'due'};
     }
   }
   return null;
@@ -64,6 +64,32 @@ export function useDrag(options: Options) {
   const session = useRef<Session | null>(null);
   const suppressClick = useRef(false);
   const [view, setView] = useState<DragView | null>(null);
+  const ghost = useRef<HTMLDivElement>(null);
+  const cancelSession = useRef<(() => void) | null>(null);
+  const target = useRef<HTMLElement | null>(null);
+  function highlight(el: HTMLElement | null, y?: number) {
+    if (target.current !== el) {
+      target.current?.removeAttribute('data-drop-here');
+      target.current?.style.removeProperty('--drop-y');
+      target.current = el;
+      el?.setAttribute('data-drop-here', '');
+    }
+    if (el && y !== undefined) el.style.setProperty('--drop-y', y + 'px');
+  }
+  function follow(s: Session) {
+    const card = ghost.current;
+    if (!card) return;
+    const x = Math.max(6, Math.min(window.innerWidth - card.offsetWidth - 6, s.lastX + 12));
+    const y = Math.max(6, Math.min(window.innerHeight - card.offsetHeight - 6, s.lastY + 9));
+    card.style.transform = `translate3d(${x}px,${y}px,0)`;
+    const hit = s.preview;
+    const label = hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
+    if (card.lastElementChild && card.lastElementChild.textContent !== label) card.lastElementChild.textContent = label;
+  }
+  useLayoutEffect(() => {
+    if (view?.source === 'panel' && session.current) follow(session.current);
+  }, [view]);
+  useEffect(() => () => cancelSession.current?.(), []);
 
   useEffect(() => {
     const swallow = (e: MouseEvent) => {
@@ -82,8 +108,12 @@ export function useDrag(options: Options) {
     let preview: Item | null = null;
     try {
       if (s.mode === 'move') {
-        const allday = alldayAt(x, y);
-        const column = allday ? null : columnAt(x, y);
+        // On narrow screens the task panel floats above part of the calendar.
+        const panel = s.source === 'panel' ? document.querySelector<HTMLElement>('.panel')?.getBoundingClientRect() : undefined;
+        const overPanel = panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom;
+        const allday = overPanel ? null : alldayAt(x, y);
+        const column = overPanel || allday ? null : columnAt(x, y);
+        if (s.source === 'panel') highlight(allday?.el ?? column?.el ?? null, column ? y - column.rect.top : undefined);
         if (allday) {
           // Moving a deadline between days keeps its precise time. The task row has no time.
           preview = {...s.item, date: allday.date, time: allday.due ? s.item.time : '', updatedAt: new Date().toISOString()};
@@ -117,6 +147,9 @@ export function useDrag(options: Options) {
     // A timeline card never disappears: outside the grid it stays at its last valid place.
     if (!preview && s.source !== 'panel') preview = s.preview ?? s.item;
     s.preview = preview;
+    // No calendar reflow during a panel drag. The cursor crosses column edges
+    // freely, and this candidate is recomputed at the release coordinates.
+    if (s.source === 'panel') { follow(s); return; }
     setView({id: s.item.id, source: s.source, item: preview, x, y});
   }
 
@@ -126,6 +159,7 @@ export function useDrag(options: Options) {
     const area = document.querySelector<HTMLElement>('[data-timeline-scroll]');
     if (!area) return;
     const r = area.getBoundingClientRect();
+    if (s.source === 'panel' && (!target.current || target.current.dataset.lane || s.lastX < r.left || s.lastX >= r.right)) return;
     const edge = 40;
     let delta = 0;
     if (s.lastY < r.top + edge && s.lastY > r.top - 80) delta = -Math.ceil((r.top + edge - s.lastY) / 4);
@@ -140,16 +174,19 @@ export function useDrag(options: Options) {
 
   function start(s: Session) {
     s.started = true;
+    if (s.source === 'panel') setView({id: s.item.id, source: s.source, item: null, x: s.lastX, y: s.lastY});
     s.scroller = window.setInterval(autoScroll, 30);
     locate(s.lastX, s.lastY);
   }
 
   function finish(commit: boolean) {
+    cancelSession.current = null;
     const s = session.current;
     session.current = null;
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('blur', onCancel);
     window.removeEventListener('keydown', onKey, true);
     document.removeEventListener('touchmove', preventTouchScroll);
     if (!s) return;
@@ -157,10 +194,11 @@ export function useDrag(options: Options) {
     window.clearInterval(s.scroller);
     setView(null);
     if (!s.started) return;
+    highlight(null);
     suppressClick.current = true;
     window.setTimeout(() => { suppressClick.current = false; }, 0);
     const next = s.preview;
-    if (commit && next && (next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
+    if (commit && next && (next.kind !== s.item.kind || next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
       opts.current.onCommit(next, s.item);
     }
   }
@@ -180,7 +218,11 @@ export function useDrag(options: Options) {
     }
     locate(e.clientX, e.clientY);
   }
-  const onUp = () => finish(true);
+  const onUp = (e: PointerEvent) => {
+    const s = session.current;
+    if (s?.started && s.source === 'panel') locate(e.clientX, e.clientY);
+    finish(true);
+  };
   const onCancel = () => finish(false);
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !session.current?.started) return;
@@ -207,9 +249,11 @@ export function useDrag(options: Options) {
       touch: e.pointerType === 'touch',
     };
     session.current = s;
+    cancelSession.current = onCancel;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onCancel);
     window.addEventListener('keydown', onKey, true);
     if (s.touch) {
       document.addEventListener('touchmove', preventTouchScroll, {passive: false});
@@ -220,7 +264,7 @@ export function useDrag(options: Options) {
     }
   }
 
-  return {begin, view};
+  return {begin, view, ghost};
 }
 
 export type Drag = ReturnType<typeof useDrag>;

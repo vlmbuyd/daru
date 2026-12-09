@@ -21,7 +21,12 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Check ad-hoc signatures and write checksums
         run: |
-          for app in release/mac*/Daru.app; do codesign --verify --deep --strict "$app"; done
+          for app in release/mac*/Daru.app; do
+            codesign --verify --deep --strict "$app"
+            lipo "$app/Contents/Resources/daru-calendar.node" -verify_arch arm64 x86_64
+            /usr/libexec/PlistBuddy -c 'Print NSCalendarsFullAccessUsageDescription' "$app/Contents/Info.plist"
+            /usr/libexec/PlistBuddy -c 'Print NSCalendarsUsageDescription' "$app/Contents/Info.plist"
+          done
           cd release && shasum -a 256 Daru-*.zip Daru-*.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -91,6 +96,9 @@ jobs:
           APP_BUNDLE="$(find release -name Daru.app -type d -print -quit)"
           test -n "$APP_BUNDLE"
           codesign --verify --deep --strict "$APP_BUNDLE"
+          codesign --display --entitlements - "$APP_BUNDLE" | grep -q 'com.apple.security.personal-information.calendars'
+          test -s "$APP_BUNDLE/Contents/Resources/daru-calendar.node"
+          /usr/libexec/PlistBuddy -c 'Print NSCalendarsFullAccessUsageDescription' "$APP_BUNDLE/Contents/Info.plist"
           xcrun stapler validate "$APP_BUNDLE"
           test -s release/latest-mac.yml
       - name: Draft signed release

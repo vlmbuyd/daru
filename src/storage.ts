@@ -9,7 +9,11 @@ export type McpInfo = {command: string; args: string[]; env: Record<string, stri
 
 import {cleanProfile, emptyProfile, type Profile} from './profile';
 
-export type CalendarAccount = {connected: boolean; pending: boolean; configured: boolean; writable: boolean; account?: string; remoteRevoked?: boolean};
+export type MacCalendarChoice = {id: string; source: string; title: string};
+export type CalendarAccount = {
+  connected: boolean; pending: boolean; configured: boolean; writable: boolean; account?: string; remoteRevoked?: boolean;
+  method?: 'mac' | 'google'; macAvailable?: boolean; macSelection?: string[];
+};
 export type ConnectionInfo = {server: string; tools: {name: string; description: string; inputSchema: object}[]};
 
 export type ClaudeStatus = {available: boolean; models: {id: string; name: string}[]};
@@ -47,6 +51,8 @@ declare global {
       onRoutineFired: (fn: (fired: {id: string; at: string}) => void) => () => void;
       pendingRoutines: () => Promise<{id: string; at: string}[]>;
       calendarStatus: () => Promise<CalendarAccount>;
+      macCalendars: () => Promise<MacCalendarChoice[]>;
+      selectMacCalendars: (ids: string[]) => Promise<CalendarAccount>;
       connectCalendar: (readOnly: boolean) => Promise<CalendarAccount>;
       disconnectCalendar: () => Promise<CalendarAccount>;
       calendarList: (from: string, to: string) => Promise<Item[]>;

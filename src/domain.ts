@@ -30,6 +30,11 @@ export const TIME_ZONE = 'Asia/Seoul';
 
 export const deadlineTime = (x: Item) => isDue(x) ? x.dueTime ?? x.time : x.time;
 export const isDue = (x: Pick<Item, 'deadline' | 'title'>) => x.deadline ?? /마감|제출\s*기한|납부\s*기한/.test(x.title);
+
+// Local all-day birthdays recur. Timed parties, gifts and imported events do not.
+export const isBirthday = (x: Item) => x.kind === 'event' && !x.time && !!x.date && !x.google &&
+  !x.seriesId && !x.routine && !isDue(x) && /.+\s(?:생일|생신)$/.test(x.title.trim());
+export const BIRTHDAY_PINK = '#F398BF';
 export const today = (now = new Date()) =>
   new Intl.DateTimeFormat('sv-SE', {timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
 
@@ -389,6 +394,7 @@ export function categoryFromWord(word: string, labels: CategoryLabels = {}) {
 }
 
 export function colorOf(item: Item, palette: CategoryColors = categories) {
+  if (isBirthday(item) && !item.color) return BIRTHDAY_PINK;
   const name = categoryKey(item.category, palette);
   return item.color || palette[name] || (categories as CategoryColors)[name] || categories.미분류;
 }

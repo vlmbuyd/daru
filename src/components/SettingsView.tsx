@@ -12,6 +12,10 @@ import {GoogleCalendar} from './GoogleCalendar';
 import {RemoteCalendar} from './RemoteCalendar';
 import {NameField} from './NameField';
 import {ReplySettings} from './ReplySettings';
+import {MorningSettings} from './RoutinesView';
+import {DaruObject} from './DaruObjects';
+import {useProfile} from '../useProfile';
+import {describeSchedule} from '../profile';
 import {loadDictationPrefs, saveDictationPrefs} from '../useDictation';
 import {playDone} from '../sound';
 import {rememberUndo} from '../undo';
@@ -39,7 +43,8 @@ export const SETTINGS_TABS: {id: SettingsTab; label: string; icon: 'sliders' | '
   {id: 'updates', label: '업데이트', icon: 'update'},
 ];
 
-type Props = {
+type DaruControls = React.ComponentProps<typeof MorningSettings>;
+type Props = DaruControls & {
   items: Item[];
   onSave: (next: Item[]) => Promise<boolean>;
   ready: boolean;
@@ -60,7 +65,7 @@ type Props = {
 function RemindersField() {
   const desktop = window.daru;
   const [value, setValue] = useState<Reminders>();
-  useEffect(() => { void desktop?.getReminders().then(setValue).catch(() => {}); }, []);
+  useEffect(() => { void desktop?.getReminders?.().then(setValue).catch(() => {}); }, []);
   if (!desktop || !value) return null;
   const apply = async (next: Reminders) => {
     const saved = await desktop.setReminders(next);
@@ -142,12 +147,26 @@ function UpdatesField({busy}: {busy: boolean}) {
   );
 }
 
+function ConnectionService({title, description, icon, children}: {
+  title: string; description: string; icon: 'calendar' | 'refresh' | 'chat'; children: React.ReactNode;
+}) {
+  const [visited, setVisited] = useState(false);
+  return <details className="connection-service" onToggle={e => { if (e.currentTarget.open) setVisited(true); }}>
+    <summary>
+      <span className="service-icon"><Icon name={icon} size={19} /></span>
+      <span><strong>{title}</strong><small>{description}</small></span>
+      <Icon name="right" size={16} />
+    </summary>
+    {visited && children}
+  </details>;
+}
+
 /** Shows how to register the local MCP server with Claude Desktop and Claude Code. */
 function McpField() {
   const desktop = window.daru;
   const [info, setInfo] = useState<McpInfo>();
   const [copied, setCopied] = useState('');
-  useEffect(() => { void desktop?.mcpInfo().then(setInfo).catch(() => {}); }, []);
+  useEffect(() => { void desktop?.mcpInfo?.().then(setInfo).catch(() => {}); }, []);
   if (!desktop) return <p className="muted">Mac 앱에서 연결 방법을 보여 줘요.</p>;
   if (!info) return null;
   const quote = (v: string) => `'${v.replaceAll("'", "'\\''")}'`;
@@ -232,7 +251,45 @@ function Toggle({label, on, onChange, disabled}: {label: string; on: boolean; on
   );
 }
 
-export function SettingsView({items, onSave, ready, location, palette, categoryLabels, onPalette, model, busy, sound, onSound, haptics, onHaptics, tab, onTab}: Props) {
+/** The chat panel edits the same profile and device settings as the full settings page. */
+export function DaruSettings({onClose, ...controls}: DaruControls & {onClose?: () => void}) {
+  const {profile, ready, save} = useProfile();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => { close.current?.focus({preventScroll:true}); }, []);
+  const routines = profile.routines;
+  async function change(id: string, on: boolean) {
+    setSaving(true);
+    const ok = await save(p => ({...p, routines:p.routines.map(r => r.id === id ? {...r, on} : r)}));
+    setError(!ok);
+    setSaving(false);
+  }
+  const content = <>
+    <ReplySettings compact={!!onClose} />
+    <MorningSettings {...controls} compact />
+    <section className="daru-alerts" aria-label="채팅 알림">
+      <h3><DaruObject kind="bell" size={23}/>채팅 알림</h3>
+      {!!window.daru?.getReminders && <RemindersField />}
+      {routines.map(r => <div className="setting-row" key={r.id}>
+        <div><strong>{r.title}</strong><small>{describeSchedule(r)}</small></div>
+        <Toggle label={r.title + ' 채팅 알림'} on={r.on} disabled={!ready || saving} onChange={on => void change(r.id, on)} />
+      </div>)}
+      {error && <p role="alert">알림을 저장하지 못했어요. 다시 시도해 주세요.</p>}
+      <p className="muted">루틴에서 알림을 추가하거나 시간을 바꿀 수 있어요.</p>
+    </section>
+  </>;
+  if (!onClose) return <div className="daru-controls">{content}</div>;
+  return <aside id="daru-preferences" className="chat-schedule daru-controls daru-preferences" aria-label="다루 설정"
+    onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+    <header><h2>다루 설정</h2>
+      <button ref={close} type="button" className="icon-button" onClick={onClose} aria-label="다루 설정 닫기" title="다루 설정 닫기 (Esc)"><Icon name="close" size={16}/></button>
+    </header>
+    {content}
+  </aside>;
+}
+
+export function SettingsView({items, onSave, ready, location, palette, categoryLabels, onPalette, model, busy, sound, onSound, haptics, onHaptics, tab, onTab, morning, onMorningChange, onMorningOpen}: Props) {
   const desktop = !!window.daru;
   const [manageHistory, setManageHistory] = useState(false);
   const connected = model.status?.connected === true;
@@ -322,7 +379,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
           </section>
         </>}
 
-        {tab === 'daru' && <ReplySettings />}
+        {tab === 'daru' && <DaruSettings morning={morning} onMorningChange={onMorningChange} onMorningOpen={onMorningOpen} />}
 
         {tab === 'model' && <>
           <section aria-labelledby="set-default-model">
@@ -361,13 +418,18 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
         </>}
 
         {tab === 'connections' && <>
-          <GoogleCalendar items={items} onSave={onSave} />
-          <RemoteCalendar items={items} onSave={onSave} />
-          <section aria-labelledby="set-mcp">
-            <h3 id="set-mcp">다른 앱에서 다루 일정 관리하기</h3>
-            <p className="muted">Claude에서 일정을 확인하고 추가하거나 수정할 수 있어요. 연결한 앱이 요청한 일정 정보가 해당 앱에 전달돼요.</p>
-            <details className="connect-help"><summary>Claude와 다른 앱 설정 방법</summary><McpField /></details>
-          </section>
+          <ConnectionService title="Google 캘린더" icon="calendar" description="Mac에 동기화한 Google 일정 중 필요한 것만 가져와요.">
+            <GoogleCalendar items={items} onSave={onSave} />
+          </ConnectionService>
+          <ConnectionService title="다른 캘린더" icon="refresh" description="캘린더 서비스에서 받은 주소로 일정을 가져와요.">
+            <RemoteCalendar items={items} onSave={onSave} />
+          </ConnectionService>
+          <ConnectionService title="Claude와 다른 앱" icon="chat" description="다른 앱에서 다루 일정을 확인하고 관리해요.">
+            <section aria-label="다른 앱에서 다루 일정 관리하기">
+              <p className="muted">연결한 앱은 다루에 일정을 추가하거나 수정할 수 있고, 요청한 일정 정보를 받아요.</p>
+              <McpField />
+            </section>
+          </ConnectionService>
         </>}
 
         {tab === 'updates' && (

@@ -32,6 +32,8 @@ type Props = {
   onHeaderPointerDown?: (e: React.PointerEvent) => void;
   children?: React.ReactNode;
   fullPage?: boolean;
+  settingsOpen?: boolean;
+  onToggleSettings?: () => void;
   scheduleOpen?: boolean;
   onToggleSchedule?: () => void;
   contextDate?: string;
@@ -421,10 +423,14 @@ export function AgentChat(props: Props) {
         else props.onClose();
       }}>
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
-        <div className="daru-identity">
+        {props.fullPage && props.onToggleSettings ? <button type="button" id="daru-identity" className="daru-identity" aria-label="다루 설정"
+          title="다루 설정" onClick={props.onToggleSettings} aria-expanded={!!props.settingsOpen} aria-controls={props.settingsOpen ? 'daru-preferences' : undefined}>
+          <Mascot size={51} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
+          <strong>다루 <Icon name="right" size={12}/></strong>
+        </button> : <div className="daru-identity">
           <Mascot size={props.fullPage ? 51 : 34} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
           <strong>다루</strong>
-        </div>
+        </div>}
         <button type="button" className="icon-button" aria-label="메시지 검색" title="메시지 검색 (⌘F)"
           aria-expanded={finding} onClick={() => finding ? closeFind() : setFinding(true)}><Icon name="search" size={17} /></button>
         {props.fullPage && props.onToggleSchedule && (

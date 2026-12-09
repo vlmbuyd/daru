@@ -1,3 +1,4 @@
+import {BirthdayIcon} from './DaruObjects';
 import React, {useLayoutEffect, useMemo, useState} from 'react';
 import {
   addDays, colorOf, endTime, inMonthView, longDate, monthDates, monthShift, rangeTitle,
@@ -89,13 +90,14 @@ export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void; o
     </MiniCalendar>
     {rows.length > 0 && <section className="mini-events"><h2>주요 일정</h2>
       {rows.map(x => <button key={x.id} type="button" className={x.done ? 'finished' : ''} onClick={() => props.onOpen(x)}>
-        {isBirthday(x) ? <Icon name="cake" size={15} /> : <i style={{background: colorOf(x, palette)}} />}<span><small>{shortDate(x.date)} {x.time}</small>{x.title}</span>
+        {isBirthday(x) ? <BirthdayIcon size={15} /> : <i style={{background: colorOf(x, palette)}} />}<span><small>{shortDate(x.date)} {x.time}</small>{x.title}</span>
       </button>)}
     </section>}
   </aside>;
 }
 
 type AgendaProps = {
+  hidden?: boolean;
   review?: ReviewProps;
   date: string; week: boolean; onWeek: (week: boolean) => void; onDate: (date: string) => void;
   items: Item[]; palette: CategoryColors; onOpen: (item: Item) => void; onToggle: (item: Item) => void;
@@ -109,7 +111,7 @@ function quietRoutine(item: Item) {
   return !!item.routine && !inMonthView(item) && !/외식|식당|모임|약속|회식|식사|브런치|(?:와|과|랑|함께|같이)\s*(?:아침|점심|저녁|밥)/.test(item.title);
 }
 
-export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen, onToggle, onCreate, onCalendar, onClose, review}: AgendaProps) {
+export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen, onToggle, onCreate, onCalendar, onClose, review, hidden}: AgendaProps) {
   const dates = week ? visibleDates('week', date) : [date];
   const [showRoutines, setShowRoutines] = useState(true);
   const [showCalendar, setShowCalendar] = useState(true);
@@ -117,7 +119,7 @@ export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen
     .map(item => ({item, quiet: quietRoutine(item)}));
   const go = (dir: number) => onDate(addDays(date, dir * dates.length));
   const calendarLabel = showCalendar ? '달력 접기' : '달력 펼치기';
-  return <aside className="chat-schedule" aria-label="채팅 일정 패널" onKeyDown={e => {
+  return <aside className="chat-schedule" hidden={hidden} aria-label="채팅 일정 패널" onKeyDown={e => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
   }}>
     <header><h2>일정</h2>
@@ -151,7 +153,7 @@ export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen
             const time = isBirthday(x) ? '생일' : x.time ? x.time + '–' + endTime(x) : due ? '마감' : '시간 미정';
             const detail = (due && x.dueTime ? (x.time ? time + ' · ' : '') + x.dueTime + ' 마감' : time + (due && x.time ? ' 마감' : '')) + (isDailyPlan(x) ? ' 예정' : '');
             return <div key={x.id} className={`agenda-item${quiet ? ' is-routine' : ''}${x.done ? ' finished' : ''}`}>
-              {isBirthday(x) ? <Icon name="cake" size={16} /> : <input type="checkbox" aria-label={x.title + ' 완료'} checked={x.done} onChange={() => onToggle(x)} />}
+              {isBirthday(x) ? <BirthdayIcon size={16} /> : <input type="checkbox" aria-label={x.title + ' 완료'} checked={x.done} onChange={() => onToggle(x)} />}
               <button type="button" aria-label={x.title + ' 수정'} aria-description={detail} title={x.title + ' · ' + detail} onClick={() => onOpen(x)}>
                 <span><RoutineIcon item={x} />{x.title}</span>
                 <small>{quiet ? time : detail}</small>

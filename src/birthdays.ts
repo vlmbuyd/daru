@@ -1,9 +1,5 @@
-import {blank, isDue, validDate, type Item} from './domain';
-
-// Recognise local all-day events from older clients without rewriting their files.
-// Timed parties, gifts, tasks and imported meetings stay ordinary one-off events.
-export const isBirthday = (x: Item) => x.kind === 'event' && !x.time && !!x.date && !x.google &&
-  !x.seriesId && !x.routine && !isDue(x) && /.+\s(?:생일|생신)$/.test(x.title.trim());
+import {blank, isBirthday, validDate, type Item} from './domain';
+export {isBirthday} from './domain';
 
 export function inYear(date: string, year: number) {
   const same = String(year).padStart(4, '0') + date.slice(4);

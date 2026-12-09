@@ -1,3 +1,27 @@
+.connection-service { border-bottom: 1px solid var(--line-soft); }
+.connection-service > summary {
+  display: flex; align-items: center; gap: 13px; padding: 16px 10px; margin: 3px -10px;
+  cursor: pointer; list-style: none; border-radius: 12px;
+}
+.connection-service > summary::-webkit-details-marker { display: none; }
+.connection-service > summary:hover { background: var(--surface-2); }
+.connection-service > summary > svg { margin-left: auto; flex: none; color: var(--muted); }
+.connection-service[open] > summary > svg { transform: rotate(90deg); }
+.connection-service .service-icon {
+  display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px;
+  color: var(--focus); background: var(--surface-2); border: 1px solid var(--line-soft);
+}
+.connection-service > summary strong { display: block; font-size: 14px; font-weight: 600; }
+.connection-service > summary small { display: block; font-size: 12.5px; line-height: 1.5; color: var(--muted); margin-top: 3px; }
+.settings .settings-panel .connection-service > section { padding: 2px 0 20px clamp(0px, 4vw, 47px); grid-template-columns: minmax(0, 1fr); }
+.connection-service .gc-choices { max-height: 195px; }
+.connection-service .gc-setup { line-height: 1.55; }
+.connection-service .gc-setup summary { font-size: 12.5px; }
+.connection-service .gc [role=status] { font-size: 12.5px; color: var(--muted); }
+.connection-service .gc .row { gap: 6px; }
+@media (max-width: 800px) {
+  .settings .settings-panel .connection-service > section { padding-left: 0; }
+}
 .settings .gc { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .gc .primary { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .gc .account-card { flex-wrap: wrap; }

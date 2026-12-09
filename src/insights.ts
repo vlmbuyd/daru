@@ -1,5 +1,5 @@
-import {addDays, categoryName, isCustomCategory, minutes, mondayOf, monthDates, today, weekday, yearDates, type Item} from './domain';
-import {isNightSleep, wokeAtMidnight} from './daily';
+import {addDays, categoryKey, categoryName, inMonthView, isBirthday, isCustomCategory, isDue, minutes, mondayOf, monthDates, shortDate, today, weekday, yearDates, type CategoryColors, type Item} from './domain';
+import {isNightSleep, routineIcon, wokeAtMidnight} from './daily';
 
 /**
  * Statistics are built from time that was actually spent: timed items marked done,
@@ -53,7 +53,7 @@ export const isFocus = (e: Entry) => !e.sleep && ((FOCUS as readonly string[]).i
 // Periods
 // ---------------------------------------------------------------------------
 
-export type Scope = 'week' | 'month' | 'year';
+export type Scope = 'day' | 'week' | 'month' | 'year';
 
 export type Period = {scope: Scope; dates: string[]; prev: string[]; label: string; prevLabel: string; current: boolean};
 
@@ -63,12 +63,17 @@ export type Period = {scope: Scope; dates: string[]; prev: string[]; label: stri
  */
 export function periodOf(scope: Scope, anchor: string, now = today()): Period {
   const p = fullPeriod(scope, anchor, now);
-  if (!p.current) return p;
+  if (!p.current || scope === 'day') return p;
   const elapsed = p.dates.filter(d => d <= now).length;
-  return {...p, prev: p.prev.slice(0, elapsed), prevLabel: `${p.prevLabel} 이맘때`};
+  const prev = scope === 'year' ? p.prev.filter(d => d.slice(5) <= now.slice(5)) : p.prev.slice(0, elapsed);
+  return {...p, prev, prevLabel: `${p.prevLabel} 이맘때`};
 }
 
 function fullPeriod(scope: Scope, anchor: string, now: string): Period {
+  if (scope === 'day') {
+    const current = anchor === now;
+    return {scope, dates:[anchor], prev:[addDays(anchor,-1)], current, label:current ? '오늘' : shortDate(anchor), prevLabel:current ? '어제' : '전날'};
+  }
   if (scope === 'week') {
     const start = mondayOf(anchor);
     const dates = Array.from({length: 7}, (_, i) => addDays(start, i));
@@ -91,12 +96,77 @@ function fullPeriod(scope: Scope, anchor: string, now: string): Period {
 }
 
 export function shiftPeriod(scope: Scope, anchor: string, direction: number) {
+  if (scope === 'day') return addDays(anchor, direction);
   if (scope === 'week') return addDays(anchor, 7 * direction);
   if (scope === 'month') {
     const [y, m] = anchor.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1 + direction, 1)).toISOString().slice(0, 10);
   }
   return `${Number(anchor.slice(0, 4)) + direction}-01-01`;
+}
+
+/** Keep the selected calendar day when changing scope, clamping leap days and short months. */
+export function shiftReview(scope: Scope, anchor: string, direction: number, now = today()) {
+  let date = shiftPeriod(scope, anchor, direction);
+  if (scope === 'month' || scope === 'year') {
+    const month = scope === 'year' ? date.slice(0, 4) + anchor.slice(4, 7) : date.slice(0, 7);
+    const last = addDays(shiftPeriod('month', month + '-01', 1), -1);
+    const wanted = month + anchor.slice(7);
+    date = wanted > last ? last : wanted;
+  }
+  return date > now ? now : date;
+}
+
+export type Highlight = {
+  title:string; category:string; date:string; done:number; timed:number; logged:number; rank:number;
+  days:Set<string>; lastDate:string;
+};
+
+/** A log records time on its own date. It is never evidence that the task was completed. */
+export function retrospective(items: Item[], dates: string[], now = today(), palette?: CategoryColors) {
+  const days = new Set(dates.filter(date => date <= now));
+  const groups = new Map<string, Highlight>();
+  const completedDays = new Set<string>();
+  const byCategory = new Map<string, number>();
+  let completed = 0, logged = 0;
+  function record(item: Item, date: string, add: number, done: boolean) {
+    const category = !done ? '공부' : palette ? categoryKey(item.category, palette) : categoryName(item.category);
+    const title = item.title.trim().replace(/\s+/g, ' ');
+    const key = JSON.stringify([category, title]);
+    let row = groups.get(key);
+    if (!row) {
+      row = {title, category, date, lastDate:date, done:0, timed:0, logged:0, rank:0, days:new Set()};
+      groups.set(key, row);
+    }
+    row.days.add(date);
+    if (row.date > date) row.date = date;
+    if (row.lastDate < date) row.lastDate = date;
+    if (done) {
+      row.done++;
+      completed++;
+      completedDays.add(date);
+      byCategory.set(category, (byCategory.get(category) ?? 0) + 1);
+      if (item.time) row.timed += item.duration;
+      row.rank = Math.max(row.rank, isDue(item) || item.priority === '높음' ? 3 : inMonthView(item) ? 2 : 1);
+    } else {
+      logged += add;
+      row.logged += add;
+      row.rank = Math.max(row.rank, 1);
+    }
+  }
+  for (const x of items) {
+    if (x.kind === 'note' || isBirthday(x)) continue;
+    const ordinary = (routineIcon(x) || x.routine) && !isDue(x) && x.priority !== '높음'
+      && x.monthly !== true && x.category !== '회의' && x.category !== '개인 약속';
+    if (x.done && days.has(x.date) && !ordinary) record(x, x.date, 0, true);
+    for (const [date, m] of Object.entries(x.studyLog ?? {})) {
+      if (days.has(date) && m > 0) record(x, date, m, false);
+    }
+  }
+  const highlights = [...groups.values()].sort((a,b) =>
+    b.rank - a.rank || b.days.size - a.days.size || b.timed + b.logged - a.timed - a.logged
+    || b.lastDate.localeCompare(a.lastDate) || a.title.localeCompare(b.title, 'ko'));
+  return {completed, logged, highlights, completedDays: completedDays.size, byCategory};
 }
 
 // ---------------------------------------------------------------------------

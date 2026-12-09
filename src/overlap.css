@@ -1,28 +1,23 @@
-/* A separate hit target keeps the card body draggable and the top and bottom edges resizable. */
+/* Keep the hover boundary fixed while the face and its resize handles move together. */
+.ev[data-item-id] { --add-space: 0px; --slide: .18s cubic-bezier(.2,.7,.25,1); }
+.timeline:not(.is-selecting,.is-moving) .ev[data-item-id]:is(:hover,:has(.ev-overlap:focus-visible)):not(:has(:disabled)) {
+  --add-space: min(36%, clamp(18px, 18%, 36px));
+}
+.ev-face { width: calc(100% - var(--add-space)); transition: width var(--slide), box-shadow .15s; }
 .ev .ev-overlap {
   position: absolute;
-  inset: 22px 3px 7px auto;
-  width: 19px;
-  z-index: 3;
+  inset: 0 0 0 auto;
+  width: var(--add-space);
   border: 0;
-  border-radius: 6px;
   padding: 0;
-  background: rgb(14 17 24 / 32%);
-  color: var(--text);
-  opacity: 0;
-  cursor: crosshair;
+  border-radius: 6px;
+  background: transparent;
+  cursor: cell;
   touch-action: none;
-  transition: background-color .12s, opacity .12s;
+  transition: width var(--slide), background-color .12s;
 }
-.ev-overlap svg {
-  position: absolute;
-  top: clamp(8px, var(--add-at, 50%), 100% - 8px);
-  left: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-.ev:not(.is-dragging):is(:hover,:focus-within) .ev-overlap:not(:disabled) { opacity: 1; }
-.ev .ev-overlap:is(:hover,:focus-visible) { color: white; background: rgb(15 18 28 / 75%); outline-offset: -1px; }
+.ev .ev-overlap:is(:hover,:focus-visible) { background: rgb(255 255 255 / 6%); outline-offset: -2px; }
+.timeline:is(.is-selecting,.is-moving) .ev-face { transition: none; }
 .timeline.is-selecting .tl-col { cursor: crosshair; }
 .timeline.is-selecting .tl-col :is(.ev,.slot,.ev-overlap,.fold-band) { pointer-events: none; }
 .timeline.is-selecting .tl-col .ev-overlap { visibility: hidden; }
@@ -39,18 +34,6 @@
 @container draft (max-width: 55px) or (max-height: 35px) {
   .ev-new .ev-meta { display: none; }
 }
-@container event (max-height: 47px) {
-  .ev .ev-overlap { inset: 50% 23px auto auto; transform: translateY(-50%); height: min(18px, 100%); width: 18px; }
-}
-@container event (max-width: 50px) {
-  .ev .ev-overlap { width: 15px; right: 1px; }
-}
-@container event (max-width: 50px) and (max-height: 47px) {
-  .ev .ev-overlap { right: min(21px, 55%); }
-}
-@media (hover: none) {
-  .ev .ev-overlap { opacity: .9; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ev .ev-overlap { transition: none; }
+  .ev .ev-overlap, .ev-face { transition: none; }
 }

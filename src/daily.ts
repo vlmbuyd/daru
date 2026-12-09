@@ -21,6 +21,34 @@ export const defaultDaily = (): DailySettings => ({
 const slotId = (date: string, key: DailyKey | 'bed') => `daily:${date}:${key}`;
 const DAILY_ID = /^daily:(\d{4}-\d{2}-\d{2}):(bed|sleep|breakfast|lunch|dinner)$/;
 export const isDaily = (x: Item) => DAILY_ID.test(x.id);
+export function dailyKey(item: Item): DailyKey | undefined {
+  const key = DAILY_ID.exec(item.id)?.[2];
+  return key === 'bed' ? 'sleep' : key as DailyKey | undefined;
+}
+
+export type DailyTime = Pick<Slot, 'start' | 'end'>;
+
+// A calendar edit must not restore disabled slots, skipped days or an old reminder.
+export function changeDailyTimes(profile: Profile, changes: Partial<Record<DailyKey, DailyTime>>): Profile {
+  const slots = {...profile.daily.slots};
+  for (const key of dailyKeys) {
+    const change = changes[key];
+    if (change) slots[key] = {...slots[key], start: change.start, end: change.end};
+  }
+  const before = profile.daily.slots.sleep.end;
+  const routines = slots.sleep.end === before ? profile.routines : profile.routines.map(r =>
+    r.id === SLEEP_CHECK && r.time === before ? {...r, time: slots.sleep.end} : r);
+  return {...profile, routines, daily: {...profile.daily, slots}};
+}
+
+/** One half of a split night cannot tell us the other half's start or end. */
+export function dailyTimeDraft(slot: DailyTime, original: Item, draft: Item): DailyTime {
+  if (!draft.time || (draft.time === original.time && draft.duration === original.duration)) return slot;
+  const end = clock((minutes(draft.time) + draft.duration) % 1440);
+  if (original.id.endsWith(':bed')) return {start: draft.time, end: slot.end};
+  if (original.id.endsWith(':sleep') && slot.end < slot.start) return {start: slot.start, end};
+  return {start: draft.time !== original.time ? draft.time : slot.start, end};
+}
 /** Only untouched placeholders can be discarded and rebuilt from the current settings. */
 export function isDailyPlan(x: Item) {
   if (x.updatedAt !== '' || x.done || !x.routine || x.source !== '매일 반복' || x.kind !== 'task') return false;

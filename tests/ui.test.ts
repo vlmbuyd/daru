@@ -107,9 +107,9 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.keyDown(card(), {key: 'ArrowRight', altKey: true});
   await waitFor(() => assert.equal(find('샘플 회의 수정됨').date, addDays(tomorrow, 1)));
 
-  // The task panel shows today, the backlog and what is coming.
+  // Upcoming reminders include scheduled tasks without a duplicate today filter.
   const panel = ui.getByRole('complementary', {name: '할 일 패널'});
-  assert.equal(within(panel).queryByRole('checkbox', {name: '샘플 운동 완료'}), null);
+  assert.equal(within(panel).queryByRole('tab', {name: /^오늘/}), null);
   fireEvent.click(within(panel).getByRole('tab', {name: /^다가올 일/}));
   assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
 

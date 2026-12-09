@@ -26,7 +26,7 @@ function block(item: Item, offset = 0): Block {
   return {start, end: start + item.duration, title: item.title};
 }
 
-function reservations(items: Item[], profile: Profile, day: string, replaced: Set<string>) {
+export function reservations(items: Item[], profile: Profile, day: string, replaced: Set<string>) {
   const yesterday = addDays(day, -1);
   const busy: Block[] = [];
   for (const x of dailyItems(items, profile, [day], day)) {
@@ -50,7 +50,7 @@ function conflict(p: MorningProposal, busy: Block[]) {
   if (overlap) return `‘${overlap.title}’ 일정과 겹쳐요.`;
 }
 
-function firstGap(busy: Block[], p: MorningProposal) {
+export function firstGap(busy: Block[], p: MorningProposal) {
   let start = nextQuarter(p.notBefore ?? 0);
   for (const x of busy.sort((a, b) => a.start - b.start)) {
     if (start + p.item.duration <= x.start) break;

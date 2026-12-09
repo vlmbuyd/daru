@@ -22,8 +22,8 @@
   white-space: nowrap;
   font-size: 11px;
 }
-.tl-lane-label { gap: 1px; color: var(--lane-color); font-weight: 600; }
-.tl-lane-label[aria-expanded=true] svg { transform: rotate(90deg); }
+.tl-lane-label { gap: 4px; color: var(--lane-color); font-weight: 600; }
+.tl-lane-label[aria-expanded=false] { color: var(--faint); }
 .tl-lane-label:hover, .tl-lane-more:hover, .tl-lane-count:hover { color: var(--text); background: var(--surface-2); }
 .tl-lane button:focus-visible { outline-offset: -2px; }
 .tl-lane .tl-strip { grid-template-rows: minmax(0, 1fr); }

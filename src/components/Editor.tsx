@@ -5,11 +5,12 @@ import {
   type CategoryColors, type CategoryLabels, type Item,
 } from '../domain';
 import {Icon} from './Icon';
-import {isDaily, isDailyPlan} from '../daily';
+import {changeDailyTimes, dailyKey, dailyTimeDraft, isDaily, isDailyPlan, type DailyTime} from '../daily';
+import type {Profile} from '../profile';
 import {classify} from '../rules';
 import {once, repeatDates, type RepeatChoice} from '../series';
 import {DatePicker, TimePicker} from './SchedulePickers';
-import {AddCategory, RepeatOptions, type NewCategory} from './EditorOptions';
+import {AddCategory, DailyTimeEditor, RepeatOptions, type NewCategory} from './EditorOptions';
 
 type Props = {
   draft: Item;
@@ -19,13 +20,15 @@ type Props = {
   categoryLabels: CategoryLabels;
   warnings: string[];
   busy: boolean;
+  profile?: Profile;
+  saveProfile?: (change: (profile: Profile) => Profile) => Promise<boolean>;
   onSave: (item: Item, repeat: RepeatChoice, category?: NewCategory) => void;
   onDelete: (item: Item) => void;
   onClose: () => void;
 };
 
 /** Edit dialog: title, when, category and importance up front; the rest behind 더보기. */
-export function Editor({draft: initial, isNew, items, palette: baseColors, categoryLabels: baseLabels, warnings: initialWarnings, busy, onSave, onDelete, onClose}: Props) {
+export function Editor({draft: initial, isNew, items, palette: baseColors, categoryLabels: baseLabels, warnings: initialWarnings, busy, profile, saveProfile, onSave, onDelete, onClose}: Props) {
   const [draft, setDraft] = useState(initial);
   const [repeat, setRepeat] = useState<RepeatChoice>(once);
   const [creating, setCreating] = useState(false);
@@ -36,6 +39,15 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
   const [details, setDetails] = useState(false);
   const [error, setError] = useState('');
   const [logDate, setLogDate] = useState(today());
+  const slotKey = !isNew && profile && saveProfile ? dailyKey(initial) : undefined;
+  const [daily, setDaily] = useState(false);
+  const [dailyDraft, setDailyDraft] = useState<DailyTime>();
+  const [saving, setSaving] = useState(false);
+  const [dailyError, setDailyError] = useState('');
+  const [dailyNotice, setDailyNotice] = useState('');
+  const otherEdits = creating || !!pending || (Object.keys(draft) as (keyof Item)[]).some(key =>
+    key !== 'time' && key !== 'duration' && draft[key] !== initial[key]);
+  const dailyTime = slotKey && profile ? dailyDraft ?? dailyTimeDraft(profile.daily.slots[slotKey], initial, draft) : undefined;
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -46,11 +58,13 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
     titleRef.current?.focus();
     titleRef.current?.select();
   }, []);
+  useEffect(() => { if (dailyNotice) titleRef.current?.focus(); }, [dailyNotice]);
 
   const set = <K extends keyof Item>(key: K, value: Item[K]) => {
     setDraft(d => ({...d, [key]: value}));
     setError('');
     if (key === 'date' || key === 'time') setWarnings([]);
+    if (key === 'time') setDailyDraft(undefined);
     if ((key === 'date' && !value) || (key === 'kind' && value === 'note')) setRepeat(once);
   };
 
@@ -71,6 +85,7 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
 
   function setEnd(value: string) {
     if (!draft.time || !value) return;
+    setDailyDraft(undefined);
     let span = (value === '00:00' ? 1440 : minutes(value)) - start;
     if (span <= 0) span += 1440;
     setError('');
@@ -80,7 +95,7 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const next = {...draft, title: draft.title.trim()};
-    if (creating || leaving) return;
+    if (creating || leaving || daily || saving) return;
     if (!dates.length) { setError('반복 횟수를 확인해 주세요.'); return; }
     if (next.kind === 'note' && initial.kind !== 'note') {
       next.done = false;
@@ -96,15 +111,36 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
 
   function trapFocus(e: React.KeyboardEvent) {
     if (e.key !== 'Tab' || !dialogRef.current) return;
-    const nodes = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])')];
+    const nodes = [...dialogRef.current.querySelectorAll<HTMLElement>('button:enabled,input:enabled,select:enabled,textarea:enabled')]
+      .filter(node => !node.closest('[hidden]'));
     const first = nodes[0], last = nodes[nodes.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 
   const [leaving, setLeaving] = useState(false);
+  function switchScope(next: boolean) {
+    setDaily(next);
+    setDailyError('');
+    setDailyNotice('');
+  }
+  async function saveDaily() {
+    if (!slotKey || !dailyTime || !saveProfile || saving || leaving) return;
+    setSaving(true);
+    setDailyError('');
+    try {
+      const ok = await saveProfile(p => changeDailyTimes(p, {[slotKey]: dailyTime}));
+      if (!ok) throw Error();
+      if (!otherEdits) { onClose(); return; }
+      switchScope(false);
+      setDailyDraft(undefined);
+      setDailyNotice('반복 시간을 저장했어요. 이날만 바꾼 내용은 아래에서 저장해 주세요.');
+    } catch { setDailyError('반복 시간을 저장하지 못했어요. 다시 시도해 주세요.'); }
+    finally { setSaving(false); }
+  }
   const leave = () => {
-    if (leaving) return;
+    if (leaving || saving) return;
+    if (daily && otherEdits) { switchScope(false); return; }
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setLeaving(true);
     window.setTimeout(onClose, reduced ? 0 : 150);
@@ -115,7 +151,19 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
       <div className="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title" ref={dialogRef}
         onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); leave(); return; } trapFocus(e); }}>
         <h2 id="editor-title" className="sr-only">{isNew ? '새 항목' : '항목 수정'}</h2>
-        <form ref={formRef} onSubmit={submit}>
+        {slotKey && <div className="ed-scope">
+          <span><Icon name="refresh" size={15} />변경 범위</span>
+          <div className="seg-group" role="group" aria-label="변경 범위">
+            <button type="button" aria-pressed={!daily} disabled={saving || busy} onClick={() => switchScope(false)}>이날만</button>
+            <button type="button" aria-pressed={daily} disabled={saving || busy} onClick={() => switchScope(true)}>매일</button>
+          </div>
+        </div>}
+        {daily && slotKey && profile && dailyTime && <DailyTimeEditor slotKey={slotKey} profile={profile}
+          value={dailyTime} busy={saving || busy} otherEdits={otherEdits} error={dailyError}
+          onChange={value => { setDailyDraft(value); setDailyError(''); }} onSave={() => void saveDaily()}
+          onClose={leave} onCancel={() => { setDailyDraft(undefined); switchScope(false); }} />}
+        <form ref={formRef} onSubmit={submit} hidden={daily}>
+          {dailyNotice && <p className="ed-saved" role="status">{dailyNotice}</p>}
           <div className="ed-top">
             {draft.kind !== 'note'
               ? <button type="button" className={`round-check${draft.done ? ' is-on' : ''}`} aria-pressed={draft.done} aria-label={draft.done ? '완료 취소' : '완료로 표시'}

@@ -1,3 +1,4 @@
+import {BirthdayIcon} from './DaruObjects';
 import React, {useEffect, useRef, useState} from 'react';
 import {colorOf, endTime, koreanTime, longDate, nowMinutes, today, type Item} from '../domain';
 import {loadPrefs, PREFS_KEY} from '../prefs';
@@ -107,7 +108,7 @@ export function TodayWindow() {
           const live = p.current?.id === x.id;
           return (
             <li key={x.id} className={`today-row${x.done ? ' is-done' : ''}${live ? ' is-live' : ''}`} style={{'--i': i, '--c': colorOf(x, palette)} as React.CSSProperties}>
-              {isBirthday(x) ? <Icon name="cake" size={15} /> : x.kind !== 'note'
+              {isBirthday(x) ? <BirthdayIcon size={15} /> : x.kind !== 'note'
                 ? <button type="button" className={`round-check${x.done ? ' is-on' : ''}`} aria-pressed={x.done} aria-label={`${x.title} ${x.done ? '완료 취소' : '완료'}`}
                     onClick={() => void toggle(x)}><Icon name="check" size={13} /></button>
                 : <span className="today-dot" aria-hidden="true" />}

@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('daru', {
   checkUpdates: () => ipcRenderer.invoke('updates:check'),
   installUpdate: () => ipcRenderer.invoke('updates:install'),
   calendarStatus: () => ipcRenderer.invoke('calendar:status'),
+  macCalendars: () => ipcRenderer.invoke('calendar:mac-choices'),
+  selectMacCalendars: ids => ipcRenderer.invoke('calendar:mac-select', ids),
   connectCalendar: readOnly => ipcRenderer.invoke('calendar:connect', readOnly),
   disconnectCalendar: () => ipcRenderer.invoke('calendar:disconnect'),
   calendarList: (from, to) => ipcRenderer.invoke('calendar:list', from, to),

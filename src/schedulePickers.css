@@ -32,7 +32,8 @@
 .sp-grid span { color: var(--muted); font-size: 11px; }
 .sp-grid button { color: var(--text); font-size: 12.5px; }
 .sp-grid button.outside { color: var(--faint); }
-.sp-grid [aria-current=date] { box-shadow: inset 0 0 0 1px var(--focus); }
+.sp-grid > :is(:nth-child(7n+1), :nth-child(7n)):not(.outside, [aria-pressed=true], [aria-current=date]) { color: var(--weekend); }
+.sp-grid [aria-current=date] { box-shadow: inset 0 0 0 1px var(--now); }
 .sp-grid button[aria-pressed=true], .sp-bottom button.is-accent { color: #171925; background: #bdcbff; font-weight: 620; }
 .sp-bottom { padding-top: 8px; margin-top: 9px; border-top: 1px solid var(--line); }
 .sp-bottom button { padding: 5px 9px; font-size: 12px; }

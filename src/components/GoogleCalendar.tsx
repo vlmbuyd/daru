@@ -2,12 +2,12 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {addDays, endTime, today, validDate, type Item} from '../domain';
 import {byTime} from '../rules';
 import {mergeGoogle, previewGoogle, type ImportRow} from '../googleCalendar';
-import type {CalendarAccount} from '../storage';
+import type {CalendarAccount, MacCalendarChoice} from '../storage';
 import {Icon} from './Icon';
 
 type Props = {items: Item[]; onSave: (next: Item[]) => Promise<boolean>};
 type Preview = {originals: Item[]; rows: ImportRow[]};
-const labels = {add: '추가', link: '같은 일정 연결', refresh: '연결 정보 갱신', replace: 'Google 내용으로 변경'};
+const labels = {add: '추가', link: '같은 일정 연결', refresh: '연결 정보 갱신', replace: '원본 내용으로 변경'};
 const timeLabel = (item: Item) => item.date + '  ' + (item.time ? item.time + '–' + endTime(item) : '종일');
 const canImport = (row: ImportRow) => row.action !== 'ambiguous' && row.action !== 'unchanged';
 const messageOf = (e: unknown) => e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : 'Google 캘린더에 연결할 수 없어요.';
@@ -15,6 +15,9 @@ const messageOf = (e: unknown) => e instanceof Error ? e.message.replace(/^Error
 export function GoogleCalendar({items, onSave}: Props) {
   const desktop = window.daru;
   const [account, setAccount] = useState<CalendarAccount>();
+  const [choices, setChoices] = useState<MacCalendarChoice[]>();
+  const [calendars, setCalendars] = useState(new Set<string>());
+  const mac = account?.method === 'mac';
   const [readOnly, setReadOnly] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -73,7 +76,7 @@ export function GoogleCalendar({items, onSave}: Props) {
   }
 
   if (!desktop?.calendarStatus) return <section aria-label="Google 캘린더">
-    <h3>Google 캘린더</h3><p className="muted">Mac 앱에서 Google 계정을 연결해 일정을 주고받을 수 있어요.</p>
+    <p className="muted">Mac 앱에서 Google 캘린더를 연결할 수 있어요.</p>
   </section>;
 
   async function connect() {
@@ -83,12 +86,29 @@ export function GoogleCalendar({items, onSave}: Props) {
     if (next.connected) setNotice('Google 기본 캘린더에 연결했어요.');
   }
 
+  async function chooseMac() {
+    reset();
+    const options = await desktop!.macCalendars();
+    setChoices(options);
+    setCalendars(new Set(options.filter(x => account?.macSelection?.includes(x.id)).map(x => x.id)));
+  }
+
+  async function connectMac() {
+    const next = await desktop!.selectMacCalendars([...calendars]);
+    setAccount(next);
+    setChoices(undefined);
+    setMode('import');
+    reset();
+    setNotice('캘린더를 연결했어요. 기간을 정하고 가져올 일정을 골라 주세요.');
+  }
+
   async function disconnect() {
     const next = await desktop!.disconnectCalendar();
     setAccount(next);
     setMode('import');
     reset();
-    setNotice(next.remoteRevoked === false
+    setNotice(mac ? '연결을 해제했어요. 가져온 일정은 남아요. Mac 접근 권한은 시스템 설정 → 개인정보 보호 및 보안 → 캘린더에서 끌 수 있어요.'
+      : next.remoteRevoked === false
       ? '이 Mac에서 로그아웃했어요. Google 계정의 보안 설정에서도 다루의 접근 권한을 해제해 주세요.'
       : 'Google 연결을 해제했어요. 이미 가져온 일정은 다루에 보관해요.');
   }
@@ -121,24 +141,53 @@ export function GoogleCalendar({items, onSave}: Props) {
     <label>시작일<input type="date" required value={from} disabled={pending} onChange={e => { reset(); setFrom(e.target.value); }} /></label>
     <label>종료일<input type="date" required value={to} disabled={pending} onChange={e => { reset(); setTo(e.target.value); }} /></label>
     {mode === 'import' && <button type="button" className="ghost small" disabled={pending || invalid}
-      onClick={() => void run('Google에서 일정을 불러오고 있어요.', load)}>일정 미리 보기</button>}
+      onClick={() => void run('일정을 불러오고 있어요.', load)}>일정 미리 보기</button>}
     {invalid && <p className="error-text" role="alert">시작일부터 366일 이내로 기간을 정해 주세요.</p>}
   </div>;
 
-  return <section className="gc" aria-labelledby="gc-heading">
-    <h3 id="gc-heading">Google 캘린더</h3>
-    {account?.connected ? <>
+  const setup = <details className="gc-setup">
+    <summary>Mac에 Google 캘린더가 안 보이나요?</summary>
+    <ol>
+      <li>Mac 캘린더 앱에서 ‘캘린더 → 설정 → 계정’을 열어 주세요.</li>
+      <li>‘+’를 누르고 Google 계정에 로그인한 뒤 캘린더를 켜 주세요.</li>
+      <li>Mac 캘린더 앱에 일정이 보이면 다루에서 캘린더 목록을 다시 확인해 주세요.</li>
+    </ol>
+  </details>;
+  const showCalendars = (label: string) => <button type="button" className="primary small" disabled={pending}
+    onClick={() => void run('Mac에서 캘린더 목록을 확인하고 있어요.', chooseMac)}><Icon name="calendar" size={15} />{label}</button>;
+
+  return <section className="gc" aria-label="Google 캘린더">
+    {choices ? <>
+      {choices.length ? <>
+        <p className="muted">Mac에 연결한 계정이 함께 표시돼요. 계정 이름을 확인하고 Google 캘린더를 골라 주세요.</p>
+        <ul className="gc-list gc-choices">{choices.map(option => <li key={option.id}>
+          <label><input type="checkbox" checked={calendars.has(option.id)} disabled={pending} onChange={e => {
+            const next = new Set(calendars);
+            if (e.target.checked) next.add(option.id); else next.delete(option.id);
+            setCalendars(next);
+          }} /><span>{option.title}<small>{option.source}</small></span></label>
+        </li>)}</ul>
+      </> : <p>Mac에 동기화한 캘린더가 아직 없어요.</p>}
+      {setup}
+      <div className="row">
+        {!!choices.length && <button type="button" className="primary small" disabled={pending || !calendars.size}
+          onClick={() => void run('선택한 캘린더를 연결하고 있어요.', connectMac)}>캘린더 {calendars.size}개 연결</button>}
+        <button type="button" className="ghost small" disabled={pending} onClick={() => void run('목록을 확인하고 있어요.', chooseMac)}>목록 새로고침</button>
+        <button type="button" className="ghost small" disabled={pending} onClick={() => { setChoices(undefined); reset(); }}>취소</button>
+      </div>
+    </> : account?.connected ? <>
       <div className="account-card">
         <span className="account-dot is-on" aria-hidden="true" />
-        <div><strong>{account.account}</strong><p className="muted">{account.writable ? '가져오기와 보내기' : '가져오기만 허용'}</p></div>
+        <div><strong>{mac ? 'Mac 캘린더 ' + account.macSelection?.length + '개 연결됨' : account.account}</strong><p className="muted">{account.writable ? '가져오기와 보내기' : '가져오기만 허용'}</p></div>
+        {mac && <button type="button" className="ghost small" disabled={pending} onClick={() => void run('목록을 확인하고 있어요.', chooseMac)}>캘린더 변경</button>}
         <button type="button" className="ghost small" disabled={pending} onClick={() => void run('연결을 해제하고 있어요.', disconnect)}>연결 해제</button>
       </div>
-      <div className="seg-group" role="group" aria-label="Google 캘린더 작업">
+      {!mac && <div className="seg-group" role="group" aria-label="Google 캘린더 작업">
         {(['import', 'send'] as const).map(key => <button key={key} type="button" disabled={pending} aria-pressed={mode === key}
           onClick={() => { reset(); setMode(key); }}>{key === 'import' ? '다루로 가져오기' : 'Google로 보내기'}</button>)}
-      </div>
+      </div>}
       {mode === 'import' ? <>
-        <p className="muted">기본 캘린더에서 선택한 일정만 가져와요. Google에서 삭제해도 다루에 저장한 일정은 유지돼요.</p>
+        <p className="muted">{mac ? '미리 보고 체크한 일정만 다루에 복사해요. 원본이 바뀌면 다시 가져와 주세요.' : '기본 캘린더에서 선택한 일정만 가져와요. Google에서 삭제해도 다루에 저장한 일정은 유지돼요.'}</p>
         {range}
         {stale && <p role="alert" className="error-text">다루에서 일정이 바뀌었어요. ‘일정 미리 보기’를 다시 눌러 주세요.</p>}
         {preview && !stale && <>
@@ -188,9 +237,19 @@ export function GoogleCalendar({items, onSave}: Props) {
             onClick={() => void run('Google 캘린더에 보내고 있어요.', send)}>{outgoing?.google ? 'Google 일정 수정' : 'Google 일정 추가'}</button>}
         </div>}
       </>}
-    </> : <>
+    </> : account && <>
+      {account.macAvailable ? <>
+        <div className="setting-row">
+          <div><strong>Mac에 동기화한 일정 가져오기</strong>
+            <p className="muted">macOS에서 ‘전체 접근’을 허용해 주세요. 다루는 선택한 캘린더의 일정만 읽고 원본을 수정하지 않아요.</p>
+          </div>
+          {showCalendars('캘린더 선택')}
+        </div>
+        {setup}
+      </> : !account.configured && <p className="muted">Mac에 설치한 다루 앱에서 캘린더를 연결할 수 있어요. 최신 버전을 설치한 뒤 다시 열어 주세요.</p>}
+      {account.configured && <>
       <div className="setting-row">
-        <div><strong>기본 캘린더 연결</strong>
+        <div><strong>Google에 직접 로그인</strong>
           <p className="muted">{readOnly ? 'Google에서 고른 일정만 다루에 가져와요.' : '다루에서 고른 일정을 Google에 추가하거나 수정할 수도 있어요.'}</p>
         </div>
         <button className="primary small" type="button" disabled={pending || !account} onClick={() => void run('Google 연결을 기다리고 있어요.', connect)}>
@@ -201,16 +260,6 @@ export function GoogleCalendar({items, onSave}: Props) {
         <button type="button" aria-pressed={readOnly} disabled={pending} onClick={() => setReadOnly(true)}>가져오기만</button>
         <button type="button" aria-pressed={!readOnly} disabled={pending} onClick={() => setReadOnly(false)}>가져오기와 보내기</button>
       </div>
-      {account && !account.configured && <>
-        <p className="muted">처음 연결할 때는 Google이 다루를 확인할 수 있도록 데스크톱 앱 설정 파일을 선택한 뒤 로그인해 주세요.</p>
-        <details><summary>Google 설정 파일은 어디서 받나요?</summary>
-          <ol>
-            <li>Google Cloud 콘솔에서 프로젝트를 만들거나 선택하고 Google Calendar API를 사용 설정하세요.</li>
-            <li>Google 인증 플랫폼에서 앱을 설정하고 테스트 사용자에 본인 계정을 추가하세요.</li>
-            <li>클라이언트에서 ‘데스크톱 앱’ 유형으로 OAuth 클라이언트를 만들고 JSON 파일을 내려받으세요.</li>
-            <li>‘Google 계정 연결’을 눌러 내려받은 파일을 선택하세요.</li>
-          </ol>
-        </details>
       </>}
     </>}
     {(pending || notice) && <p role="status">{busy || (account?.pending ? 'Google 연결을 확인하고 있어요.' : notice)}</p>}

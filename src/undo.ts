@@ -53,7 +53,7 @@ function requestsUndo(e: KeyboardEvent) {
   const el = e.target;
   if (!(el instanceof HTMLElement)) return true;
   if (el.closest('[contenteditable]:not([contenteditable=false]), [role=dialog], dialog, [data-undo-local]')) return false;
-  if (el.matches('.agent-form textarea') && !(el as HTMLTextAreaElement).value) return true;
+  if (el.matches('.agent-form textarea, .panel .capture textarea') && !(el as HTMLTextAreaElement).value) return true;
   return !el.matches('textarea, input:not([type=checkbox],[type=radio],[type=color],[type=button],[type=range])');
 }
 

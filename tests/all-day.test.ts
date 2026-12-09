@@ -45,6 +45,8 @@ test('deadline and unscheduled rows share calendar records, keep overflow reacha
   try {
     await waitFor(() => assert.equal((ui.getByTestId(`slot-${date}-15`) as HTMLButtonElement).disabled, false));
     assert.equal(lane('due').nextElementSibling === lane('task'), true);
+    const icon = (kind: string) => lane(kind).querySelector('.tl-lane-label svg path')!.getAttribute('d');
+    assert.notEqual(icon('due'), icon('task'));
     assert.equal(cell('due').querySelectorAll('.tl-lane-card').length, 2);
     assert.equal(cell('task').querySelectorAll('.tl-lane-card').length, 1);
     assert.ok(within(cell('due')).getByLabelText('신청 마감 수정'));

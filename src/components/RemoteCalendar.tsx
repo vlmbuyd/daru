@@ -172,8 +172,7 @@ export function RemoteCalendar({items, onSave}: Props) {
     setNotice('일정 ' + additions.length + '개를 다루에 추가했어요.');
   }
 
-  return <section className="remote-calendar" aria-labelledby="other-calendars">
-    <h3 id="other-calendars">다른 캘린더 연결</h3>
+  return <section className="remote-calendar" aria-label="다른 캘린더 연결">
     {!desktop?.inspectConnection ? <p className="muted">Mac 앱에서 다른 캘린더를 연결할 수 있어요.</p> : !connection ? <>
       <p className="muted">캘린더 앱에서 제공하는 조회용 주소를 붙여 넣으세요. 로그인 없이 일정을 읽을 수 있는 주소만 지원해요.</p>
       <form className="remote-address" onSubmit={e => { e.preventDefault(); void run('연결 확인 중', connect); }}>

@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, globalShortcut, shell, dialog, safeStorage, screen, Notification} = require('electron');
+const {app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage, screen, Notification} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -107,9 +107,12 @@ else app.whenReady().then(async () => {
   let installedOnQuit = false;
   app.on('before-quit', () => { if (!installedOnQuit) installedOnQuit = updates.installOnQuit(); });
 
-  const calendar = require('./googleCalendar.cjs').createGoogleCalendar({app, shell, safeStorage, dialog});
+  const direct = require('./googleCalendar.cjs').createGoogleCalendar({app, shell, safeStorage});
+  const calendar = require('./macCalendar.cjs').createCalendarService({app, direct});
   const remote = require('./connections.cjs').createConnections();
   ipcMain.handle('calendar:status', e => { trusted(e); return calendar.status(); });
+  ipcMain.handle('calendar:mac-choices', e => { trusted(e); return calendar.choices(); });
+  ipcMain.handle('calendar:mac-select', (e, ids) => { trusted(e); return calendar.select(ids); });
   ipcMain.handle('calendar:connect', (e, readOnly) => { trusted(e); return calendar.connect({readOnly: readOnly !== false}); });
   ipcMain.handle('calendar:disconnect', e => { trusted(e); return calendar.disconnect(); });
   ipcMain.handle('calendar:list', (e, from, to) => { trusted(e); return calendar.list(from, to); });

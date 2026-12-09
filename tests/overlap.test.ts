@@ -4,7 +4,7 @@ import {JSDOM} from 'jsdom';
 import {addDays, blank, today, type Item} from '../src/domain';
 import {PREFS_KEY} from '../src/prefs';
 
-test('overlap handle shares day layout, cancels cleanly and creates only on the real day before or after midnight', async () => {
+test('empty side lane shares day layout, cancels cleanly and creates only on the real day before or after midnight', async () => {
   const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://overlap.invalid', pretendToBeVisual: true});
   Object.assign(globalThis, {
     window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
@@ -50,6 +50,13 @@ test('overlap handle shares day layout, cancels cleanly and creates only on the 
   };
   try {
     await waitFor(() => assert.equal(add(early)?.disabled, false));
+    for (const event of [early, late, first, second]) {
+      const face = card(event).querySelector('.ev-face')!;
+      assert.ok(face.querySelector('.ev-check') && face.querySelector('.ev-grip-bottom'));
+      assert.equal(face.nextElementSibling, add(event));
+      assert.equal(add(event).childNodes.length, 0);
+      assert.ok(add(event).getAttribute('aria-label')?.includes('시간에 일정 추가'));
+    }
     fireEvent.click(add(late));
     checkTime(next, '01:00', '02:30');
     fireEvent.click(editor().getByRole('button', {name: '취소'}));

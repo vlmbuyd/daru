@@ -4,7 +4,7 @@ import {ACTIONS, describeSchedule, nextRun, type Routine, type RoutineAction} fr
 import {useProfile} from '../useProfile';
 import {isMorningTime, type Prefs} from '../prefs';
 import {Icon} from './Icon';
-import {dailyKeys, dailyLabels, SLEEP_CHECK, validSlot, type DailyKey, type DailySettings} from '../daily';
+import {changeDailyTimes, dailyKeys, dailyLabels, SLEEP_CHECK, validSlot, type DailyKey, type DailySettings} from '../daily';
 
 const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 const ACTION_HINTS: Record<RoutineAction, string> = {
@@ -42,7 +42,7 @@ type Props = {
   onMorningOpen?: () => void;
 };
 
-function MorningSettings({morning, onMorningChange, onMorningOpen}: Omit<Props, 'onRun'>) {
+export function MorningSettings({morning, onMorningChange, onMorningOpen, compact}: Omit<Props, 'onRun'> & {compact?: boolean}) {
   if (!morning) return null;
   const {enabled, mode, time} = morning;
   const disabled = !enabled || !onMorningChange;
@@ -69,7 +69,7 @@ function MorningSettings({morning, onMorningChange, onMorningOpen}: Omit<Props, 
         : mode === 'first' ? '오전 5시 이후 다루를 처음 사용할 때 하루 한 번 열려요.'
         : `매일 ${koreanTime(time)}에 한 번 열려요. 다루를 더 늦게 켠 날에는 앱을 시작할 때 열려요.`}</p>
     </div>
-    <p className="muted">채팅으로 받는 브리핑은 아래 ‘채팅 알림’에서 따로 설정해요.</p>
+    {!compact && <p className="muted">채팅으로 받는 브리핑은 아래 ‘채팅 알림’에서 따로 설정해요.</p>}
   </section>;
 }
 
@@ -93,14 +93,7 @@ export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: P
     setTimes({...slots, [key]: {...slots[key], [field]: value}});
   async function saveTimes() {
     if (!times || invalid) return;
-    const saved = await save(p => {
-      const next = {...times};
-      for (const key of dailyKeys) next[key] = {...times[key], on: p.daily.slots[key].on};
-      // Keep a separately customized reminder time independent of the sleep schedule.
-      const routines = p.routines.map(r => r.id === SLEEP_CHECK && r.time === p.daily.slots.sleep.end
-        ? {...r, time: next.sleep.end} : r);
-      return {...p, routines, daily: {...p.daily, slots: next}};
-    });
+    const saved = await save(p => changeDailyTimes(p, times));
     if (saved) setTimes(current => current === times ? null : current);
   }
   async function toggleDaily(key: DailyKey, on: boolean) {
@@ -150,7 +143,7 @@ export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: P
         {ready && (
           <section className="daily-settings" aria-label="매일 반복할 일정">
             <h2>매일 반복할 일정</h2>
-            <p className="muted">오늘부터 일요일까지 시간표에 표시하고, 월요일마다 새 주의 일정을 채워요. 시간표에서 바꾸거나 삭제하면 그날에만 적용돼요.</p>
+            <p className="muted">오늘부터 일요일까지 시간표에 표시하고, 월요일마다 새 주의 일정을 채워요. 시간표에서 ‘매일’을 고르면 반복 시간을 바꿀 수 있어요.</p>
             <ul className="routine-list">
               {dailyKeys.map(key => {
                 const slot = slots[key], label = dailyLabels[key];
