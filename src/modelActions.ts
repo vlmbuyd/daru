@@ -8,13 +8,17 @@ import {OVERLAP} from './commands';
  * A proposal never writes by itself: it becomes drafts that the person reviews
  * and that are saved through the same validated path as typed input.
  */
-export const EDITABLE_FIELDS = ['title', 'kind', 'date', 'time', 'duration', 'done', 'category', 'priority'] as const;
+export const EDITABLE_FIELDS = ['title', 'kind', 'date', 'time', 'duration', 'done', 'category', 'priority', 'monthly', 'deadline', 'routine'] as const;
 export const MAX_ACTIONS = 8;
 
 type RawAction = {op?: unknown; id?: unknown; fields?: unknown};
 
 export function actionToDraft(action: RawAction, shared: Item[], all: Item[], index = 0, source = 'ChatGPT 제안'): Draft | undefined {
-  const target = typeof action.id === 'string' ? shared.find(item => item.id === action.id) : undefined;
+  if (!action || typeof action !== 'object') return undefined;
+  const target = action.op !== 'create' && typeof action.id === 'string' ? shared.find(item => item.id === action.id) : undefined;
+  if (action.op === 'delete' && target) return {
+    key: 'delete-' + target.id, line: '삭제', item: target, before: target, remove: true, warnings: [],
+  };
   if (action.op !== 'create' && (action.op !== 'update' || !target)) return undefined;
   const fields = action.fields as Record<string, unknown> | undefined;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length
@@ -40,13 +44,14 @@ export function readSuggestion(reply: string, shared: Item[], all: Item[] = shar
   const fail = {text: '변경할 항목을 확인할 수 없어요. 원하는 날짜와 제목을 알려 주세요.'};
   if (actions.length > MAX_ACTIONS) return fail;
   const drafts = actions.map((action, i) => actionToDraft(action, shared, all, i, source));
-  if (drafts.some(d => !d)) return fail;
+  if (drafts.some(d => !d) || new Set(drafts.map(d => d?.item.id)).size !== drafts.length) return fail;
   return {text: value.message, draft: drafts[0]!.item, drafts: drafts as Draft[]};
 }
 
 export function describeDraft(draft: Draft) {
   const x = draft.item, before = draft.before;
   const when = x.date ? `${x.date}${x.time ? ' ' + x.time : ''}` : '날짜 없음';
+  if (draft.remove) return '삭제할 일정  ' + x.title + '  ' + when;
   if (!before) return `추가 · ${x.title} · ${when}`;
   const changes: string[] = [];
   if (before.title !== x.title) changes.push(`제목 → ${x.title}`);
@@ -55,6 +60,9 @@ export function describeDraft(draft: Draft) {
   if (before.done !== x.done) changes.push(x.done ? '완료' : '완료 취소');
   if (before.kind !== x.kind) changes.push(x.kind === 'task' ? '할 일로' : '종류 변경');
   if (before.category !== x.category) changes.push(`분류 → ${x.category ?? '미분류'}`);
+  if (before.monthly !== x.monthly) changes.push(x.monthly ? '월간에 표시' : '월간에서 숨김');
+  if (before.deadline !== x.deadline) changes.push(x.deadline ? '마감 설정' : '마감 해제');
+  if (before.routine !== x.routine) changes.push(x.routine ? '일상 루틴' : '루틴 해제');
   if (before.priority !== x.priority) changes.push(x.priority === '높음' ? '중요' : '중요 해제');
   return `수정 · ${before.title} · ${changes.join(', ') || '변경 없음'}`;
 }

@@ -1,0 +1,18 @@
+.settings-panel .remote-calendar { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.remote-calendar .account-card strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.remote-calendar .remote-address { display: flex; gap: 8px; width: 100%; }
+.remote-address input { flex: 1; font-size: 13px; }
+.remote-calendar details { color: var(--muted); font-size: 12.5px; max-width: 100%; }
+.remote-calendar summary { cursor: pointer; }
+.remote-calendar details p { margin-top: 6px; }
+.remote-query, .remote-preview { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.remote-query label { display: grid; gap: 5px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.remote-query :is(select,input) { color: var(--text); width: 100%; }
+.remote-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 10px; }
+.remote-fields:empty { display: none; }
+.remote-calendar .remote-preview { padding: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+.remote-preview label { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+.remote-preview ul { overflow-y: auto; max-height: 270px; }
+.remote-preview li label { padding: 8px 4px; border-top: 1px solid var(--line-soft); }
+.remote-preview small { display: block; color: var(--muted); font-size: 12px; }
+.remote-calendar :is(.remote-preview,.remote-query) > button { justify-self: start; }

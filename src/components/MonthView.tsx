@@ -1,68 +1,160 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
-import {inMonthView, longDate, monthDates, today, type CategoryColors, type Item} from '../domain';
+import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {addDays, longDate, today, weekday, type CategoryColors, type Item} from '../domain';
+import {useSwipe} from '../swipe';
 import {toneStyle} from './cards';
+import {Icon} from './Icon';
 
 type Props = {
   month: string;
+  anchor: string;
   items: Item[];
   palette: CategoryColors;
   onAgenda: (date: string) => void;
   onOpen: (item: Item) => void;
+  onCreate: (date: string) => void;
+  onToggleDone: (item: Item) => void;
+  onMonthChange: (date: string) => void;
 };
 
-/** Important appointments and deadlines only; routines and ordinary tasks stay in other views. */
-export function MonthView({month, items, palette, onAgenda, onOpen}: Props) {
-  const gridRef = useRef<HTMLDivElement>(null);
+const VISIBLE_WEEKS = 6;
+const weekStart = (date: string) => addDays(date, -weekday(date));
+
+/** Keep one extra week at each edge so partial rows slide into view without blank space. */
+export function MonthView({month, anchor, items, palette, onAgenda, onCreate, onOpen, onToggleDone, onMonthChange}: Props) {
+  const area = useRef<HTMLElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(3);
+  const [more, setMore] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [shift, setShift] = useState(0);
+  const [scroll, setScroll] = useState<{anchor: string; start: string} | null>(null);
+  const start = scroll?.anchor === anchor ? scroll.start : weekStart(month + '-01');
+  const first = addDays(start, shift * 7);
+  const displayedMonth = addDays(first, 20).slice(0, 7);
+  const dateRows = useMemo(() => {
+    const byDate = new Map<string, Item[]>();
+    for (const item of items) {
+      const rows = byDate.get(item.date) ?? [];
+      rows.push(item);
+      byDate.set(item.date, rows);
+    }
+    for (const rows of byDate.values()) {
+      rows.sort((a, b) => Number(a.done) - Number(b.done) || (a.time || '99').localeCompare(b.time || '99'));
+    }
+    return byDate;
+  }, [items]);
 
   useLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (!grid || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const cell = grid.querySelector<HTMLElement>('.m-day');
-      if (cell) setLimit(Math.max(1, Math.floor((cell.clientHeight - 36) / 21)));
-    };
+    // Button and keyboard jumps reset the Sunday at the top of the viewport.
+    if (scroll?.anchor !== anchor) { setShift(0); setScroll(null); }
+  }, [anchor]);
+
+  useSwipe({
+    area, axis: 'y', resetKey: anchor, enabled: !more, continuous: true, stride: 1, shift,
+    unit: () => (viewport.current?.getBoundingClientRect().height || 600) / VISIBLE_WEEKS,
+    onShift: setShift,
+    onCommit: weeks => {
+      const next = addDays(start, 7 * weeks);
+      // The title follows the middle of the six-week window, even across New Year.
+      const middle = addDays(next, 20);
+      setScroll({anchor: middle, start: next});
+      setShift(0);
+      onMonthChange(middle);
+    },
+  });
+
+  useLayoutEffect(() => {
+    const grid = viewport.current;
+    if (!grid) return;
+    area.current = grid.closest('.calendar') ?? grid.parentElement;
+    if (typeof ResizeObserver === 'undefined') return;
+    const measure = () => setLimit(Math.max(1, Math.floor((grid.clientHeight / VISIBLE_WEEKS - 30) / 21)));
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
     measure();
     return () => observer.disconnect();
   }, []);
 
+  useLayoutEffect(() => {
+    if (!more || !dialog.current) return;
+    if (dialog.current.showModal) dialog.current.showModal();
+    else dialog.current.open = true;
+  }, [more]);
+
+  const closeMore = () => {
+    dialog.current?.close?.();
+    setMore('');
+  };
+  const row = (x: Item) => (
+    <div key={x.id} data-item-id={x.id} className={`m-entry${x.done ? ' is-done' : ''}`} style={toneStyle(x, palette)}>
+      {x.kind !== 'note' && <input type="checkbox" aria-label={`${x.title} 완료`} checked={x.done} onChange={() => onToggleDone(x)} />}
+      <button type="button" className="m-item" title={`${x.time} ${x.title}`.trim()}
+        aria-label={`${x.title} 수정`} onClick={() => { if (more) closeMore(); onOpen(x); }}>
+        {x.deadline && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{x.time && <span className="m-time">{x.time}</span>}{x.title}
+      </button>
+    </div>
+  );
+
   const t = today();
   return (
-    <div className="month" ref={gridRef} role="grid" aria-label={`${month.replace('-', '년 ')}월 달력`}>
-      <div className="m-weekdays" role="row">
-        {['일', '월', '화', '수', '목', '금', '토'].map(d => <div key={d} role="columnheader">{d}</div>)}
+    <div className="month">
+      <div role="grid" className="m-calendar" aria-label={`${displayedMonth.replace('-', '년 ')}월 달력`}>
+        <div className="m-weekdays" role="row">
+          {['일', '월', '화', '수', '목', '금', '토'].map(d => <div key={d} role="columnheader">{d}</div>)}
+        </div>
+        <div className="m-viewport" ref={viewport}>
+          <div className="m-grid">
+            {Array.from({length: VISIBLE_WEEKS + 2}, (_, week) => {
+              const sunday = addDays(first, (week - 1) * 7);
+              const buffer = week === 0 || week === VISIBLE_WEEKS + 1;
+              return (
+                <div className="m-week" role="row" key={sunday} aria-hidden={buffer || undefined}>
+                  {Array.from({length: 7}, (_, day) => {
+                    const date = addDays(sunday, day);
+                    const rows = dateRows.get(date) ?? [];
+                    const visible = rows.slice(0, rows.length > limit ? limit - 1 : limit);
+                    const hidden = rows.length - visible.length;
+                    const label = longDate(date);
+                    return (
+                      <div key={date} role="gridcell" data-date={date} inert={buffer}
+                        className={`m-day${date.startsWith(displayedMonth) ? '' : ' is-outside'}${date === t ? ' is-today' : ''}`}
+                        onClick={e => { if (e.target === e.currentTarget) onCreate(date); }}>
+                        <div className="m-top">
+                          <button type="button" className="m-date" aria-label={`${label} 하루 보기, 표시 일정 ${rows.length}개`} onClick={() => onAgenda(date)}>
+                            {date.endsWith('-01') && <span>{Number(date.slice(5, 7))}/</span>}{Number(date.slice(8))}
+                          </button>
+                          <button type="button" className="m-add" aria-label={`${label} 일정 추가`} title="일정 추가" onClick={() => onCreate(date)}>
+                            <Icon name="plus" size={15} />
+                          </button>
+                        </div>
+                        {visible.map(row)}
+                        {hidden > 0 &&
+                          <button type="button" className="m-more" aria-haspopup="dialog" aria-label={`${label} 일정 ${hidden}개 더 보기`} onClick={() => setMore(date)}>
+                            +{hidden}개 더 보기
+                          </button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
-      <div className="m-grid">
-        {monthDates(month).map(date => {
-          const rows = items.filter(x => x.date === date && inMonthView(x))
-            .sort((a, b) => Number(a.done) - Number(b.done) || (a.time || '99').localeCompare(b.time || '99'));
-          const others = items.filter(x => x.date === date && !inMonthView(x) && !x.done).length;
-          const visible = rows.slice(0, rows.length > limit || (others && rows.length >= limit) ? limit - 1 : limit);
-          const hidden = rows.length - visible.length;
-          return (
-            <div key={date} role="gridcell"
-              className={`m-day${date.startsWith(month) ? '' : ' is-outside'}${date === t ? ' is-today' : ''}`}>
-              <div className="m-top">
-                <button type="button" className="m-date" aria-label={`${longDate(date)} 하루 보기, 표시 일정 ${rows.length}개`} onClick={() => onAgenda(date)}>
-                  {Number(date.slice(8))}
-                </button>
-              </div>
-              {visible.map(x => (
-                <button type="button" key={x.id} className={`m-item${x.done ? ' is-done' : ''}`} style={toneStyle(x, palette)}
-                  aria-label={`${x.title} 수정`} onClick={() => onOpen(x)}>
-                  {x.deadline && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{x.time && <span className="m-time">{x.time}</span>}{x.title}
-                </button>
-              ))}
-              {(hidden > 0 || others > 0) &&
-                <button type="button" className="m-more" aria-label={`${longDate(date)} 나머지 ${hidden + others}개 하루 보기에서 보기`} onClick={() => onAgenda(date)}>
-                  {hidden ? `+${hidden + others}개 더보기` : `할 일 ${others}개`}
-                </button>}
-            </div>
-          );
-        })}
-      </div>
+      {more && (
+        <dialog className="m-list" ref={dialog} aria-label={`${longDate(more)} 일정`} onCancel={closeMore}
+          onClick={e => {
+            const r = e.currentTarget.getBoundingClientRect();
+            if (e.target === e.currentTarget && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) closeMore();
+          }}>
+          <header>
+            <h2>{longDate(more)}</h2>
+            <button type="button" className="icon-button" aria-label="일정 추가" onClick={() => { closeMore(); onCreate(more); }}><Icon name="plus" /></button>
+            <button type="button" className="icon-button" aria-label="닫기" onClick={closeMore}><Icon name="close" /></button>
+          </header>
+          {(dateRows.get(more) ?? []).map(row)}
+        </dialog>
+      )}
     </div>
   );
 }

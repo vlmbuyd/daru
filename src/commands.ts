@@ -43,6 +43,7 @@ export type Draft = {
   timeChoices?: string[];
   /** Set when the draft edits an existing record. */
   before?: Item;
+  remove?: boolean;
 };
 
 export type Plan =
@@ -81,7 +82,11 @@ export function openIssues(draft: Draft, items: Item[], others: Draft[]) {
   if (draft.timeChoices?.length) blocking.push('시간을 골라 주세요.');
   if (!draft.item.title.trim()) blocking.push('제목을 입력해 주세요.');
   if (draft.item.time && !draft.item.date) blocking.push('날짜를 골라 주세요.');
-  const rest = [...items.filter(x => x.id !== draft.item.id), ...others.filter(o => o !== draft).map(o => o.item)];
+  if (draft.remove) {
+    if (!draft.before || !items.some(x => x.id === draft.before?.id)) blocking.push('삭제할 일정을 찾지 못했어요.');
+    return {blocking, notes};
+  }
+  const rest = [...items.filter(x => x.id !== draft.item.id), ...others.filter(o => o !== draft && !o.remove).map(o => o.item)];
   if (overlaps(draft.item, rest)) notes.push(OVERLAP);
   return {blocking, notes};
 }
@@ -89,9 +94,15 @@ export function openIssues(draft: Draft, items: Item[], others: Draft[]) {
 /** Applies drafts in one validated write. Existing ids are replaced, new ones appended. */
 export function applyDrafts(items: Item[], drafts: Draft[]) {
   const stamp = new Date().toISOString();
-  const byId = new Map(drafts.map(d => [d.item.id, {...d.item, title: d.item.title.trim(), updatedAt: stamp}]));
+  if (new Set(drafts.map(d => d.item.id)).size !== drafts.length) throw Error('같은 일정을 두 번 변경할 수 없어요.');
+  const removed = new Set(drafts.filter(d => d.remove).map(d => {
+    if (!d.before || d.before.id !== d.item.id || !items.some(x => x.id === d.item.id && x.updatedAt === d.before?.updatedAt))
+      throw Error('삭제할 일정이 바뀌었어요. 다시 확인해 주세요.');
+    return d.item.id;
+  }));
+  const byId = new Map(drafts.filter(d => !d.remove).map(d => [d.item.id, {...d.item, title: d.item.title.trim(), updatedAt: stamp}]));
   const next = [
-    ...items.map(x => byId.get(x.id) ?? x),
+    ...items.filter(x => !removed.has(x.id)).map(x => byId.get(x.id) ?? x),
     ...[...byId.values()].filter(x => !items.some(y => y.id === x.id)),
   ];
   validate(next);

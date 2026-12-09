@@ -38,15 +38,15 @@ export function setKey(action: KeyAction, letter: string): KeyAction | undefined
   if (value && !/^[A-Z0-9]$/.test(value)) return undefined;
   const taken = value ? KEY_ACTIONS.find(a => a.id !== action && current[a.id] === value)?.id : undefined;
   const next = {...current, [action]: value, ...(taken ? {[taken]: ''} : {})};
+  localStorage.setItem(KEY, JSON.stringify(next));
   cache = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {}
   window.dispatchEvent(new Event(EVENT));
   return taken;
 }
 
 export function resetKeys() {
+  localStorage.removeItem(KEY);
   cache = {...DEFAULT_KEYS};
-  try { localStorage.removeItem(KEY); } catch {}
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -62,8 +62,7 @@ export const readKeys = read;
 
 /** The letter a key event stands for, from the physical key. */
 export function letterOf(code: string) {
-  if (code.startsWith('Key')) return code.slice(3);
-  if (code.startsWith('Digit')) return code.slice(5);
+  if (/^Key[A-Z]$|^(Digit|Numpad)[0-9]$/.test(code)) return code.slice(-1);
   return '';
 }
 

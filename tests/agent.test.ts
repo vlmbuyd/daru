@@ -71,11 +71,50 @@ test('Claude Code runner: transcript, errors, and a JSON result', async () => {
     });
     return child;
   };
-  const claude = createClaude({spawnImpl, home: '/nowhere', exists: (f: string) => f === '/opt/homebrew/bin/claude'});
+  const execFileImpl = (_bin: string, args: string[], options: any, done: (error: null, output: string) => void) => {
+    assert.deepEqual(args, ['auth', 'status']);
+    assert.equal(options.env.ANTHROPIC_API_KEY, undefined);
+    assert.equal(options.env.CLAUDE_CODE_USE_BEDROCK, undefined);
+    assert.equal(options.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+    done(null, JSON.stringify({authMethod: 'claude.ai'}));
+  };
+  const claude = createClaude({spawnImpl, execFileImpl, home: '/nowhere',
+    env: {ANTHROPIC_API_KEY: 'fixture', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_OAUTH_TOKEN: 'fixture'},
+    exists: (f: string) => f === '/opt/homebrew/bin/claude'});
   assert.deepEqual((await claude.status()).available, true);
   const reply = await claude.ask([{role: 'user', content: '오늘 브리핑'}], 'sonnet', 'RULES');
   assert.equal(reply, '{"message":"좋아요","actions":[]}');
   assert.equal(stdin, '지금 요청:\n오늘 브리핑');
   assert.ok(calls[0].includes('--no-session-persistence') && calls[0].includes('RULES'));
+  assert.deepEqual(JSON.parse(calls[0][calls[0].indexOf('--settings') + 1]), {forceLoginMethod: 'claudeai'});
   await assert.rejects(claude.ask([{role: 'user', content: 'x'}], 'gpt-5', 'RULES'), /모델/);
+});
+
+test('Claude Code never receives a prompt on an API, third-party, unknown or signed-out account', async () => {
+  const history = [{role: 'user', content: '내일 회의'}];
+  const states = ['api_key', 'api_key_helper', 'oauth_token', 'third_party', 'none', 'unknown']
+    .map(authMethod => JSON.stringify({authMethod, loggedIn: true}));
+  states.push('invalid JSON', '{}', JSON.stringify({authMethod: 'claude.ai', loggedIn: false}));
+  let starts = 0;
+  for (const output of states) {
+    const claude = createClaude({
+      env: {}, exists: () => true, home: '/nowhere', spawnImpl: () => { starts++; },
+      execFileImpl: (_bin: string, _args: string[], _options: unknown, done: Function) => done(null, output),
+    });
+    await assert.rejects(claude.ask(history, 'sonnet', 'RULES'), /구독 로그인/);
+  }
+  assert.equal(starts, 0);
+});
+
+test('cancelling a Claude login check cannot start an inference', async () => {
+  const controller = new AbortController();
+  const claude = createClaude({
+    env: {}, exists: () => true, home: '/nowhere', spawnImpl: () => assert.fail('cancelled'),
+    execFileImpl: (_bin: string, _args: string[], options: any, done: Function) => {
+      assert.equal(options.signal, controller.signal);
+      controller.abort();
+      done(null, JSON.stringify({authMethod: 'claude.ai'}));
+    },
+  });
+  await assert.rejects(claude.ask([{role: 'user', content: '내일 회의'}], 'sonnet', 'RULES', controller.signal), {name: 'AbortError'});
 });

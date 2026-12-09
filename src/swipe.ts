@@ -5,9 +5,9 @@ import {useEffect, useLayoutEffect, useRef} from 'react';
  * With macOS natural scrolling, fingers moving right give deltaX < 0 (go back),
  * fingers moving left give deltaX > 0 (go forward).
  *
- * In the timetable the day columns follow the fingers one to one, momentum
+ * Timetable columns and month rows follow the fingers one to one, momentum
  * included, so the speed of the trackpad is the speed of the calendar. When the
- * fingers stop, the columns glide to the nearest day (or week in 주간). Other
+ * fingers stop, they glide to the nearest day or week. Other
  * views lean with the fingers and turn as many pages as the swipe travelled.
  */
 export const SWIPE_QUIET = 140;
@@ -62,7 +62,10 @@ export function slideIn(pane: HTMLElement | null, direction: number, distance = 
 }
 
 type Options = {
-  /** The area that listens; its timetable strips carry --swipe-x. */
+  /** Month rows scroll vertically while horizontal swipes still page by month. */
+  axis?: 'x' | 'y';
+  /** Cancel pending momentum on navigation with a button or keyboard shortcut. */
+  resetKey?: string;
   area: React.RefObject<HTMLElement | null>;
   enabled: boolean;
   /** Timetable: columns follow the fingers. Otherwise the [data-swipe-pane] leans. */
@@ -71,13 +74,13 @@ type Options = {
   unit: () => number;
   /** Days per step when settling: 7 in 주간, else 1. */
   stride: number;
-  /** Days the timetable currently shows beyond its anchor while moving. */
+  /** Columns (or month rows) currently rendered beyond the anchor. */
   shift: number;
-  onShift: (days: number) => void;
+  onShift: (steps: number) => void;
   /** Settles the move: days (continuous) or steps (other views) from the anchor. */
   onCommit: (steps: number) => void;
   /** The side hint, e.g. "3일 뒤", for steps counted in strides. */
-  label: (steps: number) => string;
+  label?: (steps: number) => string;
 };
 
 export function useSwipe(options: Options) {
@@ -87,6 +90,7 @@ export function useSwipe(options: Options) {
 
   useEffect(() => {
     const gesture = idleGesture();
+    const vertical = options.axis === 'y';
     let distance = 0;     // px travelled since the anchor, forward positive
     let requested = 0;    // days asked of the timetable so far
     let unit = 0;
@@ -96,13 +100,20 @@ export function useSwipe(options: Options) {
     let root: HTMLElement | null = null;
     const pane = () => root?.querySelector<HTMLElement>('[data-swipe-pane]') ?? null;
 
+    const position = (offset: number) => {
+      if (!root) return;
+      if (vertical) {
+        root.querySelector<HTMLElement>('.m-grid')?.style.setProperty('--swipe-y', `${offset}px`);
+      } else {
+        for (const strip of root.querySelectorAll<HTMLElement>('.tl-strip')) strip.style.setProperty('--swipe-x', `${offset}px`);
+      }
+    };
     const apply = () => {
       const o = latest.current;
       if (!root?.isConnected) return;
       if (o.continuous) {
         // Set on the strips themselves (a non-inherited property), so only they restyle each frame.
-        const x = `${-(distance - o.shift * unit)}px`;
-        for (const strip of root.querySelectorAll<HTMLElement>('.tl-strip')) strip.style.setProperty('--swipe-x', x);
+        position(o.shift * unit - distance);
       }
       else {
         const p = pane();
@@ -111,7 +122,7 @@ export function useSwipe(options: Options) {
     };
     const hint = (show: boolean) => {
       const o = latest.current;
-      if (!root?.isConnected) return;
+      if (!root?.isConnected || !o.label) return;
       if (!show || !distance) {
         root.dataset.swipe = '';
         root.classList.remove('swipe-ready');
@@ -141,8 +152,10 @@ export function useSwipe(options: Options) {
       hint(false);
       const o = latest.current;
       if (o.continuous) {
-        if (steps) o.onCommit(steps); // the anchor moves and the shift returns to 0 in one render
-        else { o.onShift(0); apply(); }
+        // A reduced-motion flick may start and finish within the same React render.
+        position(0);
+        if (steps) o.onCommit(steps);
+        else o.onShift(0);
       } else if (steps) {
         o.onCommit(steps);
         slideIn(pane(), Math.sign(steps));
@@ -186,16 +199,19 @@ export function useSwipe(options: Options) {
       if (!area || !target || !area.contains(target)) return;
       // Pinch zoom (ctrl+wheel) and ⌘-scroll keep their own meaning.
       if (e.ctrlKey || e.metaKey || !latest.current.enabled) return;
-      if (gesture.axis === 'none' && performance.now() - gesture.last > SWIPE_QUIET && scrollsSideways(e.target, area)) return;
-      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area.clientWidth : 1;
-      const dx = e.deltaX * scale;
-      const fresh = performance.now() - gesture.last > SWIPE_QUIET;
-      if (lockAxis(gesture, dx, e.deltaY * scale, performance.now()) !== 'x') return;
+      if ((target as HTMLElement).closest?.('dialog,[role="dialog"]')) return;
+      const now = performance.now();
+      const fresh = now - gesture.last > SWIPE_QUIET;
+      if (!vertical && fresh && scrollsSideways(e.target, area)) return;
+      const page = vertical ? area.clientHeight : area.clientWidth;
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page : 1;
+      const dx = e.deltaX * scale, dy = e.deltaY * scale;
+      if (lockAxis(gesture, dx, dy, now) !== (vertical ? 'y' : 'x')) return;
       e.preventDefault();
       if (!distance && !frame) measure();
       if (fresh) origin = frame ? aim : Math.round(distance / unit);
       stop(); // a new swipe catches the columns mid-glide
-      distance += dx;
+      distance += vertical ? dy : dx;
       follow();
       hint(true);
       window.clearTimeout(settle);
@@ -216,8 +232,13 @@ export function useSwipe(options: Options) {
       document.removeEventListener('wheel', wheel);
       window.clearTimeout(settle);
       stop();
+      if (root) {
+        if (options.continuous) position(0);
+        else pane()?.style.removeProperty('transform');
+        hint(false);
+      }
     };
-  }, []);
+  }, [options.axis, options.resetKey, options.continuous]);
 
   // Once React has drawn the new shift, place the strip so nothing jumps.
   useLayoutEffect(() => api.current.apply(), [options.shift, options.continuous]);

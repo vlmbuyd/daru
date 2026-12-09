@@ -26,7 +26,7 @@ test('profile cleaning keeps good data and drops the rest', () => {
   const p = cleanProfile({memory: [{text: '  오전에 집중이 잘 돼요 ', source: 'me'}, {text: 'x', source: 'hack'}],
     routines: [r({}), {title: 'bad', time: '25:00', repeat: 'daily', action: 'brief'}, r({id: 'w', repeat: 'weekly', days: [9, 1, 1]})]});
   assert.deepEqual(p.memory.map(m => m.text), ['오전에 집중이 잘 돼요']);
-  assert.deepEqual(p.routines.map(x => x.id), ['r', 'w']);
+  assert.deepEqual(p.routines.map(x => x.id), ['r', 'w', 'sleep-check', 'week-ahead']);
   assert.deepEqual(p.routines[1].days, [1]);
   assert.equal(cleanProfile(undefined).routines.length, emptyProfile().routines.length, 'defaults when empty');
 });

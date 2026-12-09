@@ -1,10 +1,10 @@
-const {app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage, screen, Notification} = require('electron');
+const {app, BrowserWindow, ipcMain, globalShortcut, shell, dialog, safeStorage, screen, Notification} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const {Store} = require('./storage.cjs');
 const {createUpdates} = require('./updates.cjs');
-const {ShortcutController} = require('./shortcut.cjs');
+const {createShortcuts} = require('./shortcut.cjs');
 const {createClaude} = require('./claude.cjs');
 const {createDictation} = require('./dictation.cjs');
 
@@ -49,18 +49,37 @@ else app.whenReady().then(async () => {
 
   // Records. Writes are checked against the shared rules and refuse to
   // overwrite changes made elsewhere (for example by the local MCP server).
-  ipcMain.handle('records:read', e => { trusted(e); return store.read(); });
+  // Background reads (reminders and calendar export) must not acknowledge a
+  // new revision on behalf of a different, possibly stale, editor window.
+  const editorStores = new WeakMap();
+  ipcMain.handle('records:read', async e => {
+    trusted(e);
+    let editor = editorStores.get(e.sender);
+    if (!editor) {
+      editor = new Store(app.getPath('userData'));
+      editorStores.set(e.sender, editor);
+    }
+    await editor.queue;
+    return editor.read();
+  });
   ipcMain.handle('records:write', async (e, items) => {
     trusted(e);
     const {validate} = await import('./core.mjs');
     validate(items);
-    try { await store.write(items); }
+    const editor = editorStores.get(e.sender);
+    if (!editor || editor.seen === null) throw Error('일정을 먼저 불러와 주세요.');
+    try { await editor.write(items); }
     catch (error) { if (error.code === 'CONFLICT') notifyChanged(); throw error; }
     notifyChanged(e.sender);
   });
   ipcMain.handle('records:location', e => { trusted(e); return store.file; });
   fs.watchFile(store.file, {interval: 1000}, async () => {
-    try { if (await store.changedOutside()) notifyChanged(); } catch {}
+    for (const w of windows()) {
+      try {
+        const editor = editorStores.get(w.webContents);
+        if (await editor?.changedOutside()) w.webContents.send('records:changed');
+      } catch {}
+    }
   });
 
   // Updates: found and downloaded in the background, announced to every window,
@@ -75,6 +94,23 @@ else app.whenReady().then(async () => {
   app.on('browser-window-focus', () => updates.checkSoon());
   let installedOnQuit = false;
   app.on('before-quit', () => { if (!installedOnQuit) installedOnQuit = updates.installOnQuit(); });
+
+  const calendar = require('./googleCalendar.cjs').createGoogleCalendar({app, shell, safeStorage, dialog});
+  const remote = require('./connections.cjs').createConnections();
+  ipcMain.handle('calendar:status', e => { trusted(e); return calendar.status(); });
+  ipcMain.handle('calendar:connect', (e, readOnly) => { trusted(e); return calendar.connect({readOnly: readOnly !== false}); });
+  ipcMain.handle('calendar:disconnect', e => { trusted(e); return calendar.disconnect(); });
+  ipcMain.handle('calendar:list', (e, from, to) => { trusted(e); return calendar.list(from, to); });
+  ipcMain.handle('calendar:send', async (e, item) => {
+    trusted(e);
+    const {validate} = await import('./core.mjs');
+    validate([item]);
+    const current = (await store.read()).find(x => x.id === item.id);
+    if (!current || current.updatedAt !== item.updatedAt) throw Error('일정이 바뀌었어요. 다시 선택해 주세요.');
+    return calendar.send(current);
+  });
+  ipcMain.handle('connection:inspect', (e, address) => { trusted(e); return remote.inspect(address); });
+  ipcMain.handle('connection:read', (e, address, name, args) => { trusted(e); return remote.read(address, name, args); });
 
   // MCP connection info for the settings screen.
   ipcMain.handle('mcp:info', e => {
@@ -111,12 +147,28 @@ else app.whenReady().then(async () => {
   });
   ipcMain.handle('dictation:stop', e => { trusted(e); dictation.stop(); });
   ipcMain.handle('dictation:cancel', e => { trusted(e); dictation.cancel(); });
-  ipcMain.handle('agent:ask', async (e, provider, history, id) => {
+  const requests = new Map();
+  ipcMain.handle('agent:cancel', (e, requestId) => {
     trusted(e);
-    const {AGENT_RULES} = await import('./core.mjs');
-    if (provider === 'claude') return claude.ask(history, id, AGENT_RULES);
-    if (provider === 'chatgpt') return model.ask(history, id, AGENT_RULES);
-    throw Error('모델을 골라 주세요.');
+    requests.get(e.sender.id + ':' + requestId)?.abort();
+  });
+  ipcMain.handle('agent:ask', async (e, provider, history, id, requestId) => {
+    trusted(e);
+    const key = e.sender.id + ':' + requestId;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    requests.set(key, controller);
+    e.sender.once('destroyed', cancel);
+    try {
+      const {AGENT_RULES} = await import('./core.mjs');
+      controller.signal.throwIfAborted();
+      if (provider === 'claude') return await claude.ask(history, id, AGENT_RULES, controller.signal);
+      if (provider === 'chatgpt') return await model.ask(history, id, AGENT_RULES, controller.signal);
+      throw Error('모델을 골라 주세요.');
+    } finally {
+      requests.delete(key);
+      e.sender.removeListener('destroyed', cancel);
+    }
   });
 
   // ---------------------------------------------------------------- windows
@@ -238,34 +290,43 @@ else app.whenReady().then(async () => {
 
   // ---------------------------------------------------------------- global shortcuts
   const shortcutFile = dataFile('shortcuts.json');
-  const savedShortcuts = await readJson(shortcutFile);
-  const shortcuts = {
-    chat: new ShortcutController(globalShortcut, () => void toggleChat()),
-    today: new ShortcutController(globalShortcut, toggleToday),
-  };
-  const shortcutStatus = {};
-  for (const name of Object.keys(shortcuts)) {
-    const value = typeof savedShortcuts?.[name] === 'string' ? savedShortcuts[name] : DEFAULT_SHORTCUTS[name];
-    shortcutStatus[name] = shortcuts[name].set(value);
-  }
-  ipcMain.handle('shortcut:get', (e, name) => { trusted(e); return shortcutStatus[name] ?? shortcutStatus.chat; });
-  ipcMain.handle('shortcut:set', async (e, name, value) => {
+  const shortcuts = createShortcuts({
+    native: globalShortcut,
+    commands: {chat: () => void toggleChat(), today: toggleToday},
+    defaults: DEFAULT_SHORTCUTS,
+    saved: await readJson(shortcutFile),
+    persist: values => writeJson(shortcutFile, values),
+  });
+  ipcMain.handle('shortcut:get', (e, name) => { trusted(e); return shortcuts.get(name); });
+  ipcMain.handle('shortcut:set', (e, name, value) => { trusted(e); return shortcuts.set(name, value); });
+
+  // An accelerator already registered with macOS goes to its native callback,
+  // not to the focused button. During recording route it back to the recorder.
+  let endCapture;
+  ipcMain.handle('shortcut:capture', (e, active) => {
     trusted(e);
-    const controller = shortcuts[name];
-    if (!controller) throw Error('알 수 없는 단축키');
-    const others = Object.entries(shortcuts).filter(([n]) => n !== name).map(([, c]) => c.current);
-    if (value && others.includes(value)) return {accelerator: controller.current, ok: false, message: '다른 다루 단축키와 같아요.'};
-    const previous = controller.current;
-    const result = controller.set(value);
-    if (!result.ok) return result;
-    try {
-      await writeJson(shortcutFile, Object.fromEntries(Object.entries(shortcuts).map(([n, c]) => [n, c.current])));
-      shortcutStatus[name] = result;
-      return result;
-    } catch {
-      controller.set(previous);
-      return {accelerator: controller.current, ok: false, message: '설정 저장 실패. 이전 단축키로 복구했어요.'};
-    }
+    const sender = e.sender;
+    if (sender !== win?.webContents) return;
+    endCapture?.();
+    if (active !== true || !win.isFocused()) return;
+    const owner = win;
+    sender.setIgnoreMenuShortcuts(true);
+    shortcuts.onCapture(value => {
+      if (sender.isDestroyed() || !owner.isFocused()) return false;
+      sender.send('shortcut:captured', value);
+      return true;
+    });
+    endCapture = () => {
+      shortcuts.onCapture(undefined);
+      if (!sender.isDestroyed()) sender.setIgnoreMenuShortcuts(false);
+      owner.removeListener('blur', endCapture);
+      sender.removeListener('destroyed', endCapture);
+      sender.removeListener('did-start-navigation', endCapture);
+      endCapture = undefined;
+    };
+    owner.once('blur', endCapture);
+    sender.once('destroyed', endCapture);
+    sender.once('did-start-navigation', endCapture);
   });
 
   // ---------------------------------------------------------------- reminders
@@ -310,7 +371,11 @@ else app.whenReady().then(async () => {
     return raw ? cleanProfile(raw) : emptyProfile();
   }
   let profileWrite = Promise.resolve();
-  const saveProfile = value => (profileWrite = profileWrite.then(() => writeJson(profileFile, value)).catch(() => {}));
+  const saveProfile = value => {
+    const job = profileWrite.then(() => writeJson(profileFile, value));
+    profileWrite = job.catch(() => {});
+    return job;
+  };
   ipcMain.handle('profile:get', async e => { trusted(e); return loadProfile(); });
   ipcMain.handle('profile:set', async (e, value) => {
     trusted(e);
@@ -339,15 +404,16 @@ else app.whenReady().then(async () => {
     if (routinesBusy) return;
     routinesBusy = true;
     try {
-      const {dueSlot, routineNotice} = await import('./core.mjs');
+      const {dueSlot, routineNotice, hasSleepRecord} = await import('./core.mjs');
       const profile = await loadProfile();
       const now = seoulNow();
       const due = profile.routines.map(r => ({r, at: dueSlot(r, now.date, now.minutes)})).filter(x => x.at);
       if (!due.length) return;
-      let items = [];
-      try { items = await store.read(); } catch {}
+      const items = await store.read();
       for (const {r, at} of due) {
         r.lastRun = at;
+        if (r.id === 'sleep-check' && hasSleepRecord(items, now.date)) continue;
+        if (r.action === 'upcoming' && !routineNotice(r, items, now.date, now.minutes).body) continue;
         deliver({id: r.id, at});
         if (r.notify && Notification.isSupported()) {
           const {title, body} = routineNotice(r, items, now.date, now.minutes);

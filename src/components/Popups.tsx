@@ -3,25 +3,22 @@ import {colorOf, endTime, koreanTime, longDate, nowMinutes, today, type Item} fr
 import {loadPrefs} from '../prefs';
 import {plan} from '../rules';
 import {playDone} from '../sound';
-import {storage} from '../storage';
+import {storage, profileStore} from '../storage';
+import {useRecords} from '../useRecords';
 import {AgentChat} from './AgentChat';
 import {routineMessage} from '../agent';
-import {loadChat, pushChat} from '../chatStore';
-import {profileStore} from '../storage';
+import {allChatEntries, pushChat} from '../chatStore';
+import {hasSleepRecord, SLEEP_CHECK, dailyItems} from '../daily';
+import {useProfile} from '../useProfile';
+import {reminder} from '../reminders';
+import {displayName} from '../profile';
 import {Icon} from './Icon';
 
-/** Records for a small window: read once, refreshed when another window or MCP saves. */
-function useRecords() {
-  const [items, setItems] = useState<Item[]>([]);
-  const ref = useRef(items);
-  const reload = useCallback(() => storage.read().then(x => { ref.current = x; setItems(x); }).catch(() => {}), []);
-  useEffect(() => {
-    void reload();
-    return window.daru?.onRecordsChanged(() => void reload());
-  }, [reload]);
+function usePopupRecords() {
+  const {items, ref, loaded, ready, status, replaceRecords, reload} = useRecords();
   const save = useCallback(async (next: Item[]) => {
-    ref.current = next;
-    setItems(next);
+    if (!loaded.current) return false;
+    replaceRecords(next);
     try {
       await storage.write(next);
       return true;
@@ -29,37 +26,44 @@ function useRecords() {
       await reload();
       return false;
     }
-  }, [reload]);
-  return {items, ref, save, reload};
+  }, [loaded, replaceRecords, reload]);
+  return {items, ref, ready, status, save, reload};
 }
 
 const hide = () => void window.daru?.hideWindow();
 
 /** The chat on its own, opened by the global chat shortcut. */
 export function ChatWindow() {
-  const {items, ref, save} = useRecords();
+  const {items, ref, save, ready, status} = usePopupRecords();
   const [focus, setFocus] = useState(0);
   useEffect(() => window.daru?.onChatFocus(() => setFocus(n => n + 1)), []);
   // When the main window is closed, routines speak here.
   useEffect(() => {
     const desktop = window.daru;
-    if (!desktop) return;
+    if (!desktop || !ready) return;
     const say = async (fired: {id: string; at: string}) => {
       const key = `${fired.id}@${fired.at}`;
-      const r = (await profileStore.read()).routines.find(x => x.id === fired.id);
-      if (!r || loadChat().some(e => e.routine === key)) return;
-      const said = routineMessage(r, ref.current);
+      const profile = await profileStore.read();
+      const r = profile.routines.find(x => x.id === fired.id);
+      if (!r?.on || allChatEntries().some(e => e.routine === key)) return;
+      const current = ref.current;
+      if ((r.id === SLEEP_CHECK || r.action === 'upcoming') && !fired.at.startsWith(today() + ' ')) return;
+      if (r.id === SLEEP_CHECK && hasSleepRecord(current)) return;
+      if (r.action === 'upcoming' && !reminder(current)) return;
+      const said = routineMessage(r, current);
+      if (r.action === 'upcoming') said.text = displayName(profile.name) + said.text;
       pushChat({role: 'agent', by: '다루', proactive: true, routine: key, text: said.text, chips: said.chips});
     };
     void desktop.pendingRoutines().then(list => list.forEach(f => void say(f))).catch(() => {});
     return desktop.onRoutineFired(f => void say(f));
-  }, []);
+  }, [ready, ref]);
+  if (status) return status;
   return <AgentChat variant="window" items={items} save={save} onClose={hide} focusSignal={focus} />;
 }
 
 /** Just today's list, opened by the global today shortcut. Clicking an item opens it in Daru. */
 export function TodayWindow() {
-  const {items, ref, save, reload} = useRecords();
+  const {items, ref, save, reload, status} = usePopupRecords();
   const [pulse, setPulse] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => window.daru?.onTodayFocus(() => { void reload(); setPulse(n => n + 1); }), [reload]);
@@ -72,12 +76,15 @@ export function TodayWindow() {
 
   const now = today();
   const clock = nowMinutes();
-  const p = plan(items, now, clock);
+  const {profile} = useProfile();
+  if (status) return status;
+  const p = plan(dailyItems(items, profile, [now]), now, clock);
   const list = p.todays;
 
   async function toggle(x: Item) {
     const next = {...x, done: !x.done, updatedAt: new Date().toISOString()};
-    if (await save(ref.current.map(y => y.id === x.id ? next : y)) && next.done) playDone(loadPrefs().sound);
+    const list = ref.current.some(y => y.id === x.id) ? ref.current.map(y => y.id === x.id ? next : y) : [...ref.current, next];
+    if (await save(list) && next.done) playDone(loadPrefs().sound);
   }
 
   return (
@@ -94,7 +101,7 @@ export function TodayWindow() {
           const live = p.current?.id === x.id;
           return (
             <li key={x.id} className={`today-row${x.done ? ' is-done' : ''}${live ? ' is-live' : ''}`} style={{'--i': i, '--c': colorOf(x)} as React.CSSProperties}>
-              {x.kind === 'task'
+              {x.kind !== 'note'
                 ? <button type="button" className={`round-check${x.done ? ' is-on' : ''}`} aria-pressed={x.done} aria-label={`${x.title} ${x.done ? '완료 취소' : '완료'}`}
                     onClick={() => void toggle(x)}><Icon name="check" size={13} /></button>
                 : <span className="today-dot" aria-hidden="true" />}

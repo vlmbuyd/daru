@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from 'react';
 import type {Item} from './domain';
+import type {Draft} from './commands';
 
 /** A quick follow-up the agent offers under its message. */
 export type Chip = {label: string; prompt?: string; action?: 'move-backlog' | 'brief' | 'organize'};
@@ -9,56 +10,154 @@ export type ChatEntry = {
   role: 'user' | 'agent';
   text: string;
   at: number;
-  /** Who answered: 다루 itself, or a model's display name. */
   by?: string;
   changes?: string[];
   undo?: Undo;
+  /** Record versions immediately after saving. Undo must not erase subsequent edits. */
+  applied?: {id: string; updatedAt?: string}[];
   undone?: boolean;
   chips?: Chip[];
   error?: boolean;
+  /** Only failed, cancelled or read-only requests can be retried directly. */
+  retry?: string;
   proactive?: boolean;
-  /** Which routine run said this, so it is said once. */
   routine?: string;
 };
+export type Conversation = {
+  id: string;
+  title?: string;
+  entries: ChatEntry[];
+  updated: number;
+  review?: Draft[];
+};
+type Chats = {active: string; threads: Conversation[]; unsaved?: boolean};
 
-// One conversation shared by the main window and the floating chat window (same origin, same storage).
-const KEY = 'daru.chat.v1';
-const MAX = 80;
+const LEGACY = 'daru.chat.v1';
+const KEY = 'daru.chat.v2';
+const DRAFT = 'daru.chat.input.';
 const EVENT = 'daru-chat';
-let cache: ChatEntry[] | null = null;
+const MAX = 80;
+const makeId = () => crypto.randomUUID();
+const empty = (id: string): Conversation => ({id, entries: [], updated: Date.now()});
+let cache: Chats | undefined;
+let source: string | null | undefined;
 
-export function loadChat(): ChatEntry[] {
-  if (cache) return cache;
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY) || '[]');
-    cache = Array.isArray(list) ? list.filter(e => e && typeof e.text === 'string' && (e.role === 'user' || e.role === 'agent')) : [];
-  } catch { cache = []; }
-  return cache;
+function validEntry(e: ChatEntry) {
+  return e && typeof e.text === 'string' && (e.role === 'user' || e.role === 'agent');
 }
 
-function save(list: ChatEntry[]) {
-  cache = list.slice(-MAX);
-  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* memory only */ }
+// Reading the serialized value also catches changes from a floating window while
+// no chat component was mounted in the main window.
+export function loadChats(): Chats {
+  let raw: string | null;
+  try { raw = localStorage.getItem(KEY); }
+  catch { raw = null; }
+  if (cache && raw === source) return cache;
+  source = raw;
+  const initial = empty('first');
+  try {
+    if (raw) {
+      const data = JSON.parse(raw);
+      const threads: Conversation[] = data.threads.filter((t: Conversation) =>
+        t && typeof t.id === 'string' && Array.isArray(t.entries) && t.entries.every(validEntry));
+      if (threads.length) return cache = {threads, active: threads.some(t => t.id === data.active) ? data.active : threads[0].id};
+    } else {
+      const old = JSON.parse(localStorage.getItem(LEGACY) || '[]');
+      if (Array.isArray(old)) initial.entries = old.filter(validEntry).slice(-MAX);
+    }
+  } catch { /* Damaged local history does not affect schedules. */ }
+  return cache = {active: initial.id, threads: [initial]};
+}
+
+export function selectedChat(chats = loadChats()) {
+  return chats.threads.find(t => t.id === chats.active)!;
+}
+export const loadChat = () => selectedChat().entries;
+export const allChatEntries = () => loadChats().threads.flatMap(t => t.entries);
+export const chatTitle = (t: Conversation) => t.title || (t.entries.find(e => e.role === 'user') ?? t.entries[0])?.text.trim().split('\n')[0].slice(0, 48) || '새 대화';
+
+function save(chats: Chats) {
+  const {active, threads} = chats;
+  cache = {active, threads};
+  try {
+    const raw = JSON.stringify(cache);
+    localStorage.setItem(KEY, raw);
+    source = raw;
+    localStorage.removeItem(LEGACY);
+  } catch { cache.unsaved = true; }
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function pushChat(entry: Omit<ChatEntry, 'id' | 'at'>) {
-  const full = {...entry, id: Math.random().toString(36).slice(2), at: Date.now()};
-  save([...loadChat(), full]);
+function modify(id: string, fn: (thread: Conversation) => Conversation) {
+  const chats = loadChats();
+  if (!chats.threads.some(t => t.id === id)) return;
+  save({...chats, threads: chats.threads.map(t => t.id === id ? fn(t) : t)});
+}
+
+export function newChat() {
+  const chats = loadChats();
+  const free = chats.threads.find(t => !t.entries.length && !t.title && !readDraft(t.id) && !t.review);
+  const thread = free ?? empty(makeId());
+  save({active: thread.id, threads: free ? chats.threads : [thread, ...chats.threads]});
+}
+
+export function selectChat(id: string) {
+  const chats = loadChats();
+  if (chats.threads.some(t => t.id === id)) save({...chats, active: id});
+}
+
+export function deleteChat(id: string) {
+  const chats = loadChats();
+  const threads = chats.threads.filter(t => t.id !== id);
+  if (!threads.length) threads.push(empty(makeId()));
+  save({active: chats.active === id ? threads[0].id : chats.active, threads});
+  writeDraft(id, '');
+}
+
+export function renameChat(id: string, title: string) {
+  modify(id, t => ({...t, title: title.trim().slice(0, 80)}));
+}
+
+export function pushChat(entry: Omit<ChatEntry, 'id' | 'at'>, thread = loadChats().active) {
+  const full = {...entry, id: makeId(), at: Date.now()};
+  if (entry.routine && allChatEntries().some(e => e.routine === entry.routine)) return;
+  modify(thread, t => ({...t, updated: full.at, entries: [...t.entries, full].slice(-MAX)}));
   return full;
 }
 
-export function updateChat(id: string, patch: Partial<ChatEntry>) {
-  save(loadChat().map(e => e.id === id ? {...e, ...patch} : e));
+export function updateChat(id: string, patch: Partial<ChatEntry>, thread = loadChats().active) {
+  modify(thread, t => ({...t, entries: t.entries.map(e => e.id === id ? {...e, ...patch} : e)}));
 }
 
-export function clearChat() { save([]); }
+export function setChatReview(thread: string, review?: Draft[]) {
+  modify(thread, t => ({...t, review}));
+}
+
+// Keep keystrokes separate from the history so typing doesn't serialize every chat.
+const drafts = new Map<string, string>();
+export function readDraft(id: string) {
+  if (drafts.has(id)) return drafts.get(id)!;
+  try { return localStorage.getItem(DRAFT + id) ?? ''; } catch { return ''; }
+}
+
+export function writeDraft(id: string, draft: string) {
+  try {
+    if (draft) localStorage.setItem(DRAFT + id, draft);
+    else localStorage.removeItem(DRAFT + id);
+    drafts.delete(id);
+  } catch { drafts.set(id, draft); }
+  window.dispatchEvent(new Event(EVENT));
+}
 
 function subscribe(fn: () => void) {
-  const onStorage = (e: StorageEvent) => { if (e.key === KEY) { cache = null; fn(); } };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY || !e.key || e.key.startsWith(DRAFT)) fn();
+  };
   window.addEventListener(EVENT, fn);
   window.addEventListener('storage', onStorage);
   return () => { window.removeEventListener(EVENT, fn); window.removeEventListener('storage', onStorage); };
 }
 
-export const useChat = () => useSyncExternalStore(subscribe, loadChat, loadChat);
+export const useChats = () => useSyncExternalStore(subscribe, loadChats, loadChats);
+export const useChat = () => selectedChat(useChats()).entries;
+export const useDraft = (id: string) => useSyncExternalStore(subscribe, () => readDraft(id), () => '');

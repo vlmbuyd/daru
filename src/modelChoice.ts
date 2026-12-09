@@ -7,21 +7,29 @@ import type {Choice, Option} from './agent';
  */
 const KEY = 'daru.agent.choice';
 const EVENT = 'daru-choice';
-export const LOCAL: Option = {provider: 'local', model: '', label: '다루 (모델 없이)'};
+export const LOCAL: Option = {provider: 'local', model: '', label: '다루 기본'};
 
 let cache: Choice | null = null;
+let stored: string | null = null;
 function read(): Choice {
-  if (cache) return cache;
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // A different window can change the selection while this one has no subscribers.
+    const raw = localStorage.getItem(KEY);
+    if (cache && stored === raw) return cache;
+    stored = raw;
+    const v = JSON.parse(raw || '{}');
     if (['local', 'chatgpt', 'claude'].includes(v.provider) && typeof v.model === 'string') return (cache = {provider: v.provider, model: v.model});
-  } catch {}
+  } catch { if (cache) return cache; }
   return (cache = {provider: 'local', model: ''});
 }
 
 export function setChoice(choice: Choice) {
   cache = {provider: choice.provider, model: choice.model};
-  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch {}
+  try {
+    const value = JSON.stringify(cache);
+    localStorage.setItem(KEY, value);
+    stored = value;
+  } catch {}
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -44,6 +52,7 @@ export function useModelOptions(refresh = 0) {
     const desktop = window.daru;
     if (!desktop) return;
     let alive = true;
+    setLoaded(false);
     void (async () => {
       const next: ModelGroup[] = [{id: 'local', label: '다루', options: [LOCAL]}];
       try {
@@ -51,13 +60,13 @@ export function useModelOptions(refresh = 0) {
         next.push(claude.available
           ? {id: 'claude', label: 'Claude', options: claude.models.map(m => ({provider: 'claude' as const, model: m.id, label: m.name}))}
           : {id: 'claude', label: 'Claude', options: [], note: 'Claude Code를 찾지 못했어요'});
-      } catch {}
+      } catch { next.push({id: 'claude', label: 'Claude', options: [], note: 'Claude Code 연결을 확인해 주세요.'}); }
       try {
         const status = await desktop.modelStatus();
         next.push(status.connected
           ? {id: 'chatgpt', label: 'ChatGPT', options: (await desktop.listModels()).map(m => ({provider: 'chatgpt' as const, model: m.id, label: m.name}))}
           : {id: 'chatgpt', label: 'ChatGPT', options: [], note: '설정 > 계정에서 로그인'});
-      } catch {}
+      } catch { next.push({id: 'chatgpt', label: 'ChatGPT', options: [], note: '모델 목록을 불러오지 못했어요.'}); }
       if (alive) { setGroups(next); setLoaded(true); }
     })();
     return () => { alive = false; };
@@ -67,16 +76,14 @@ export function useModelOptions(refresh = 0) {
 
 export const optionKey = (o: Choice) => `${o.provider}:${o.model}`;
 
-/**
- * The option to use. While the list is still loading, the saved choice is kept
- * as it is (shown with a plain label) instead of falling back to 다루.
- */
-export function resolveChoice(choice: Choice, groups: ModelGroup[], loaded: boolean): Option {
+/** A missing subscription model must never turn a question into a local calendar write. */
+export function resolveChoice(choice: Choice, groups: ModelGroup[], loaded: boolean): Option & {unavailable?: boolean} {
   const all = groups.flatMap(g => g.options);
   const found = all.find(o => optionKey(o) === optionKey(choice));
   if (found) return found;
-  if (!loaded && choice.provider !== 'local') return {...choice, label: choice.model || choice.provider};
-  return LOCAL;
+  if (choice.provider === 'local') return LOCAL;
+  const name = choice.model || providerLabel(choice);
+  return {...choice, label: loaded ? name + ' (연결 확인 필요)' : name, unavailable: loaded};
 }
 
 export const providerLabel = (o: Choice) => o.provider === 'claude' ? 'Claude' : o.provider === 'chatgpt' ? 'ChatGPT' : '다루';

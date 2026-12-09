@@ -181,13 +181,13 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
       .map(model => ({ id: model.slug, name: model.display_name }));
     return catalog;
   }
-  async function ask(history, model, instructions = 'Reply in Korean.') {
+  async function ask(history, model, instructions = 'Reply in Korean.', signal) {
     if (typeof model !== 'string' || !catalog.some(entry => entry.id === model)
       || !Array.isArray(history) || history.length<1 || history.length>13 || history.some(entry =>
         !['user','assistant'].includes(entry?.role) || typeof entry.content !== 'string' || entry.content.length>30000)) throw Error('모델 또는 메시지를 확인해 주세요.');
     const access = await accessToken();
     const response = await request(resource + '/responses', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
+      method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
       headers: { Authorization: 'Bearer ' + access, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, store: false, stream: true, input: history,
         instructions }),

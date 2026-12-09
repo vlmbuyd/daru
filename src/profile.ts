@@ -5,11 +5,13 @@
  */
 import {addDays, categoryName, koreanTime, minutes, today, type Item} from './domain';
 import {entriesOf, hm, hours, hourPattern, isFocus, isSleep, peakWindow, topTopics, weekdayPattern, clockWord} from './insights';
+import {reminder} from './reminders';
 import {backlog, plan} from './rules';
+import {cleanDaily, dailyKeys, dailyLabels, defaultDaily, SLEEP_CHECK, SLEEP_QUESTION, type DailySettings} from './daily';
 
 export type Memory = {id: string; text: string; source: 'auto' | 'me'; at: string};
 
-export type RoutineAction = 'brief' | 'backlog' | 'remind' | 'ask';
+export type RoutineAction = 'brief' | 'backlog' | 'upcoming' | 'remind' | 'ask';
 export type Routine = {
   id: string;
   title: string;
@@ -28,21 +30,37 @@ export type Routine = {
   lastRun?: string;
 };
 
-export type Profile = {memory: Memory[]; hidden: string[]; routines: Routine[]; learnedAt?: string};
+export function displayName(name?: string) {
+  return name ? (name.endsWith('님') ? name : name + '님') + ', ' : '';
+}
+
+export type Profile = {name?: string; daily: DailySettings; memory: Memory[]; hidden: string[]; routines: Routine[]; learnedAt?: string};
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+const sleepCheck: Routine = {
+  id: SLEEP_CHECK, title: '수면 시간 묻기', on: true, repeat: 'daily', time: '07:30',
+  action: 'remind', text: SLEEP_QUESTION, notify: true,
+};
+
+const upcoming: Routine = {
+  id: 'week-ahead', title: '이번 주 일정과 마감', on: true, repeat: 'interval',
+  time: '09:00', every: 4, until: '21:00', action: 'upcoming', notify: false,
+};
+
 export const DEFAULT_ROUTINES: Routine[] = [
+  upcoming,
+  sleepCheck,
   {id: 'morning-brief', title: '아침 오늘 할 일 브리핑', on: true, repeat: 'daily', time: '08:00', action: 'brief', notify: true},
   {id: 'evening-backlog', title: '하루 마무리 못 한 일 정리', on: true, repeat: 'daily', time: '22:00', action: 'backlog', notify: true},
   {id: 'weekly-review', title: '한 주 돌아보기', on: false, repeat: 'weekly', days: [0], time: '20:00', action: 'ask',
     text: '이번 주에 한 일과 못 끝낸 일을 돌아보고 다음 주 계획을 제안해 줘', notify: true},
 ];
 
-export const emptyProfile = (): Profile => ({memory: [], hidden: [], routines: DEFAULT_ROUTINES.map(r => ({...r}))});
+export const emptyProfile = (): Profile => ({daily: defaultDaily(), memory: [], hidden: [], routines: DEFAULT_ROUTINES.map(r => ({...r}))});
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const ACTIONS: Record<RoutineAction, string> = {brief: '오늘 브리핑', backlog: '못 끝낸 일 정리', remind: '알림만 보내기', ask: '다루에게 요청'};
+export const ACTIONS: Record<RoutineAction, string> = {upcoming: '주요 일정과 마감 알림', brief: '오늘 브리핑', backlog: '못 끝낸 일 정리', remind: '알림만 보내기', ask: '다루에게 요청'};
 
 /** Keeps only well-formed data; anything odd is dropped rather than trusted. */
 export function cleanProfile(raw: unknown): Profile {
@@ -53,6 +71,7 @@ export function cleanProfile(raw: unknown): Profile {
     .slice(0, 120);
   const routines = (Array.isArray(v.routines) ? v.routines : emptyProfile().routines)
     .filter(r => r && typeof r.title === 'string' && r.title.trim() && TIME.test(r.time) && ['daily', 'weekly', 'interval'].includes(r.repeat) && r.action in ACTIONS)
+    .map(r => r.id === SLEEP_CHECK && r.repeat === 'interval' ? {...r, repeat: 'daily' as const} : r)
     .map(r => ({
       id: String(r.id || uid()), title: r.title.trim().slice(0, 80), on: r.on !== false, repeat: r.repeat, time: r.time,
       ...(r.repeat === 'weekly' ? {days: [...new Set((r.days ?? []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort()} : {}),
@@ -60,9 +79,14 @@ export function cleanProfile(raw: unknown): Profile {
       action: r.action, ...(typeof r.text === 'string' && r.text.trim() ? {text: r.text.trim().slice(0, 500)} : {}),
       notify: r.notify !== false, ...(typeof r.lastRun === 'string' ? {lastRun: r.lastRun} : {}),
     }))
-    .slice(0, 40);
+    .slice(0, 42);
   const hidden = (Array.isArray(v.hidden) ? v.hidden : []).filter(x => typeof x === 'string').slice(0, 200);
-  return {memory, hidden, routines, ...(typeof v.learnedAt === 'string' ? {learnedAt: v.learnedAt} : {})};
+  // Previous versions stored only reminder routines. Once the new settings exist,
+  // never add a deleted check-in again.
+  if (!v.daily && !routines.some(r => r.id === SLEEP_CHECK)) routines.push({...sleepCheck});
+  if (!v.daily && !routines.some(r => r.id === upcoming.id)) routines.push({...upcoming});
+  const name = typeof v.name === 'string' ? v.name.trim().replace(/\s+/g, ' ').slice(0, 30) : undefined;
+  return {name, daily: cleanDaily(v.daily), memory, hidden, routines, ...(typeof v.learnedAt === 'string' ? {learnedAt: v.learnedAt} : {})};
 }
 
 // ---------------------------------------------------------------------------
@@ -88,7 +112,7 @@ const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 function slots(r: Routine, date: string) {
   if (r.repeat === 'weekly' && !(r.days ?? []).includes(weekdayOf(date))) return [];
   const start = minutes(r.time);
-  if (r.repeat !== 'interval') return [start];
+  if (r.repeat !== 'interval' || r.id === SLEEP_CHECK) return [start];
   const end = minutes(r.until ?? '22:00'), step = (r.every ?? 3) * 60, list: number[] = [];
   for (let m = start; m <= end; m += step) list.push(m);
   return list;
@@ -102,6 +126,11 @@ const stamp = (date: string, m: number) => `${date} ${String(Math.floor(m / 60))
  */
 export function dueSlot(r: Routine, date: string, clock: number, grace = 180) {
   if (!r.on) return undefined;
+  if (r.action === 'upcoming' && r.repeat === 'interval' && clock > minutes(r.until ?? '22:00')) return undefined;
+  if (r.id === SLEEP_CHECK) {
+    if (r.lastRun?.startsWith(date + ' ')) return undefined;
+    grace = 6 * 60;
+  }
   const passed = slots(r, date).filter(m => m <= clock && clock - m <= grace);
   if (!passed.length) return undefined;
   const at = stamp(date, passed[passed.length - 1]);
@@ -112,6 +141,7 @@ export function nextRun(r: Routine, date: string, clock: number) {
   if (!r.on) return undefined;
   for (let i = 0; i < 8; i++) {
     const d = addDays(date, i);
+    if (r.id === SLEEP_CHECK && r.lastRun?.startsWith(d + ' ')) continue;
     const m = slots(r, d).find(x => i > 0 || x > clock);
     if (m !== undefined) return stamp(d, m);
   }
@@ -120,6 +150,7 @@ export function nextRun(r: Routine, date: string, clock: number) {
 
 /** One line for a system notification when a routine runs. */
 export function routineNotice(r: Routine, items: Item[], date = today(), clock = -1) {
+  if (r.action === 'upcoming') return {title: r.title, body: reminder(items, date, clock)?.text ?? ''};
   if (r.action === 'brief') {
     const p = plan(items, date, clock);
     const head = p.open.length ? `오늘 남은 일 ${p.open.length}개` : '오늘 잡힌 일이 없어요';
@@ -225,7 +256,12 @@ export function addMemory(profile: Profile, text: string): Profile {
 /** What an AI gets: the memory as short lines and the active routines. */
 export function profileForAgent(profile: Profile) {
   return {
+    ...(profile.name ? {preferred_name: displayName(profile.name).slice(0, -2)} : {}),
     about_me: profile.memory.map(m => m.text),
+    daily_schedule: dailyKeys.filter(k => profile.daily.slots[k].on).map(k => {
+      const {start, end} = profile.daily.slots[k];
+      return `${dailyLabels[k]} ${start}–${end}`;
+    }),
     routines: profile.routines.filter(r => r.on).map(r => `${r.title} (${describeSchedule(r)})`),
   };
 }

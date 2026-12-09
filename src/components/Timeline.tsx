@@ -3,6 +3,7 @@ import {
   addDays, changeTime, clock, endTime, layoutDay, longDate, minutes, nowMinutes, shortDate, today, weekdayName,
   type CategoryColors, type Item,
 } from '../domain';
+import {isDailyPlan} from '../daily';
 import {Icon} from './Icon';
 import {FOLD_HEIGHT, inFold, type Fold, type Scale} from '../timeline';
 import type {Drag} from '../useDrag';
@@ -236,13 +237,13 @@ export function Timeline(props: Props) {
     const style = {...toneStyle(x, palette), top, height, left: `calc(${left}% + 1px)`, width: `calc(${width}% - 3px)`};
     return (
       <div key={x.id} data-item-id={x.id} style={style}
-        className={`ev ev-${x.kind}${x.done ? ' is-done' : ''}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}>
+        className={`ev ev-${x.kind}${x.done ? ' is-done' : ''}${isDailyPlan(x) ? ' is-planned' : ''}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}>
         <button type="button" className="ev-body" aria-label={`${x.title} 수정`} disabled={busy}
           onPointerDown={e => drag.begin(e, x, 'move', 'timeline')} onClick={() => props.onOpen(x)} onKeyDown={e => nudge(e, x)}>
-          <span className="ev-title">{x.title}</span>
+          <span className="ev-title">{x.title}{isDailyPlan(x) && <small>예정</small>}</span>
           <span className="ev-meta">{x.time}–{endTime(x)} <CategoryTag item={x} /><Flags item={x} /></span>
         </button>
-        {x.kind === 'task' && <input type="checkbox" className="ev-check" checked={x.done} disabled={busy}
+        {x.kind !== 'note' && <input type="checkbox" className="ev-check" checked={x.done} disabled={busy}
           aria-label={`${x.title} 완료`} onChange={() => props.onToggleDone(x)} />}
         <span className="ev-grip ev-grip-top" aria-hidden="true" title="시작 시간 조절"
           onPointerDown={e => drag.begin(e, x, 'resize-start', 'timeline')} />

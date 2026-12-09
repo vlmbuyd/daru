@@ -1,0 +1,137 @@
+/* The timetable keeps its column widths independent of the month overview. */
+.calendar { container: calendar / inline-size; }
+.timeline-wrap.with-mini { flex-direction: row; position: relative; }
+.with-mini .timeline { min-width: 0; }
+.mini-toggle { display: none; }
+.cal-side { width: clamp(188px, 19cqw, 218px); flex: none; padding: 6px 11px; border-right: 1px solid var(--line); overflow: auto; }
+.mini-heading { display: flex; gap: 1px; align-items: center; padding: 0 0 6px 3px; font-size: 13px; }
+.mini-heading > :first-child { padding: 4px 2px; font-weight: 620; margin-right: auto; border: 0; background: none; }
+.mini-heading .icon-button { width: 24px; height: 24px; }
+.mini-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); row-gap: 2px; font-variant-numeric: tabular-nums; text-align: center; font-size: 11px; }
+.mini-grid > span { font-size: 10px; color: var(--muted); margin-bottom: 3px; }
+.mini-grid > button { position: relative; background: none; border: 0; border-radius: 7px; height: 26px; padding: 0 0 3px; }
+.mini-grid > button.outside { color: var(--faint); }
+.mini-grid > button[aria-pressed=true] { color: #dce5ff; background: #869deb30; }
+.mini-grid > button[aria-current=date] { color: #ffae96; font-weight: 700; box-shadow: inset 0 0 0 1px #ec7a6299; }
+.mini-grid > button:hover, .mini-events button:hover, .agenda-item:hover { background: var(--surface-3); color: var(--text); }
+.mini-dots { position: absolute; bottom: 3px; left: 0; width: 100%; display: flex; justify-content: center; gap: 2px; }
+.mini-dots i { width: 3px; height: 3px; border-radius: 50%; }
+.mini-events { margin: 15px 0; border-top: 1px solid var(--line); padding-top: 14px; }
+.mini-events h2 { font-size: 12px; margin: 0 5px 8px; color: var(--muted); }
+.mini-events button, .agenda-item { width: 100%; padding: 6px; display: flex; align-items: center; gap: 8px; border: 0; background: none; text-align: left; font-size: 12px; border-radius: 8px; }
+.mini-events i, .agenda-item i { width: 3px; height: 24px; border-radius: 3px; flex: none; }
+.mini-events button span, .agenda-item button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-events small, .agenda-item small { display: block; color: var(--muted); font-size: 11px; }
+.finished span { text-decoration: line-through; opacity: 0.6; }
+@container calendar (max-width: 855px) {
+  .mini-toggle { display: inline-grid; }
+  .cal-side { display: none; position: absolute; top: 0; left: 8px; width: 215px; max-height: 92%; border-radius: 12px; z-index: 30; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
+  .mini-open .cal-side { display: block; }
+}
+@container calendar (max-width: 580px) {
+  .cal-head { flex-wrap: wrap; padding: 7px; gap: 3px; }
+  .cal-title { font-size: 15px; }
+  .day-link { padding-inline: 1px; gap: 0; }
+  .day-link strong { min-width: 21px; }
+}
+.ev-event .ev-body { padding-right: 23px; }
+.ev.is-planned { background: color-mix(in srgb,var(--c-bg) 39%,transparent); border: 1px dashed color-mix(in srgb,var(--c-bd) 52%,transparent); box-shadow: none; }
+.ev.is-planned .ev-title small { margin-left: 6px; font-size: 10px; font-weight: 420; opacity: .8; }
+.month-choice, .agenda-nav label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.month-choice { margin-left: 6px; }
+.month-choice select { padding-block: 4px; color: var(--text); }
+.ed-flags { flex-wrap: wrap; }
+.chat-workspace { display: flex; gap: 12px; min-width: 0; min-height: 0; position: relative; }
+.chat-schedule { width: clamp(278px, 26vw, 365px); padding: 14px 16px 0; display: flex; flex: none; flex-direction: column; min-height: 0; background: var(--pane); border-radius: var(--radius); border: 1px solid var(--glass-edge); box-shadow: var(--card); }
+.chat-schedule header, .agenda-day, .agenda-nav, .chat-brief { display: flex; gap: 8px; align-items: center; }
+.chat-schedule header h2 { font-size: 16px; margin-right: auto; }
+.chat-schedule .mini-cal { padding: 12px 0; }
+.chat-schedule .mini-grid button { font-size: 12px; }
+.agenda-nav { border-block: 1px solid var(--line); padding: 6px 0; gap: 2px; }
+.agenda-nav label { margin-left: auto; }
+.agenda-scroll { overflow: auto; min-height: 0; padding-block: 4px 25px; }
+.agenda-scroll section { padding: 7px 0 10px; }
+.agenda-day { justify-content: space-between; font-size: 13px; font-weight: 620; }
+.agenda-day button:first-child, .agenda-item button, .chat-brief button:first-of-type { padding: 0; text-align: left; border: 0; background: none; }
+.agenda-day button:first-child:hover, .chat-brief button:first-of-type:hover, .mini-heading button:first-child:hover { color: #bacbff; text-decoration: underline; text-underline-offset: 3px; }
+.agenda-item { gap: 12px; padding: 7px; font-size: 13px; }
+.agenda-item button { min-width: 0; flex: 1; }
+.agenda-item input[type=checkbox] { border-radius: 50%; }
+.agenda-scroll p { font-size: 12px; margin: 7px 0; }
+.chat-brief { padding: 10px 20px; font-size: 13px; background: #849ceb0c; border-bottom: 1px solid var(--line); color: #cad4f6; }
+.chat-brief > :not(:first-of-type), .chat-brief svg, .chat-brief .ghost { flex: none; }
+.chat-brief button:first-of-type { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-brief .ghost { margin-left: auto; font-size: 12px; }
+@media (max-height: 680px) {
+  .chat-schedule .mini-grid button { height: 21px; padding-bottom: 2px; }
+  .chat-schedule .mini-dots { bottom: 0; }
+}
+@media (max-width: 925px) {
+  .chat-schedule { position: absolute; inset: 0 0 0 auto; z-index: 45; background: var(--surface); box-shadow: var(--shadow); width: min(310px, 94%); }
+}
+
+.name-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.name-field > div { margin-right: auto; }
+.name-field small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.name-field input { width: 158px; padding: 7px 10px; }
+.name-field [role=status] { flex-basis: 100%; }
+.welcome-name {
+  flex: none;
+  margin: 0 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 14px;
+  background: var(--surface-2);
+}
+.welcome-name strong { font-size: 13px; }
+.st-detail, .connect-help { margin-top: 16px; }
+.st-detail > summary, .connect-help > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.st-detail > summary:hover, .connect-help > summary:hover { background: var(--surface-3); }
+.connect-help[open] > summary { margin-bottom: 16px; }
+.record-status {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: var(--bg);
+  -webkit-app-region: drag;
+}
+.record-status button { -webkit-app-region: no-drag; }
+
+.notice-sample, .dictation-sample {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface-3);
+  box-shadow: var(--card);
+  border-radius: 14px;
+  font-size: 12px;
+}
+.notice-sample { width: 215px; }
+.notice-sample span { display: block; color: var(--muted); }
+.dictation-sample { max-width: 340px; margin: 14px 0 6px; color: var(--muted); }
+.dictation-sample span { white-space: nowrap; overflow: hidden; color: var(--text); }
+.dictation-sample svg:last-child { margin-left: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-sample span { animation: dictate-preview 2.4s steps(12, end); }
+  @keyframes dictate-preview { from { max-width: 0; } to { max-width: 11em; } }
+}

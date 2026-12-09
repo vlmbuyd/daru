@@ -74,7 +74,7 @@ export function ModelPicker({groups, value, onChange, label = '대화 모델', a
                   <div key={optionKey(o)} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={isOn}
                     className={`mp-option${i === active ? ' is-active' : ''}${isOn ? ' is-on' : ''}`}
                     onPointerEnter={() => setActive(i)} onClick={() => pick(o)}>
-                    <span>{o.provider === 'local' ? '모델 없이 빠르게' : o.label}</span>
+                    <span>{o.provider === 'local' ? '다루 기본 (이 Mac에서 처리)' : o.label}</span>
                     {isOn && <Icon name="check" size={14} />}
                   </div>
                 );

@@ -1,0 +1,27 @@
+.settings .gc { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.gc .primary { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gc .account-card { flex-wrap: wrap; }
+.gc .account-card strong { overflow-wrap: anywhere; }
+.gc .setting-row { flex-wrap: wrap; gap: 10px; }
+.gc .muted { line-height: 1.55; word-break: keep-all; }
+.gc details { font-size: 13px; }
+.gc summary { color: var(--focus); cursor: pointer; }
+.gc ol { list-style: decimal; padding: 8px 0 0 20px; color: var(--muted); }
+.gc ol li { margin: 5px 0; }
+.gc-range { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.gc-range label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.gc-range input { color: var(--text); }
+.gc-range button { min-height: 32px; }
+.gc-preview { display: grid; width: 100%; gap: 10px; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.gc-select, .gc-list label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; }
+.gc-list:empty { display: none; }
+.gc-list { width: 100%; max-height: 260px; overflow: auto; overscroll-behavior: contain; border-radius: 12px; border: 1px solid var(--line); }
+.gc-list label { padding: 10px 12px; }
+.gc-list li + li { border-top: 1px solid var(--line); }
+.gc-list label:hover { background: var(--surface-2); }
+.gc-list label:has(input:checked) { background: rgba(115, 146, 226, 0.1); }
+.gc-list input[type=radio] { flex: none; margin: 0; accent-color: var(--focus); }
+.gc-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gc-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.gc-list .gc-old { color: var(--warn-text); }
+.gc-list em { max-width: 32%; font-size: 12px; font-style: normal; color: var(--focus); word-break: keep-all; }

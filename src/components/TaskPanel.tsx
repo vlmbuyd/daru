@@ -75,7 +75,7 @@ export function TaskPanel(props: Props) {
     );
   }
 
-  const empty = view === 'backlog' ? '못 끝낸 일이 없어요. 잘하고 있어요!' : view === 'upcoming' ? '2주 안에 잡힌 일이 없어요.' : '오늘 남은 일이 없어요.';
+  const empty = view === 'backlog' ? '기한이 지난 할 일이 없어요.' : view === 'upcoming' ? '2주 안에 잡힌 일이 없어요.' : '오늘 남은 일이 없어요.';
 
   return (
     <aside className="panel" aria-label="할 일 패널">
@@ -107,7 +107,7 @@ export function TaskPanel(props: Props) {
       )}
       {view === 'backlog' && shown.length > 0 && (
         <div className="panel-hint">
-          <p>급한 순서예요. 중요·마감·기다린 날·분류를 따져 정렬했어요.</p>
+          <p>중요도와 마감일, 지난 일수, 분류에 따라 정렬했어요.</p>
           <button type="button" className="ghost small" disabled={busy} onClick={() => props.onToToday(shown.slice(0, 3))}>급한 {Math.min(3, shown.length)}개 오늘로</button>
         </div>
       )}
@@ -121,7 +121,7 @@ export function TaskPanel(props: Props) {
         )}
         {view === 'today' && anytime.filter(inCategory).length > 0 && (
           <section className="task-group">
-            <h3>언제든 할 일</h3>
+            <h3>날짜 없는 할 일</h3>
             <ul className="task-list">{anytime.filter(inCategory).sort(byTime).map(row)}</ul>
           </section>
         )}

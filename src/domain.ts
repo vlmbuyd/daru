@@ -16,9 +16,11 @@ export type Item = {
   updatedAt: string;
   category?: string;
   color?: string;
+  google?: {id: string; etag: string; account: string; readOnly?: boolean};
   monthly?: boolean;
   routine?: boolean;
   deadline?: boolean;
+  sleepWakeDate?: string;
   studyLog?: Record<string, number>;
 };
 
@@ -49,7 +51,7 @@ export function validDate(s: string) {
 export function blank(date = '', time = ''): Item {
   return {
     id: crypto.randomUUID(), title: '', kind: time ? 'event' : 'task', date, time, duration: 60,
-    list: '받은함', tags: '', priority: '보통', done: false, source: '직접 입력', updatedAt: new Date().toISOString(),
+    list: '기본 목록', tags: '', priority: '보통', done: false, source: '직접 입력', updatedAt: new Date().toISOString(),
   };
 }
 
@@ -247,21 +249,29 @@ export function parse(line: string, base = today()): ParseResult {
 // Validation and queries
 // ---------------------------------------------------------------------------
 
+/** A night split at midnight can have a fragment as short as a minute. */
+export const isSleepSlice = (x: Item) => /^daily:\d{4}-\d{2}-\d{2}:(bed|sleep)$/.test(x.id)
+  && (x.time === '00:00' || (!!x.time && minutes(x.time) + x.duration === 1440));
+
 export function validate(items: unknown): asserts items is Item[] {
   if (!Array.isArray(items) || items.length > 10000) throw Error('잘못된 데이터');
   const ids = new Set();
   for (const x of items) {
+    if (x?.google !== undefined && (!x.google || typeof x.google.id !== 'string' || !x.google.id ||
+      typeof x.google.account !== 'string' || !x.google.account || typeof x.google.etag !== 'string'
+      || (x.google.readOnly !== undefined && typeof x.google.readOnly !== 'boolean'))) throw Error('Google 일정 정보를 확인해 주세요.');
     if (x?.studyLog !== undefined && (!x.studyLog || typeof x.studyLog !== 'object' || Array.isArray(x.studyLog)
       || Object.entries(x.studyLog).some(([date, n]) => !validDate(date) || typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 1440)))
       throw Error('공부 기록의 날짜와 시간을 확인해 주세요.');
     if ((x?.category !== undefined && typeof x.category !== 'string') || (x?.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(x.color))
       || (x?.monthly !== undefined && typeof x.monthly !== 'boolean') || (x?.routine !== undefined && typeof x.routine !== 'boolean')
+      || (x?.sleepWakeDate !== undefined && (typeof x.sleepWakeDate !== 'string' || !validDate(x.sleepWakeDate)))
       || (x?.deadline !== undefined && typeof x.deadline !== 'boolean'))
       throw Error('분류 설정을 확인해 주세요.');
     if (!x || typeof x.id !== 'string' || ids.has(x.id) || typeof x.title !== 'string' || !x.title.trim() || x.title.length > 2000
       || !['task', 'event', 'note'].includes(x.kind) || typeof x.date !== 'string' || (x.date && !validDate(x.date))
       || typeof x.time !== 'string' || (x.time && (!x.date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)))
-      || !Number.isInteger(x.duration) || x.duration < 15 || x.duration > 1440 || typeof x.done !== 'boolean'
+      || !Number.isInteger(x.duration) || x.duration < (isSleepSlice(x) || x.google ? 1 : 15) || x.duration > 1440 || typeof x.done !== 'boolean'
       || !['보통', '높음'].includes(x.priority) || ['list', 'tags', 'source', 'updatedAt'].some(k => typeof x[k] !== 'string'))
       throw Error('항목의 제목·날짜·시간을 확인해 주세요.');
     ids.add(x.id);
@@ -375,7 +385,16 @@ export function monthDates(month: string) {
 }
 
 export function inMonthView(x: Item) {
-  return x.monthly ?? (!x.routine && (x.kind === 'event' || x.priority === '높음' || !!x.deadline));
+  if (x.monthly !== undefined) return x.monthly;
+  if (x.kind === 'note') return false;
+  if (x.priority === '높음' || x.deadline) return true;
+  const title = x.title.replace(/\s+/g, '');
+  // Do not hide an appointment just because its title mentions a meal or sleep.
+  if (/면접|발표|세미나|출시|배포|마감|제출|시험|약속|예약|생일|기념일|여행|항공|진료|검진|결혼식|공연|행사|워크숍|커피챗|회식|컨퍼런스|이사날/.test(title)) return true;
+  if (x.routine || /^(매일|일상|루틴)/.test(title)) return false;
+  if (/^(?:아침|점심|저녁|야식|조식|중식|석식|식사|밥|잠|취침|기상|수면|낮잠|샤워|양치|출근|퇴근|등교|하교|산책|스트레칭|물마시기|약먹기|운동)(?:밥|식사|시간|먹기|하기|자기|준비|루틴|및휴식|후휴식)*$/.test(title)) return false;
+  return x.kind === 'event' || /회의|미팅|스터디|수업|강의|모임|인터뷰|상담|휴가|출장|병원|치과|발행|지원서접수/.test(title)
+    || (!!x.time && x.duration >= 90 && ['공부', '프로젝트', '취업'].includes(x.category ?? ''));
 }
 
 export type CalendarMode = 'day' | '5day' | 'week' | 'month' | 'agenda' | 'year';

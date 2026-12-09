@@ -1,254 +1,429 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {AMBIGUOUS_HALF, koreanTime, type Item} from '../domain';
+import {AMBIGUOUS_HALF, koreanTime, shortDate, type Item} from '../domain';
 import {applyDrafts, openIssues, type Draft} from '../commands';
 import {describeDraft} from '../modelActions';
 import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../agent';
-import {resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
+import {providerLabel, resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
 import {ModelPicker} from './ModelPicker';
 import {Mascot} from './Mascot';
 import {useDictation} from '../useDictation';
-import {clearChat, pushChat, updateChat, useChat, type ChatEntry, type Chip} from '../chatStore';
+import {
+  chatTitle, loadChats, newChat, pushChat, selectedChat, setChatReview, updateChat, useChats, useDraft,
+  writeDraft, type ChatEntry, type Chip, type Undo,
+} from '../chatStore';
+import {appliedVersions, canUndo, previewChanges, staleReview} from '../chatChanges';
+import {ChatHistory} from './ChatHistory';
 import {Icon} from './Icon';
-import {addMemory} from '../profile';
+import {addMemory, displayName} from '../profile';
 import {useProfile} from '../useProfile';
 
 type Props = {
-  variant: 'panel' | 'window';
+  variant: 'panel' | 'window' | 'page';
   items: Item[];
-  /** Saves the whole list; returns false when it could not. */
   save: (next: Item[]) => Promise<boolean>;
   onClose: () => void;
-  /** Changing it focuses the input. */
   focusSignal?: number;
-  /** Text to send right away (from a button elsewhere), with a counter so the same text can repeat. */
   request?: {text: string; n: number};
+  onRequestHandled?: () => void;
   style?: React.CSSProperties;
   onHeaderPointerDown?: (e: React.PointerEvent) => void;
   children?: React.ReactNode;
+  fullPage?: boolean;
+  scheduleOpen?: boolean;
+  onToggleSchedule?: () => void;
+  contextDate?: string;
+  summary?: React.ReactNode;
 };
 
-const STARTERS = ['오늘 브리핑해 줘', '못 끝낸 일 오늘로 옮겨 줘', '내일 일정 알려줘', '기억해: 나는 오전에 집중이 잘 돼'];
+const STARTERS = ['이번 주에 뭐 있어요?', '오늘 브리핑해 줘', '내일 일정 알려 줘', '못 끝낸 일 오늘로 옮겨 줘'];
+const time = new Intl.DateTimeFormat('ko-KR', {hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul'});
+const date = new Intl.DateTimeFormat('ko-KR', {month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul'});
+type Request = {controller: AbortController; input: string; thread: string};
 
-/**
- * The agent: briefs, plans and changes records directly (with undo). Shared by the
- * draggable panel in the main window and the small window a global shortcut opens.
- */
+function interrupt(request: Request) {
+  request.controller.abort();
+  pushChat({role: 'agent', by: '다루', text: '답변을 중단했어요.', error: true, retry: request.input}, request.thread);
+}
+
 export function AgentChat(props: Props) {
   const {variant, items, save} = props;
-  const log = useChat();
-  const {groups, loaded} = useModelOptions();
-  const {ref: profileRef, save: saveProfile} = useProfile();
+  const chats = useChats();
+  const {id, entries: log, review} = selectedChat(chats);
+  const [modelRefresh, setModelRefresh] = useState(0);
+  const {groups, loaded} = useModelOptions(modelRefresh);
+  const {profile, ref: profileRef, save: saveProfile} = useProfile();
   const choice = useChoice();
-  const [text, setText] = useState('');
+  const text = useDraft(id);
+  const setText = (value: string) => writeDraft(id, value);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [edited, setEdited] = useState<{original: string; draft: string}>();
+  const [copied, setCopied] = useState('');
+  const [notice, setNotice] = useState('');
+  const [away, setAway] = useState(false);
   const [thinking, setThinking] = useState(false);
-  const [review, setReview] = useState<{drafts: Draft[]; input: string} | null>(null);
+  const [saving, setSaving] = useState(false);
+  const inFlight = useRef<Request | null>(null);
+  const writing = useRef(false);
+  const busy = thinking || saving;
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const composing = useRef(false);
-  /** Enter pressed while Hangul was still composing: send once the composition ends. */
   const sendAfterCompose = useRef(false);
   const lastSent = useRef({text: '', at: 0});
   const itemsRef = useRef(items);
   itemsRef.current = items;
-
-  // The saved choice is never overwritten while the model list loads; it stays until the person picks another.
   const current = resolveChoice(choice, groups, loaded);
+  const checkingModel = current.provider !== 'local' && !loaded;
+  const modelBlocked = checkingModel || !!current.unavailable;
   const dictation = useDictation({
     getText: () => inputRef.current?.value ?? text,
     setText: value => { setText(value); requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.selectionStart = el.selectionEnd = el.value.length; el.scrollTop = el.scrollHeight; } }); },
     onSend: value => void send(value),
   });
 
-  useEffect(() => { inputRef.current?.focus({preventScroll: true}); }, [props.focusSignal]);
-  useLayoutEffect(() => {
+  const focusInput = () => inputRef.current?.focus({preventScroll: true});
+  function scrollToEnd() {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [log.length, thinking, review]);
+    setAway(false);
+  }
+  function stop() {
+    if (!inFlight.current) return;
+    interrupt(inFlight.current);
+    inFlight.current = null;
+    setThinking(false);
+  }
+  useEffect(() => {
+    if (!historyOpen) focusInput();
+  }, [props.focusSignal, historyOpen]);
+  useLayoutEffect(() => {
+    scrollToEnd();
+    setEdited(undefined);
+    setNotice('');
+    lastSent.current = {text: '', at: 0};
+    return () => {
+      if (inFlight.current) {
+        interrupt(inFlight.current);
+        inFlight.current = null;
+      }
+    };
+  }, [id]);
+  useEffect(() => { setThinking(false); }, [id]);
+  useLayoutEffect(() => {
+    if (!away) scrollToEnd();
+  }, [log.at(-1)?.id, thinking, review?.length]);
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight) el.style.height = el.scrollHeight + 2 + 'px';
+  }, [text, props.scheduleOpen]);
+  useEffect(() => {
+    if (!copied && !notice) return;
+    const timer = window.setTimeout(() => { setCopied(''); setNotice(''); }, 2600);
+    return () => window.clearTimeout(timer);
+  }, [copied, notice]);
 
-  async function finish(reply: Awaited<ReturnType<typeof runAgent>>, input: string) {
-    let changes = reply.changes, undo = reply.undo, error = reply.error, text = reply.text;
-    if (reply.next) {
-      if (!(await save(reply.next))) { changes = undefined; undo = undefined; error = true; text += '\n\n저장하지 못했어요. 잠시 후 다시 시도해 주세요.'; }
+  const say = (entry: Omit<ChatEntry, 'id' | 'at' | 'role'>) => pushChat({role: 'agent', by: '다루', ...entry}, id);
+  async function persist(next: Item[], onSaved: () => void) {
+    if (writing.current) return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      if (await save(next)) onSaved();
+      else say({error: true, text: '일정을 저장하지 못했어요. 다시 시도해 주세요.'});
+    } catch (e) {
+      say({error: true, text: (e as Error).message});
+    } finally {
+      writing.current = false;
+      setSaving(false);
     }
-    pushChat({role: 'agent', text, by: reply.by, changes, undo, chips: reply.chips, error});
-    if (reply.review) setReview({drafts: reply.review, input});
-    if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
   }
 
-  async function send(raw = inputRef.current?.value ?? text) {
-    const input = raw.trim();
+  async function send(raw?: string, retry = false) {
+    const input = (raw ?? inputRef.current?.value ?? text).trim();
     sendAfterCompose.current = false;
-    // One message per Enter, even when an IME repeats the key right after composing.
-    if (!input || thinking || (input === lastSent.current.text && Date.now() - lastSent.current.at < 400)) return;
+    if (!input || inFlight.current || writing.current || loadChats().active !== id) return;
+    if (review) { setNotice('먼저 아래 변경 내용을 저장하거나 취소해 주세요.'); scrollToEnd(); return; }
+    if (modelBlocked) {
+      if (raw && !retry && !text) setText(input);
+      return;
+    }
+    if (edited && input === edited.original) { setNotice('내용을 바꾼 뒤 보내 주세요.'); return; }
+    if (!retry && input === lastSent.current.text && Date.now() - lastSent.current.at < 400) return;
     lastSent.current = {text: input, at: Date.now()};
-    setText('');
-    setReview(null);
-    const history = log;
-    pushChat({role: 'user', text: input});
+    if (raw === undefined || raw === text) setText(edited?.draft ?? '');
+    setEdited(undefined);
+    setNotice('');
+    setAway(false);
+    const request = {controller: new AbortController(), input, thread: id};
+    inFlight.current = request;
+    const baseline = itemsRef.current;
+    const history = retry ? log.slice(0, -2) : log;
+    pushChat({role: 'user', text: input}, id);
     setThinking(true);
     try {
-      await finish(await runAgent(input, itemsRef.current, current, history, current.provider === 'local' ? '다루' : current.label, profileRef.current), input);
-    } finally {
+      const reply = await runAgent(input, baseline, current, history, current.provider === 'local' ? '다루' : current.label,
+        profileRef.current, props.contextDate, request.controller.signal);
+      if (request.controller.signal.aborted || loadChats().active !== id) return;
+      // Once saving starts, cancellation must not suggest an already-saved action was stopped.
+      inFlight.current = null;
       setThinking(false);
-      inputRef.current?.focus({preventScroll: true});
+      if (reply.next && baseline !== itemsRef.current && JSON.stringify(baseline) !== JSON.stringify(itemsRef.current)) {
+        say({text: '답변하는 동안 일정이 바뀌어 저장하지 않았어요. 최신 일정으로 다시 시도해 주세요.', error: true, retry: input});
+        return;
+      }
+      if (reply.next && (retry || edited) && reply.undo) {
+        setChatReview(id, previewChanges(baseline, reply.next, reply.undo));
+        say({text: '앞서 저장한 일정은 유지돼요. 변경할 내용을 확인해 주세요.'});
+        return;
+      }
+      if (reply.next) {
+        const {next, by, changes, undo, chips} = reply;
+        await persist(next, () => say({text: reply.text, by, changes, undo, chips, applied: appliedVersions(next, undo)}));
+      } else {
+        const {by, chips, error} = reply;
+        say({text: reply.text, by, chips, error, retry: !reply.review && !reply.remember ? input : undefined});
+        if (reply.review) setChatReview(id, reply.review);
+        if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
+      }
+    } catch (e) {
+      if (!request.controller.signal.aborted) say({error: true, text: (e as Error).message, retry: input});
+    } finally {
+      if (inFlight.current === request) { inFlight.current = null; setThinking(false); }
     }
   }
 
-  useEffect(() => { if (props.request?.text) void send(props.request.text); }, [props.request?.n]);
+  const handled = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const request = props.request;
+    if (!request || handled.current === request.n || busy || review || checkingModel || dictation.state !== 'off') return;
+    handled.current = request.n;
+    props.onRequestHandled?.();
+    void send(request.text);
+  }, [props.request?.n, busy, review, checkingModel, dictation.state]);
 
-  async function chip(entry: ChatEntry, c: Chip) {
+  async function chip(c: Chip) {
+    if (busy || review) return;
     if (c.prompt) return send(c.prompt);
-    if (c.action === 'brief') { pushChat({role: 'agent', by: '다루', ...briefingText(itemsRef.current)}); return; }
+    if (c.action === 'brief') { say(briefingText(itemsRef.current)); return; }
     if (c.action === 'move-backlog') {
       const {next, moved, previous} = moveBacklog(itemsRef.current);
-      if (!moved.length) { pushChat({role: 'agent', by: '다루', text: '옮길 미완료 할 일이 없어요.'}); return; }
-      if (await save(next)) pushChat({role: 'agent', by: '다루', text: `급한 순서로 ${moved.length}개를 오늘로 옮겼어요.`,
-        changes: moved.map(x => `‘${x.title}’ → 오늘${x.time ? ' ' + koreanTime(x.time) : ''}`), undo: {previous, added: []}});
+      if (!moved.length) { say({text: '지난 할 일을 모두 끝냈어요.'}); return; }
+      const undo = {previous, added: []};
+      await persist(next, () => say({text: `급한 할 일 ${moved.length}개를 오늘 일정에 넣었어요.`,
+        changes: moved.map(x => `‘${x.title}’ → 오늘${x.time ? ' ' + koreanTime(x.time) : ''}`), undo, applied: appliedVersions(next, undo)}));
     }
     if (c.action === 'organize') {
       const sorted = organizeAll(itemsRef.current);
-      if (sorted && await save(sorted.next)) pushChat({role: 'agent', by: '다루', text: `${sorted.previous.length}개를 분류했어요.`, changes: sorted.lines, undo: {previous: sorted.previous, added: []}});
+      if (!sorted) { say({text: '분류할 일정이 없어요.'}); return; }
+      const undo = {previous: sorted.previous, added: []};
+      await persist(sorted.next, () => say({text: `${sorted.previous.length}개를 분류했어요.`, changes: sorted.lines, undo, applied: appliedVersions(sorted.next, undo)}));
     }
-    void entry;
   }
 
   async function undo(entry: ChatEntry) {
-    if (!entry.undo || entry.undone) return;
-    if (await save(undoChanges(itemsRef.current, entry.undo))) updateChat(entry.id, {undone: true});
+    if (!entry.undo || !canUndo(itemsRef.current, entry)) return;
+    await persist(undoChanges(itemsRef.current, entry.undo), () => updateChat(entry.id, {undone: true}, id));
   }
 
   async function saveReview() {
-    if (!review) return;
+    if (!review || writing.current || staleReview(itemsRef.current, review) || !selectedChat().review) return;
     try {
-      const next = applyDrafts(itemsRef.current, review.drafts);
-      if (!(await save(next))) return;
-      pushChat({role: 'agent', by: '다루', text: `${review.drafts.length}개 저장했어요.`, changes: review.drafts.map(describeDraft),
-        undo: {previous: review.drafts.filter(d => d.before).map(d => d.before!), added: review.drafts.filter(d => !d.before).map(d => d.item.id)}});
-      setReview(null);
-    } catch (e) {
-      pushChat({role: 'agent', by: '다루', text: (e as Error).message, error: true});
-    }
+      const next = applyDrafts(itemsRef.current, review);
+      const undo: Undo = {previous: review.filter(d => d.before).map(d => d.before!), added: review.filter(d => !d.before).map(d => d.item.id)};
+      await persist(next, () => {
+        setChatReview(id);
+        say({text: review.every(d => d.remove) ? `일정 ${review.length}개를 삭제했어요.` : `${review.length}개 저장했어요.`,
+          changes: review.map(describeDraft), undo, applied: appliedVersions(next, undo)});
+      });
+    } catch (e) { say({text: (e as Error).message, error: true}); }
+  }
+
+  function editMessage(entry: ChatEntry) {
+    setEdited({original: entry.text, draft: edited?.draft ?? text});
+    setText(entry.text);
+    focusInput();
+    requestAnimationFrame(() => inputRef.current?.select());
+  }
+  function cancelEdit() {
+    if (edited) setText(edited.draft);
+    setEdited(undefined);
+    focusInput();
+  }
+  function startChat() {
+    if (busy || dictation.state !== 'off') return;
+    newChat();
+    setHistoryOpen(false);
+    focusInput();
+  }
+  async function copy(entry: ChatEntry) {
+    try {
+      await navigator.clipboard.writeText([entry.text, ...(entry.changes ?? [])].join('\n'));
+      setCopied(entry.id);
+    } catch { setNotice('복사하지 못했어요. 메시지를 선택해 복사해 주세요.'); }
   }
 
   const plainEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
-
-  /**
-   * One Enter sends, also right after typing Hangul. While a syllable is composing,
-   * the Enter that finishes it is remembered and the message goes out when the
-   * composition ends; the echo Enter some IMEs send right after is ignored.
-   */
   function keyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyD' && dictation.available) { e.preventDefault(); dictation.toggle(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyD' && dictation.available && !busy) { e.preventDefault(); dictation.toggle(); return; }
     if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) {
       if (plainEnter(e)) sendAfterCompose.current = true;
       return;
     }
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      if (dictation.state !== 'off') dictation.cancel();
-      else if (review) setReview(null);
-      else props.onClose();
-      return;
+    if (e.key === 'ArrowUp' && !text && !edited && !busy && !review && dictation.state === 'off') {
+      const previous = [...log].reverse().find(entry => entry.role === 'user');
+      if (previous) { e.preventDefault(); editMessage(previous); }
     }
     if (plainEnter(e)) {
       e.preventDefault();
       if (dictation.state === 'listening') { dictation.stop(true); return; }
-      void send();
+      if (dictation.state === 'off') void send();
     }
   }
 
   function compositionEnd() {
     composing.current = false;
     if (!sendAfterCompose.current) return;
-    // Let the committed syllable reach the textarea first; send() clears the flag.
-    window.setTimeout(() => { if (sendAfterCompose.current) void send(); }, 0);
+    window.setTimeout(() => { if (sendAfterCompose.current && inputRef.current) void send(); }, 0);
   }
 
-  const issues = review?.drafts.map(d => openIssues(d, items, review.drafts)) ?? [];
-  const setDraft = (key: string, patch: Partial<Draft>) =>
-    setReview(r => r && {...r, drafts: r.drafts.map(d => d.key === key ? {...d, ...patch} : d)});
+  const issues = review?.map(d => openIssues(d, items, review)) ?? [];
+  const stale = review && staleReview(items, review);
+  const setDraft = (key: string, patch: Partial<Draft>) => setChatReview(id, review?.map(d => d.key === key ? {...d, ...patch} : d));
+  const locked = busy || dictation.state !== 'off';
+  const removing = review?.filter(d => d.remove).length ?? 0;
+  const toggleHistory = () => { if (!locked) setHistoryOpen(open => !open); };
 
   return (
     <section className={`agent agent-${variant}`} aria-label="다루 채팅" style={props.style}
       onKeyDown={e => {
-        if (e.key !== 'Escape' || e.defaultPrevented || e.target === inputRef.current) return;
+        if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+        if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') { e.preventDefault(); if (!historyOpen) toggleHistory(); }
+        if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyO') { e.preventDefault(); startChat(); }
+        if (e.key !== 'Escape') return;
         e.preventDefault();
-        if (dictation.state !== 'off') dictation.cancel(); else props.onClose();
+        if (historyOpen) setHistoryOpen(false);
+        else if (dictation.state !== 'off') dictation.cancel();
+        else if (thinking) stop();
+        else if (edited) cancelEdit();
+        else if (review && !saving) setChatReview(id);
+        else props.onClose();
       }}>
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
+        <button type="button" className="icon-button chat-menu-button" aria-label="대화 목록" title="대화 검색 (⌘F)" disabled={locked}
+          aria-expanded={historyOpen} onClick={toggleHistory}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h12M4 18h8" /></svg>
+        </button>
         <span className="agent-avatar" aria-hidden="true"><Mascot size={30} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} /></span>
         <div className="agent-who">
-          <strong>다루</strong>
-          <ModelPicker groups={groups} value={current} onChange={setChoice} compact />
+          <strong>{props.fullPage ? chatTitle(selectedChat(chats)) : '다루'}</strong>
+          <ModelPicker groups={groups} value={current} onChange={setChoice} compact disabled={busy} />
         </div>
-        <button type="button" className="icon-button" aria-label="새 대화" title="새 대화" disabled={!log.length || thinking}
-          onClick={() => { clearChat(); setReview(null); }}><Icon name="refresh" size={16} /></button>
-        <button type="button" className="icon-button" aria-label="채팅 닫기" title="닫기 (Esc)" onClick={props.onClose}><Icon name="close" size={16} /></button>
+        <button type="button" className="icon-button chat-new" aria-label="새 대화" title="새 대화 (⌘⇧O)" disabled={locked}
+          onClick={startChat}><Icon name="plus" size={17} />{props.fullPage && <span>새 대화</span>}</button>
+        {props.fullPage && props.onToggleSchedule && (
+          <button type="button" className="icon-button chat-schedule-toggle" aria-label={props.scheduleOpen ? '일정 패널 닫기' : '일정 패널 열기'}
+            title={props.scheduleOpen ? '일정 패널 닫기' : '일정 패널 열기'} aria-expanded={!!props.scheduleOpen} onClick={props.onToggleSchedule}>
+            <Icon name="panel" size={18} />
+          </button>
+        )}
+        {!props.fullPage && <button type="button" className="icon-button" aria-label="채팅 닫기" title="닫기 (Esc)" onClick={props.onClose}><Icon name="close" size={16} /></button>}
       </header>
+      {props.fullPage && props.summary}
+      {historyOpen && <ChatHistory onClose={() => setHistoryOpen(false)} />}
 
-      <ol className="agent-log" ref={listRef} aria-live="polite">
-        {!log.length && (
-          <li className="agent-empty">
-            <Mascot size={64} mood="happy" className="agent-empty-mascot" />
-            <p>무엇이든 말해 주세요. 일정을 추가하고, 옮기고, 끝내고, 브리핑해 드릴게요.</p>
-            <div className="agent-chips">{STARTERS.map(s => <button type="button" key={s} onClick={() => void send(s)}>{s}</button>)}</div>
-          </li>
-        )}
-        {log.map(entry => (
-          <li key={entry.id} className={`msg msg-${entry.role}${entry.error ? ' is-error' : ''}${entry.proactive ? ' is-proactive' : ''}`}>
-            {entry.role === 'agent' && entry.by && entry.by !== '다루' && <span className="msg-by">{entry.by}</span>}
-            <p className="msg-text">{entry.text}</p>
-            {entry.changes && entry.changes.length > 0 && (
-              <div className={`msg-changes${entry.undone ? ' is-undone' : ''}`}>
-                <ul>{entry.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
-                {entry.undo && (entry.undone
-                  ? <span className="muted">되돌렸어요</span>
-                  : <button type="button" className="link" onClick={() => void undo(entry)}>되돌리기</button>)}
-              </div>
-            )}
-            {entry.chips && entry.chips.length > 0 && (
-              <div className="agent-chips">{entry.chips.map(c => <button type="button" key={c.label} onClick={() => void chip(entry, c)}>{c.label}</button>)}</div>
-            )}
-          </li>
-        ))}
-        {thinking && <li className="msg msg-agent is-thinking" aria-label="답을 준비하는 중"><Mascot size={22} mood="thinking" /><span /><span /><span /></li>}
-        {review && (
-          <li className="msg msg-agent agent-review" aria-label="저장 전 확인">
-            <ul>
-              {review.drafts.map((d, i) => (
-                <li key={d.key}>
-                  <p className="draft-desc">{d.before ? describeDraft(d) : d.item.title}</p>
-                  <div className="draft-when">
-                    <input type="date" aria-label={`${i + 1}번째 날짜`} value={d.item.date}
-                      onChange={e => setDraft(d.key, {item: {...d.item, date: e.target.value}})} />
-                    {d.timeChoices?.length ? (
-                      <span className="choices" role="group" aria-label={`${i + 1}번째 시간 고르기`}>
-                        {d.timeChoices.map(t => (
-                          <button type="button" key={t} onClick={() => setDraft(d.key, {timeChoices: undefined, warnings: d.warnings.filter(w => w !== AMBIGUOUS_HALF), item: {...d.item, time: t}})}>
-                            {koreanTime(t)}
-                          </button>
-                        ))}
-                      </span>
-                    ) : (
-                      <input type="time" step={900} aria-label={`${i + 1}번째 시간`} value={d.item.time} disabled={!d.item.date}
-                        onChange={e => setDraft(d.key, {item: {...d.item, time: e.target.value}})} />
-                    )}
+      <div className="chat-scroll">
+        <ol className="agent-log" ref={listRef} aria-live="polite" onScroll={e => {
+          const list = e.currentTarget;
+          setAway(list.scrollHeight - list.scrollTop - list.clientHeight > 48);
+        }}>
+          {!log.length && (
+            <li className="agent-empty">
+              <Mascot size={props.fullPage ? 82 : 58} mood="happy" className="agent-empty-mascot" />
+              <h2>{displayName(profile.name)}어떤 일정을 도와드릴까요?</h2>
+              <div className="agent-chips">{STARTERS.map(s => <button type="button" key={s} onClick={() => void send(s)}>{s}</button>)}</div>
+            </li>
+          )}
+          {log.map((entry, index) => (
+            <React.Fragment key={entry.id}>
+              {(!index || date.format(log[index - 1].at) !== date.format(entry.at)) && <li className="chat-date">{date.format(entry.at)}</li>}
+              <li className={`msg msg-${entry.role}${entry.error ? ' is-error' : ''}${entry.proactive ? ' is-proactive' : ''}`}>
+                {entry.role === 'agent' && entry.by && entry.by !== '다루' && <span className="msg-by">{entry.by}</span>}
+                <p className="msg-text">{entry.text}</p>
+                {(entry.changes?.length || entry.undo) ? (
+                  <div className={`msg-changes${entry.undone ? ' is-undone' : ''}`}>
+                    {entry.changes?.length ? <ul>{entry.changes.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
+                    {entry.undo && (entry.undone
+                      ? <span className="muted">되돌렸어요</span>
+                      : canUndo(items, entry)
+                        ? <button type="button" className="link" disabled={busy} onClick={() => void undo(entry)}>되돌리기</button>
+                        : <span className="muted">일정이 다시 변경되어 되돌릴 수 없어요.</span>)}
                   </div>
-                  {[...issues[i].blocking, ...issues[i].notes, ...d.warnings.filter(w => w !== AMBIGUOUS_HALF)]
-                    .filter((w, j, all) => all.indexOf(w) === j).map(w => <p key={w} className="draft-warn">{w}</p>)}
-                </li>
-              ))}
-            </ul>
-            <footer>
-              <button type="button" className="ghost small" onClick={() => setReview(null)}>취소</button>
-              <button type="button" className="primary small" disabled={issues.some(x => x.blocking.length)} onClick={() => void saveReview()}>
-                {review.drafts.length}개 저장
-              </button>
-            </footer>
-          </li>
-        )}
-      </ol>
+                ) : null}
+                {entry.chips && entry.chips.length > 0 && (
+                  <div className="agent-chips">{entry.chips.map(c => <button type="button" key={c.label} disabled={locked || !!review} onClick={() => void chip(c)}>{c.label}</button>)}</div>
+                )}
+                <div className="msg-tools">
+                  <time>{time.format(entry.at)}</time>
+                  <button type="button" onClick={() => void copy(entry)}>{copied === entry.id ? '복사했어요' : '복사'}</button>
+                  {entry.role === 'user' && <button type="button" disabled={locked || !!review} onClick={() => editMessage(entry)}>수정</button>}
+                  {entry.retry && index === log.length - 1 && log[index - 1]?.role === 'user' && (
+                    <button type="button" disabled={locked || !!review || !!edited} onClick={() => void send(entry.retry, true)}>{entry.error ? '다시 시도' : '다시 답변'}</button>
+                  )}
+                </div>
+              </li>
+            </React.Fragment>
+          ))}
+          {thinking && <li className="msg msg-agent is-thinking" aria-label="답을 준비하는 중"><Mascot size={22} mood="thinking" /><span /><span /><span /></li>}
+          {review && (
+            <li className="msg msg-agent agent-review" aria-label="저장 전 확인">
+              <ul>
+                {review.map((d, i) => (
+                  <li key={d.key}>
+                    <p className={d.remove ? 'draft-desc danger' : 'draft-desc'}>{d.before ? describeDraft(d) : d.item.title}</p>
+                    {!d.remove && <div className="draft-when">
+                      <input type="date" aria-label={`${i + 1}번째 날짜`} value={d.item.date} disabled={saving}
+                        onChange={e => setDraft(d.key, {item: {...d.item, date: e.target.value}})} />
+                      {d.timeChoices?.length ? (
+                        <span className="choices" role="group" aria-label={`${i + 1}번째 시간 고르기`}>
+                          {d.timeChoices.map(t => (
+                            <button type="button" key={t} onClick={() => setDraft(d.key, {timeChoices: undefined, warnings: d.warnings.filter(w => w !== AMBIGUOUS_HALF), item: {...d.item, time: t}})}>
+                              {koreanTime(t)}
+                            </button>
+                          ))}
+                        </span>
+                      ) : (
+                        <input type="time" step={900} aria-label={`${i + 1}번째 시간`} value={d.item.time} disabled={saving || !d.item.date}
+                          onChange={e => setDraft(d.key, {item: {...d.item, time: e.target.value}})} />
+                      )}
+                    </div>}
+                    {[...issues[i].blocking, ...issues[i].notes, ...d.warnings.filter(w => w !== AMBIGUOUS_HALF)]
+                      .filter((w, j, all) => all.indexOf(w) === j).map(w => <p key={w} className="draft-warn">{w}</p>)}
+                  </li>
+                ))}
+              </ul>
+              {stale && <p role="alert">검토 중에 일정이 바뀌었어요. 취소한 뒤 다시 요청해 주세요.</p>}
+              <footer>
+                <button type="button" className="ghost small" disabled={saving} onClick={() => setChatReview(id)}>취소</button>
+                <button type="button" className={removing ? 'ghost small danger' : 'primary small'} disabled={busy || stale || issues.some(x => x.blocking.length)} onClick={() => void saveReview()}>
+                  {removing ? removing === review.length ? `${removing}개 삭제` : `${removing}개 삭제 포함, ${review.length}개 변경` : `${review.length}개 저장`}
+                </button>
+              </footer>
+            </li>
+          )}
+        </ol>
+        {away && <button type="button" className="chat-latest ghost small" onClick={scrollToEnd}>↓ 최신 메시지</button>}
+      </div>
 
+      {chats.unsaved && <p className="chat-notice" role="alert">저장 공간이 부족해 대화 기록을 이 창에서만 볼 수 있어요.</p>}
+      {checkingModel && <p className="chat-notice" role="status">{providerLabel(current)} 연결을 확인하고 있어요.</p>}
+      {current.unavailable && <p className="chat-notice" role="alert">
+        {providerLabel(current)}에서 선택한 모델을 사용할 수 없어요. 연결을 확인하거나 다른 모델을 골라 주세요.{' '}
+        {window.daru && <button type="button" className="link" onClick={() => setModelRefresh(value => value + 1)}>다시 확인</button>}
+      </p>}
+      {notice && <p className="chat-notice" role="status">{notice}</p>}
+      {edited && <div className="chat-edit-notice"><span>수정한 내용을 새 메시지로 보내요. 이전 일정은 유지돼요.</span><button type="button" className="link" onClick={cancelEdit}>취소</button></div>}
       {dictation.state !== 'off' && (
         <div className={`dictation-bar is-${dictation.state}`} role="status">
           <span className="dictation-wave" aria-hidden="true">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{'--lv': dictation.level, '--i': i} as React.CSSProperties} />)}</span>
@@ -258,8 +433,8 @@ export function AgentChat(props: Props) {
       {dictation.error && dictation.state === 'off' && <p className="dictation-error" role="alert">{dictation.error}</p>}
       <form className={`agent-form${dictation.state === 'listening' ? ' is-listening' : ''}`} onSubmit={e => { e.preventDefault(); if (dictation.state === 'listening') dictation.stop(true); else void send(); }}>
         <label className="sr-only" htmlFor={`agent-input-${variant}`}>다루에게 말하기</label>
-        <textarea id={`agent-input-${variant}`} ref={inputRef} rows={Math.min(5, Math.max(1, text.split('\n').length))} value={text}
-          placeholder={current.provider === 'local' ? '예) 내일 오후 3시 스터디 · 오늘 브리핑' : `${current.label}에게 시켜 보세요`}
+        <textarea id={`agent-input-${variant}`} ref={inputRef} rows={1} value={text}
+          placeholder={current.provider === 'local' ? '예) 내일 오후 3시 스터디' : '일정을 물어보거나 변경을 요청하세요'}
           spellCheck={false} autoComplete="off"
           readOnly={dictation.state === 'listening' || dictation.state === 'polishing'}
           onCompositionStart={() => { composing.current = true; }}
@@ -268,17 +443,22 @@ export function AgentChat(props: Props) {
         {dictation.available && (
           <button type="button" className={`mic${dictation.state !== 'off' ? ' is-on' : ''}`} aria-pressed={dictation.state !== 'off'}
             aria-label={dictation.state === 'off' ? '받아쓰기 시작' : '받아쓰기 끝내기'} title="받아쓰기 (⌘D)"
-            disabled={thinking || dictation.state === 'polishing' || dictation.state === 'starting'} onClick={() => dictation.toggle()}>
+            disabled={busy || dictation.state === 'polishing' || dictation.state === 'starting'} onClick={() => dictation.toggle()}>
             <Icon name="mic" size={16} />
           </button>
         )}
-        <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || thinking || dictation.state === 'polishing'}><Icon name="send" size={16} /></button>
+        {thinking
+          ? <button type="button" className="primary send" aria-label="답변 중단" title="답변 중단 (Esc)" onClick={stop}><span className="chat-stop" /></button>
+          : <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || modelBlocked || saving || !!review || dictation.state === 'polishing' || dictation.state === 'starting'}><Icon name="send" size={17} /></button>}
       </form>
       {props.children}
+      {props.fullPage && <div className="chat-hints">
+        <span>{props.contextDate ? `선택한 날짜  ${shortDate(props.contextDate)}` : 'Enter로 보내기'}</span>
+        <span>Shift + Enter 줄바꿈</span>
+      </div>}
     </section>
   );
 }
-
 // ---------------------------------------------------------------------------
 // The draggable, resizable panel inside the main window
 // ---------------------------------------------------------------------------
@@ -296,6 +476,11 @@ function loadBox(): Box {
 }
 
 export function ChatPanel(props: Omit<Props, 'variant' | 'style' | 'onHeaderPointerDown' | 'children'>) {
+  if (props.fullPage) return <AgentChat {...props} variant="page" />;
+  return <FloatingChat {...props} />;
+}
+
+function FloatingChat(props: Omit<Props, 'variant' | 'style' | 'onHeaderPointerDown' | 'children'>) {
   const [box, setBox] = useState<Box>(loadBox);
   const boxRef = useRef(box);
   boxRef.current = box;

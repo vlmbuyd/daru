@@ -1,7 +1,7 @@
 import {useImeEnter} from '../useImeEnter';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  categories, categoryName, clock, colorOf, inMonthView, minutes, overlaps, today, validate,
+  categories, categoryName, clock, colorOf, inMonthView, isSleepSlice, minutes, overlaps, today, validate,
   type CategoryColors, type Item,
 } from '../domain';
 import {Icon} from './Icon';
@@ -51,7 +51,7 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
     if (!draft.time || !value) return;
     let span = (value === '00:00' ? 1440 : minutes(value)) - start;
     if (span <= 0) span += 1440;
-    setDraft(d => ({...d, duration: Math.min(1440, Math.max(15, span))}));
+    setDraft(d => ({...d, duration: Math.min(1440, Math.max(isSleepSlice({...d, duration: span}) ? 1 : 15, span))}));
   }
 
   function submit(e: React.FormEvent) {
@@ -89,8 +89,8 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
           onCompositionStart={enter.onCompositionStart} onCompositionEnd={enter.onCompositionEnd}
           onKeyDown={e => { if ((e.target as HTMLElement).tagName === 'INPUT') enter.onKeyDown(e); }}>
           <div className="ed-top">
-            {draft.kind === 'task'
-              ? <button type="button" className={`round-check${draft.done ? ' is-on' : ''}`} aria-pressed={draft.done} aria-label="완료로 표시"
+            {draft.kind !== 'note'
+              ? <button type="button" className={`round-check${draft.done ? ' is-on' : ''}`} aria-pressed={draft.done} aria-label={draft.done ? '완료 취소' : '완료로 표시'}
                   onClick={() => set('done', !draft.done)}><Icon name="check" size={14} /></button>
               : <span className="ed-dot" style={{background: color}} aria-hidden="true" />}
             <label className="title-field">
@@ -113,10 +113,10 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
             </label>
             {draft.date && (draft.time ? <>
               <label className="ed-pill"><span className="sr-only">시작</span>
-                <input type="time" step={900} aria-label="시작" value={draft.time} onChange={e => set('time', e.target.value)} /></label>
+                <input type="time" step={60} aria-label="시작" value={draft.time} onChange={e => set('time', e.target.value)} /></label>
               <span className="muted" aria-hidden="true">–</span>
               <label className="ed-pill"><span className="sr-only">종료</span>
-                <input type="time" step={900} aria-label="종료" value={end} onChange={e => setEnd(e.target.value)} /></label>
+                <input type="time" step={60} aria-label="종료" value={end === '24:00' ? '00:00' : end} onChange={e => setEnd(e.target.value)} /></label>
               <button type="button" className="link" onClick={() => set('time', '')}>시간 빼기</button>
             </> : <button type="button" className="ghost small" onClick={() => set('time', '09:00')}>+ 시간 정하기</button>)}
             {!draft.date && <span className="muted">날짜 없이 언제든</span>}
@@ -134,17 +134,24 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
           <div className="ed-flags">
             <button type="button" aria-pressed={draft.priority === '높음'} onClick={() => set('priority', draft.priority === '높음' ? '보통' : '높음')}>중요</button>
             <button type="button" aria-pressed={!!draft.deadline} onClick={() => set('deadline', !draft.deadline)}>마감</button>
+            <label className="month-choice">월간
+              <select aria-label="월간 표시" value={draft.monthly === undefined ? 'auto' : draft.monthly ? 'show' : 'hide'}
+                onChange={e => set('monthly', e.target.value === 'auto' ? undefined : e.target.value === 'show')}>
+                <option value="auto">자동 ({inMonthView({...draft, monthly: undefined}) ? '표시' : '숨김'})</option>
+                <option value="show">항상 표시</option>
+                <option value="hide">항상 숨김</option>
+              </select>
+            </label>
             <button type="button" className="link ed-more-toggle" aria-expanded={details} onClick={() => setDetails(x => !x)}>{details ? '접기' : '더보기'}</button>
           </div>
 
           {details && (
             <div className="fields">
-              <label>목록<input value={draft.list} onChange={e => set('list', e.target.value)} /></label>
+              <label>목록<input value={draft.list === '받은함' ? '기본 목록' : draft.list} onChange={e => set('list', e.target.value)} /></label>
               <label>태그<input value={draft.tags} placeholder="쉼표로 구분" onChange={e => set('tags', e.target.value)} /></label>
               <fieldset className="checks">
                 <legend className="sr-only">표시</legend>
-                <label><input type="checkbox" checked={!!draft.routine} onChange={e => set('routine', e.target.checked)} />루틴·반복</label>
-                <label><input type="checkbox" checked={inMonthView(draft)} onChange={e => set('monthly', e.target.checked)} />월간에 표시</label>
+                <label><input type="checkbox" checked={!!draft.routine} onChange={e => set('routine', e.target.checked)} />일상 루틴</label>
               </fieldset>
               <label>이 항목 색
                 <span className="color-row">

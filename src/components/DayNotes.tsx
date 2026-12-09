@@ -33,16 +33,16 @@ export function DayNotes({date, items, palette, busy, ...props}: Props) {
   }
 
   return (
-    <aside className="day-notes" aria-label="브레인 덤프">
+    <aside className="day-notes" aria-label="하루 메모">
       <header>
         <div>
-          <h2>브레인 덤프</h2>
-          <p className="muted">{longDate(date)} · 떠오르는 대로 적어 두세요</p>
+          <h2>하루 메모</h2>
+          <p className="muted">{longDate(date)}</p>
         </div>
         <button type="button" className="ghost small" disabled={!notes.length || busy} onClick={props.onAsk}
           title="메모를 할 일로 정리하고 빈 시간에 배치해요"><Icon name="spark" size={15} /><span>할 일로 정리</span></button>
       </header>
-      <textarea aria-label="브레인 덤프 입력" value={text} rows={3} placeholder={'생각나는 걸 그냥 적어요. Enter로 한 줄씩 쌓여요.\n예) 발표 자료 다시 보기, 엄마한테 전화'}
+      <textarea aria-label="하루 메모 입력" value={text} rows={3} placeholder={'Enter를 누르면 줄마다 메모가 저장돼요.\n예) 발표 자료 다시 보기, 엄마한테 전화'}
         onCompositionStart={enter.onCompositionStart} onCompositionEnd={enter.onCompositionEnd}
         onChange={e => setText(e.target.value)}
         onKeyDown={e => { enter.onKeyDown(e); }} />
@@ -59,7 +59,7 @@ export function DayNotes({date, items, palette, busy, ...props}: Props) {
             </button>
           </li>
         ))}
-        {!notes.length && <li className="notes-empty muted">아직 메모가 없어요. 머릿속에 있는 걸 전부 꺼내 보세요.</li>}
+        {!notes.length && <li className="notes-empty muted">아직 메모가 없어요.</li>}
       </ul>
     </aside>
   );

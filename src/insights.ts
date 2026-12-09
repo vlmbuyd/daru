@@ -1,4 +1,5 @@
 import {addDays, categoryName, minutes, mondayOf, monthDates, today, weekday, yearDates, type Item} from './domain';
+import {isNightSleep, wokeAtMidnight} from './daily';
 
 /**
  * Statistics are built from time that was actually spent: timed items marked done,
@@ -7,17 +8,39 @@ import {addDays, categoryName, minutes, mondayOf, monthDates, today, weekday, ye
 export type Entry = {date: string; start: number | null; minutes: number; category: string; title: string; sleep: boolean};
 
 export const FOCUS = ['공부', '프로젝트', '취업', '미분류'] as const;
-const SLEEP = /취침|수면|낮잠|^잠$|잠자기/;
+const SLEEP = /취침|수면|낮잠|^잠$|잠자기|^밤잠$/;
 
 export const isSleep = (title: string) => SLEEP.test(title);
 
 export function entriesOf(items: Item[]): Entry[] {
   const list: Entry[] = [];
+  // A check-in can reuse a manually entered slice, so IDs alone cannot identify a pair.
+  const beforeMidnight = new Map<string, Item | null>();
+  const afterMidnight = new Map<string, Item | null>();
+  for (const x of items) {
+    if (!x.done || !x.date || !isNightSleep(x) || wokeAtMidnight(x)) continue;
+    if (minutes(x.time) + x.duration === 1440) {
+      const wakeDate = addDays(x.date, 1);
+      beforeMidnight.set(wakeDate, beforeMidnight.has(wakeDate) ? null : x);
+    } else if (x.time === '00:00') {
+      afterMidnight.set(x.date, afterMidnight.has(x.date) ? null : x);
+    }
+  }
+  const joined = new Set<Item>();
+  for (const [date, x] of afterMidnight) {
+    const bed = beforeMidnight.get(date);
+    if (bed && x && bed.duration + x.duration <= 1080) {
+      list.push({date: x.date, start: minutes(bed.time), minutes: bed.duration + x.duration,
+        category: categoryName(x.category), title: x.title, sleep: true});
+      joined.add(bed);
+      joined.add(x);
+    }
+  }
   for (const x of items) {
     if (x.kind === 'note') continue;
     const category = categoryName(x.category);
-    if (x.done && x.date && x.time)
-      list.push({date: x.date, start: minutes(x.time), minutes: x.duration, category, title: x.title, sleep: isSleep(x.title)});
+    if (x.done && x.date && x.time && !joined.has(x))
+      list.push({date: wokeAtMidnight(x) ? x.sleepWakeDate! : x.date, start: minutes(x.time), minutes: x.duration, category, title: x.title, sleep: isSleep(x.title)});
     for (const [date, m] of Object.entries(x.studyLog ?? {}))
       if (m > 0) list.push({date, start: null, minutes: m, category: '공부', title: x.title, sleep: false});
   }

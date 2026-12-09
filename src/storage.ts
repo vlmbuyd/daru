@@ -8,6 +8,9 @@ export type McpInfo = {command: string; args: string[]; env: Record<string, stri
 
 import {cleanProfile, emptyProfile, type Profile} from './profile';
 
+export type CalendarAccount = {connected: boolean; pending: boolean; configured: boolean; writable: boolean; account?: string; remoteRevoked?: boolean};
+export type ConnectionInfo = {server: string; tools: {name: string; description: string; inputSchema: object}[]};
+
 export type ClaudeStatus = {available: boolean; models: {id: string; name: string}[]};
 export type Reminders = {on: boolean; lead: number};
 export type ShortcutName = 'chat' | 'today';
@@ -20,7 +23,10 @@ declare global {
       disconnectModel: (forget?: boolean) => Promise<ModelStatus>;
       listModels: () => Promise<{id: string; name: string}[]>;
       claudeStatus: (refresh?: boolean) => Promise<ClaudeStatus>;
-      askAgent: (provider: 'chatgpt' | 'claude', history: ChatMessage[], id: string) => Promise<string>;
+      askAgent: (provider: 'chatgpt' | 'claude', history: ChatMessage[], id: string, requestId?: string) => Promise<string>;
+      cancelAgent?: (requestId: string) => Promise<void>;
+      setShortcutCapture?: (active: boolean) => Promise<void>;
+      onShortcutCaptured?: (fn: (accelerator: string) => void) => () => void;
       getShortcut: (name: ShortcutName) => Promise<ShortcutStatus>;
       setShortcut: (name: ShortcutName, value: string) => Promise<ShortcutStatus>;
       getReminders: () => Promise<Reminders>;
@@ -38,6 +44,13 @@ declare global {
       onProfileChanged: (fn: () => void) => () => void;
       onRoutineFired: (fn: (fired: {id: string; at: string}) => void) => () => void;
       pendingRoutines: () => Promise<{id: string; at: string}[]>;
+      calendarStatus: () => Promise<CalendarAccount>;
+      connectCalendar: (readOnly: boolean) => Promise<CalendarAccount>;
+      disconnectCalendar: () => Promise<CalendarAccount>;
+      calendarList: (from: string, to: string) => Promise<Item[]>;
+      calendarSend: (item: Item) => Promise<Item>;
+      inspectConnection: (url: string) => Promise<ConnectionInfo>;
+      readConnection: (url: string, name: string, args: object) => Promise<unknown>;
       mcpInfo: () => Promise<McpInfo>;
       read: () => Promise<unknown>;
       write: (items: Item[]) => Promise<void>;
@@ -95,14 +108,14 @@ export const profileStore = {
   },
   async write(value: Profile): Promise<Profile> {
     const clean = cleanProfile(value);
-    if (window.daru) return window.daru.setProfile(clean);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+    const saved = window.daru ? await window.daru.setProfile(clean) : clean;
+    if (!window.daru) localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
     window.dispatchEvent(new Event(PROFILE_EVENT));
-    return clean;
+    return saved;
   },
   onChange(fn: () => void) {
-    if (window.daru) return window.daru.onProfileChanged(fn);
+    const off = window.daru?.onProfileChanged(fn);
     window.addEventListener(PROFILE_EVENT, fn);
-    return () => window.removeEventListener(PROFILE_EVENT, fn);
+    return () => { off?.(); window.removeEventListener(PROFILE_EVENT, fn); };
   },
 };

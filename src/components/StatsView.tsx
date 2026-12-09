@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {addDays, categories, categoryName, longDate, mondayOf, rangeProgress, shortDate, today, type CategoryColors, type Item} from '../domain';
 import {
-  clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, insightsFor, peakWindow,
+  clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, peakWindow,
   periodOf, shiftPeriod, summarize, topTopics, weekdayPattern, type Scope,
 } from '../insights';
 import {Icon} from './Icon';
@@ -24,13 +24,12 @@ export function StatsView({items, palette, busy, onLog}: Props) {
   const cur = summarize(entries, period.dates, now);
   const prev = summarize(entries, period.prev, now);
   const byDate = useMemo(() => focusByDate(entries), [entries]);
-  const streak = focusStreak(byDate, now);
+  const streak = useMemo(() => focusStreak(byDate, now), [byDate, now]);
   const last = period.dates[period.dates.length - 1];
   const end = last < now ? last : now;
   const week = useMemo(() => weekdayPattern(entries, now), [entries, now]);
   const hourly = useMemo(() => hourPattern(entries, now), [entries, now]);
   const peak = peakWindow(hourly);
-  const lines = insightsFor(period, cur, prev, week, peak, streak);
   const topics = topTopics(entries, period.dates);
   const done = rangeProgress(items, period.dates.filter(d => d <= now));
   const color = (name: string) => palette[name] ?? (categories as CategoryColors)[name] ?? categories.미분류;
@@ -75,7 +74,7 @@ export function StatsView({items, palette, busy, onLog}: Props) {
       <header className="stats-head">
         <div>
           <h1>통계</h1>
-          <p className="muted">{title} · 완료한 시간 기록 기준</p>
+          <p className="muted">{title}</p>
         </div>
         <div className="stats-controls">
           <div className="seg-group" role="group" aria-label="기간 단위">
@@ -89,14 +88,7 @@ export function StatsView({items, palette, busy, onLog}: Props) {
         </div>
       </header>
 
-      {!entries.length && <p className="empty-note"><b>아직 완료한 시간 기록이 없어요</b> · 시간표의 할 일을 완료하거나 아래에서 공부 시간을 적으면 통계가 채워져요.</p>}
-
-      {lines.length > 0 && (
-        <section className="st-card st-insights" aria-label="한눈에 보기">
-          <h2>한눈에</h2>
-          <ul>{lines.map(l => <li key={l}>{l}</li>)}</ul>
-        </section>
-      )}
+      {!entries.length && <p className="empty-note">시간이 정해진 일정을 완료하거나 공부 시간을 입력하면 기록이 여기에 표시돼요.</p>}
 
       <div className="metrics">
         <div>
@@ -105,15 +97,15 @@ export function StatsView({items, palette, busy, onLog}: Props) {
             {prev.focus ? `${period.prevLabel} 대비 ${delta >= 0 ? '+' : '−'}${hours(Math.abs(delta))}` : `${period.prevLabel} 기록 없음`}
           </small>
         </div>
-        <div><span>하루 평균 집중</span><strong>{hm(cur.focus / cur.days)}</strong><small>{period.current ? `지난 ${cur.days}일 기준` : `${cur.days}일 기준`}</small></div>
-        <div><span>기록한 날</span><strong>{cur.activeDays}일</strong><small>연속 {streak.current}일 · 최장 {streak.best}일</small></div>
+        <div><span>하루 평균 집중 시간</span><strong>{hm(cur.focus / cur.days)}</strong><small>{period.current ? `지난 ${cur.days}일 기준` : `${cur.days}일 기준`}</small></div>
+        <div><span>집중한 날</span><strong>{cur.activeDays}일</strong><small>{period.current ? '현재 ' + streak.current + '일 연속' : '전체 ' + cur.days + '일 중'}</small></div>
         {cur.sleep.nights > 0
-          ? <div><span>평균 수면</span><strong>{hm(cur.sleep.average)}</strong><small>{cur.sleep.bedtime !== null ? `보통 ${clockWord(cur.sleep.bedtime)} 취침` : `${cur.sleep.nights}일 기록`}</small></div>
+          ? <div><span>평균 수면 시간</span><strong>{hm(cur.sleep.average)}</strong><small>{cur.sleep.bedtime !== null ? `보통 ${clockWord(cur.sleep.bedtime)} 취침` : `${cur.sleep.nights}일 기록`}</small></div>
           : <div><span>완료한 일</span><strong>{done.done}개</strong><small>{period.label}</small></div>}
       </div>
 
-      <section className="st-card" aria-label="집중 시간 흐름">
-        <div className="st-title"><h2>흐름</h2><span className="muted">{scope === 'year' ? '달별' : '날짜별'} 집중 시간</span></div>
+      <section className="st-card" aria-label="기간별 집중 시간">
+        <div className="st-title"><h2>{scope === 'year' ? '월별' : '날짜별'} 집중 시간</h2></div>
         <div className="flow" style={{gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`}}
           role="img" aria-label={columns.map(c => `${c.label} ${hm(c.total)}`).join(', ')}>
           {columns.map(c => (
@@ -129,9 +121,32 @@ export function StatsView({items, palette, busy, onLog}: Props) {
         <div className="st-legend">{cats.map(k => <span key={k}><i style={{background: color(k)}} />{k}</span>)}</div>
       </section>
 
+      <section className="st-card" aria-label="1년간 집중 기록">
+        <div className="st-title"><h2>1년간 집중 기록</h2><span className="muted">{grassStart} ~ {end}</span></div>
+        <div className="grass">
+          <div className="grass-months" aria-hidden="true">{Array.from({length: 53}, (_, w) => <span key={w}>{monthAt.get(w) ?? ''}</span>)}</div>
+          <div className="grass-body">
+            <div className="grass-days" aria-hidden="true">{DAYS.map((d, i) => <span key={d}>{i % 2 ? '' : d}</span>)}</div>
+            <div className="grass-cells">
+              {grass.map(d => {
+                const m = byDate.get(d) ?? 0;
+                const future = d > end;
+                return <span key={d} className={`y-cell lv-${future ? 0 : focusLevel(m)}${d === now ? ' is-today' : ''}${future ? ' is-blank' : ''}${inPeriod.has(d) ? ' in-period' : ''}`}
+                  title={future ? undefined : `${longDate(d)} · ${m ? hm(m) : '기록 없음'}`} />;
+              })}
+            </div>
+          </div>
+          <div className="y-legend" aria-hidden="true">
+            <span>없음</span><i className="y-cell lv-0" />{[2, 3, 4, 5].map(l => <i key={l} className={`y-cell lv-${l}`} />)}<span>5시간+</span>
+          </div>
+        </div>
+      </section>
+
+      <details className="st-detail">
+        <summary>분류별, 요일별, 시간대별 기록</summary>
       <div className="st-grid">
         <section className="st-card" aria-label="분류별 집중 시간">
-          <div className="st-title"><h2>분류별</h2><span className="muted">{period.prevLabel} 대비</span></div>
+          <div className="st-title"><h2>분류별 집중 시간</h2><span className="muted">{period.prevLabel} 대비</span></div>
           {cur.focus > 0 && (
             <div className="share-bar" aria-hidden="true">
               {cats.filter(k => cur.byCategory[k]).map(k => <i key={k} style={{flexGrow: cur.byCategory[k], background: color(k)}} />)}
@@ -152,8 +167,8 @@ export function StatsView({items, palette, busy, onLog}: Props) {
           </ul>
         </section>
 
-        <section className="st-card" aria-label="많이 한 일">
-          <div className="st-title"><h2>많이 한 일</h2><span className="muted">[태그]와 이름으로 묶음</span></div>
+        <section className="st-card" aria-label="시간을 많이 쓴 일">
+          <div className="st-title"><h2>시간을 많이 쓴 일</h2><span className="muted">태그와 제목 기준</span></div>
           <ul className="topics">
             {topics.map(t => (
               <li key={t.topic}>
@@ -167,30 +182,9 @@ export function StatsView({items, palette, busy, onLog}: Props) {
         </section>
       </div>
 
-      <section className="st-card" aria-label="최근 1년 집중 잔디">
-        <div className="st-title"><h2>잔디</h2><span className="muted">{shortDate(grassStart)}부터 하루 집중 시간 · 테두리는 보고 있는 기간</span></div>
-        <div className="grass">
-          <div className="grass-months" aria-hidden="true">{Array.from({length: 53}, (_, w) => <span key={w}>{monthAt.get(w) ?? ''}</span>)}</div>
-          <div className="grass-body">
-            <div className="grass-days" aria-hidden="true">{DAYS.map((d, i) => <span key={d}>{i % 2 ? '' : d}</span>)}</div>
-            <div className="grass-cells">
-              {grass.map(d => {
-                const m = byDate.get(d) ?? 0;
-                const future = d > now;
-                return <span key={d} className={`y-cell lv-${future ? 0 : focusLevel(m)}${d === now ? ' is-today' : ''}${future ? ' is-blank' : ''}${inPeriod.has(d) ? ' in-period' : ''}`}
-                  title={future ? undefined : `${longDate(d)} · ${m ? hm(m) : '기록 없음'}`} />;
-              })}
-            </div>
-          </div>
-          <div className="y-legend" aria-hidden="true">
-            <span>없음</span><i className="y-cell lv-0" />{[2, 3, 4, 5].map(l => <i key={l} className={`y-cell lv-${l}`} />)}<span>5시간+</span>
-          </div>
-        </div>
-      </section>
-
       {week && (
-        <section className="st-card" aria-label="나의 패턴">
-          <div className="st-title"><h2>나의 패턴</h2><span className="muted">지금까지의 모든 기록</span></div>
+        <section className="st-card" aria-label="요일과 시간대별 집중 시간">
+          <div className="st-title"><h2>요일과 시간대별 집중 시간</h2><span className="muted">전체 기록 기준</span></div>
           <div className="pattern">
             <div>
               <h3>요일별 평균 집중</h3>
@@ -219,8 +213,10 @@ export function StatsView({items, palette, busy, onLog}: Props) {
         </section>
       )}
 
+      </details>
+
       <details className="st-card st-log">
-        <summary>공부 시간 직접 기록</summary>
+        <summary>공부 시간 입력</summary>
         {candidates.length ? (
           <form className="log-form" onSubmit={e => {
             e.preventDefault();

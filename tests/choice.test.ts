@@ -13,8 +13,13 @@ test('the saved model is kept while the list loads and used once it arrives', ()
   // Before the list loads, the choice is not replaced by 다루.
   assert.equal(resolveChoice(saved, [groups[0]], false).provider, 'claude');
   assert.equal(resolveChoice(saved, groups, true).label, 'Sonnet');
-  // A model that is gone falls back to 다루 only after the list has loaded.
-  assert.equal(resolveChoice({provider: 'chatgpt', model: 'gone'}, groups, true).provider, 'local');
+  for (const provider of ['chatgpt', 'claude'] as const) {
+    const missing = resolveChoice({provider, model: 'gone'}, groups, true);
+    assert.equal(missing.provider, provider);
+    assert.equal(missing.model, 'gone');
+    assert.equal(missing.unavailable, true);
+  }
+  assert.equal(resolveChoice(LOCAL, groups, true), LOCAL);
 });
 
 test('view keys follow common calendar letters by physical key', () => {

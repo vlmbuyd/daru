@@ -9,6 +9,7 @@ import {applyDrafts, needsReview, planInput, type Draft} from './commands';
 import {actionToDraft, EDITABLE_FIELDS} from './modelActions';
 
 export {validate, EDITABLE_FIELDS};
+export {hasSleepRecord} from './daily';
 export {AGENT_RULES, organize, plan, urgency, urgencyLabel} from './rules';
 export {addMemory, cleanProfile, dueSlot, emptyProfile, profileForAgent, routineNotice} from './profile';
 import {organize, plan, urgency, urgencyLabel} from './rules';
@@ -21,6 +22,7 @@ export type Outcome = {saved: boolean; next?: Item[]; message: string; items: ob
 const brief = (x: Item) => ({
   id: x.id, title: x.title, kind: x.kind, date: x.date || null, time: x.time || null,
   duration: x.time ? x.duration : null, done: x.done, category: x.category || null,
+  ...(x.monthly !== undefined ? {monthly: x.monthly} : {}), ...(x.routine ? {routine: true} : {}),
   ...(x.priority === '높음' ? {important: true} : {}), ...(x.deadline ? {deadline: x.deadline} : {}),
 });
 

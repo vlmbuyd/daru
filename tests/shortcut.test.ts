@@ -14,7 +14,10 @@ test('global shortcut registers, preserves old on conflict, changes and disables
   assert.equal(c.set('Alt+Space').ok, true, 'one modifier is enough with Space');
   keys.get(c.current)!();
   assert.equal(opened, 1);
-  assert.equal(c.set('Alt+K').ok, false, 'a letter needs two modifiers');
+  assert.equal(c.set('Shift+K').ok, false, 'Shift alone is a capital letter');
+  assert.equal(c.set('Alt+K').ok, true, 'Option with a letter works');
+  assert.ok(keys.has('Alt+K'));
+  assert.equal(c.set('Alt+Space').ok, true);
   assert.equal(c.set('Control+Alt+X').ok, false);
   assert.ok(keys.has('Alt+Space'));
   assert.equal(c.set('Control+Alt+Q').ok, true);

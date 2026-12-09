@@ -81,7 +81,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   await waitFor(() => assert.ok(ui.getAllByRole('button', {name: '샘플 회의 수정'}).length >= 1));
 
   // Complete and undo.
-  assert.equal(ui.queryByRole('checkbox', {name: '샘플 회의 완료'}), null, 'events have no checkbox');
+  assert.ok(ui.getByRole('checkbox', {name: '샘플 회의 완료'}), 'events can be completed too');
   fireEvent.click(ui.getAllByRole('checkbox', {name: '샘플 운동 완료'})[0]);
   await waitFor(() => assert.equal(find('샘플 운동').done, true));
   fireEvent.click(ui.getByRole('button', {name: '되돌리기'}));
@@ -122,7 +122,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
 
   // Letters switch views by physical key (M 월간, W 주간, D 하루), on the Korean layout too; ⌘1~⌘5 still work.
   fireEvent.keyDown(document.body, {key: 'ㅡ', code: 'KeyM'});
-  assert.equal(ui.container.querySelectorAll('.m-day').length, 42);
+  assert.equal(ui.container.querySelectorAll('.m-day:not([inert])').length, 42);
   fireEvent.keyDown(document.body, {key: 'ㅈ', code: 'KeyW'});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'week');
   fireEvent.keyDown(document.body, {key: 'ㅇ', code: 'KeyD'});
@@ -132,7 +132,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.keyDown(document.body, {key: 'd', code: 'KeyD'});
 
   // 하루 has a brain dump next to the timeline; a note can become a task.
-  const dump = ui.getByLabelText('브레인 덤프 입력') as HTMLTextAreaElement;
+  const dump = ui.getByLabelText('하루 메모 입력') as HTMLTextAreaElement;
   fireEvent.change(dump, {target: {value: '샘플 생각 하나\n샘플 생각 둘'}});
   fireEvent.keyDown(dump, {key: 'Enter'});
   await waitFor(() => assert.equal(stored().filter(x => x.title.startsWith('샘플 생각')).length, 2));
@@ -211,7 +211,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   assert.ok(ui.getByRole('heading', {name: '통계'}));
   assert.match(ui.container.querySelector('.stats-head p')!.textContent!, new RegExp(`${t.slice(0, 4)}년 ${Number(t.slice(5, 7))}월`));
   fireEvent.click(ui.getByRole('button', {name: '년'}));
-  assert.match(ui.container.querySelector('.stats-head p')!.textContent!, new RegExp(`^${t.slice(0, 4)}년 `));
+  assert.equal(ui.container.querySelector('.stats-head p')!.textContent, t.slice(0, 4) + '년');
   assert.equal(ui.container.querySelectorAll('.flow-col').length, 12);
   fireEvent.click(ui.getByRole('button', {name: '주'}));
   assert.equal(ui.container.querySelectorAll('.flow-col').length, 7);
@@ -235,7 +235,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   // Memory: what the person writes is kept and shown in settings; the chat can add to it too.
   fireEvent.click(ui.getByRole('button', {name: '설정'}));
   // Settings are split into tabs.
-  assert.deepEqual(ui.getAllByRole('tab').map(x => x.textContent), ['일반', '계정', '모델·받아쓰기', '단축키', '기억', '데이터·연결', '업데이트']);
+  assert.deepEqual(ui.getAllByRole('tab').map(x => x.textContent), ['일반', '계정', '대화와 받아쓰기', '단축키', '기억', '연결', '저장과 백업', '업데이트']);
   fireEvent.click(ui.getByRole('tab', {name: '단축키'}));
   assert.ok(ui.getByRole('button', {name: '월간 보기 단축키 M, 바꾸기'}));
   fireEvent.click(ui.getByRole('tab', {name: '기억'}));
