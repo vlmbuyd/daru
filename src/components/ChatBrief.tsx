@@ -36,7 +36,7 @@ type Tier = 'now' | 'today' | 'soon';
 const TIERS: Record<Tier, {title: string; object: 'clock' | 'check' | 'calendar'; cls: string; empty: string}> = {
   now: {title: '지금 챙길 것', object: 'clock', cls: 'brief-now brief-due', empty: '지금 급하게 챙길 일은 없어요.'},
   today: {title: '오늘 남은 일', object: 'check', cls: 'brief-today brief-tasks', empty: '오늘 남은 일이 없어요.'},
-  soon: {title: '다가오는 일', object: 'calendar', cls: 'brief-soon brief-next', empty: '일주일 안에 특별한 일정은 없어요.'},
+  soon: {title: '다가오는 일정', object: 'calendar', cls: 'brief-soon brief-next', empty: '일주일 안에 특별한 일정은 없어요.'},
 };
 
 /**

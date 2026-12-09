@@ -35,13 +35,13 @@ type Props = {
   onDelete: (item: Item) => void;
 };
 
-const VIEWS: [PanelView, string][] = [['upcoming', '다가오는 일'], ['backlog', '미완료'], ['notes', '메모']];
-/** 다가오는 일 looks this many days ahead, today included. */
+const VIEWS: [PanelView, string][] = [['upcoming', '다가오는 일정'], ['backlog', '미완료'], ['notes', '메모']];
+/** 다가오는 일정 looks this many days ahead, today included. */
 export const UPCOMING_DAYS = 7;
 
 /**
  * Meals, sleep and other things done every day are not worth a reminder.
- * 다가오는 일 keeps special events, deadlines and things to remember.
+ * 다가오는 일정 keeps special events, deadlines and things to remember.
  */
 export function everyday(x: Item) {
   if (isBirthday(x) || x.priority === '높음' || isDue(x)) return false;
@@ -114,10 +114,10 @@ export function TaskPanel(props: Props) {
   const [adding, setAdding] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const now = today();
+  const minute = nowMinutes();
   const lists = useMemo(() => {
     const items = birthdaysNear(props.items, now);
     const limit = addDays(now, UPCOMING_DAYS - 1);
-    const minute = nowMinutes();
     // An event that already ended today is not something coming up.
     const over = (x: Item) => x.date === now && x.kind === 'event' && !!x.time && minutes(x.time) + x.duration <= minute;
     return {
@@ -125,8 +125,7 @@ export function TaskPanel(props: Props) {
       notes: items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
       upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date >= now && x.date <= limit && !everyday(x) && !over(x)).sort(byTime),
     };
-  }, [props.items, now]);
-  const minute = nowMinutes();
+  }, [props.items, now, minute]);
   const [menu, setMenu] = useState<{item: Item; x: number; y: number}>();
   useEffect(() => {
     if (!menu) return;
@@ -173,7 +172,7 @@ export function TaskPanel(props: Props) {
   }
   const enter = useImeEnter(add);
   const empty = category ? '이 분류에 남은 일이 없어요.' : view === 'backlog' ? '밀린 일이 없어요.' :
-    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '위 칸에 떠오르는 일을 적어 두면 여기에 모여요.';
+    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '아래에 적은 메모가 여기에 모여요.';
   function row(x: Item) {
     const meta = x.kind === 'note' ? '' : view === 'backlog' ? (x.date ? daysLate(x.date, now) + '일 지남' : '날짜 미정')
       : view === 'notes' ? '' : [dateLabel(x.date), deadlineTime(x)].filter(Boolean).join(' ');

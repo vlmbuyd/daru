@@ -68,7 +68,7 @@ test('recovery preserves records across popups, name entry, calendar and full ch
         fireEvent.click(ui.getByRole('button', {name: '다루'}));
         assert.equal(ui.container.querySelector('.brief-sentence'),null);
         assert.ok(ui.getByRole('region', {name: '지금 챙길 것'}));
-        assert.ok(ui.getByRole('region', {name: '다가오는 일'}));
+        assert.ok(ui.getByRole('region', {name: '다가오는 일정'}));
         fireEvent.click(ui.getByLabelText('자료 제출 마감 완료'));
         await waitFor(() => assert.ok(!ui.queryByLabelText('자료 제출 마감 완료')));
         assert.ok(ui.getByText('지금 급하게 챙길 일은 없어요.'));

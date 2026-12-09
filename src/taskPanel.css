@@ -51,7 +51,7 @@
 .panel .capture:focus-within .capture-hint, .panel .capture.has-text .capture-hint { max-height:18px; opacity:1; }
 .capture-help b { font-weight:550; color:var(--text); }
 
-/* 다가오는 일: one section per day with room between them. */
+/* 다가오는 일정: one section per day with room between them. */
 .panel .task-group + .task-group, .panel .memo-idea + .task-group { margin-top:16px; }
 .panel .task-group h3 { display:flex; align-items:baseline; gap:6px; margin:6px 0 4px 6px; font-size:12px; color:var(--muted); }
 .panel .task-group h3 small { font-size:11px; font-weight:500; color:var(--faint); }
