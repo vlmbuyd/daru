@@ -1,8 +1,8 @@
 import React from 'react';
-import {addDays, categoryName, colorOf, shortDate, today, tone, type CategoryColors, type Item} from '../domain';
+import {addDays, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type Item} from '../domain';
 
 export function toneStyle(item: Item, palette: CategoryColors) {
-  const t = tone(colorOf(item, palette));
+  const t = toneDark(colorOf(item, palette));
   return {'--c-bg': t.bg, '--c-fg': t.text, '--c-bd': t.border} as React.CSSProperties;
 }
 

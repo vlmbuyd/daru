@@ -11,6 +11,8 @@ import {HOUR_MAX, HOUR_MIN} from '../prefs';
 
 type Props = {
   dates: string[];
+  /** Extra days drawn off-screen on each side so a swipe can slide them in. */
+  buffer: number;
   items: Item[];
   palette: CategoryColors;
   scale: Scale;
@@ -186,8 +188,20 @@ export function Timeline(props: Props) {
     const rest = list.filter(x => x.id !== dragged.id);
     return dragged.item ? [...rest, dragged.item] : rest;
   };
-  const shown = withPreview(items).filter(x => x.kind !== 'note' && dates.includes(x.date));
-  const columns = {gridTemplateColumns: `var(--gutter) repeat(${dates.length}, minmax(0, 1fr))`};
+  // Visible days plus `buffer` days on each side; the strip slides by --swipe-x.
+  const all = [
+    ...Array.from({length: props.buffer}, (_, i) => addDays(dates[0], i - props.buffer)),
+    ...dates,
+    ...Array.from({length: props.buffer}, (_, i) => addDays(dates[dates.length - 1], i + 1)),
+  ];
+  const inView = new Set(dates);
+  const offscreen = (d: string) => inView.has(d) ? {} : {inert: true, 'aria-hidden': true as const};
+  const strip = {
+    gridTemplateColumns: `repeat(${all.length}, minmax(0, 1fr))`,
+    width: `${all.length / dates.length * 100}%`,
+    transform: `translateX(calc(${-props.buffer / all.length * 100}% + var(--swipe-x, 0px)))`,
+  };
+  const shown = withPreview(items).filter(x => x.kind !== 'note' && all.includes(x.date));
 
   function nudge(e: React.KeyboardEvent, x: Item) {
     if (!e.altKey || !x.time) return;
@@ -240,11 +254,11 @@ export function Timeline(props: Props) {
 
   const hours = Array.from({length: 24}, (_, h) => h).filter(h => !scale.active || h < fold.start || h >= fold.end);
   const progressOf = progressByDate(items);
-  const alldayRows = Math.min(ALLDAY_LIMIT, Math.max(1, ...dates.map(d => shown.filter(x => x.date === d && !x.time).length)));
+  const alldayRows = Math.min(ALLDAY_LIMIT, Math.max(1, ...all.map(d => shown.filter(x => x.date === d && !x.time).length)));
 
   return (
     <div className="timeline" style={{'--hour': `${scale.hourHeight}px`, '--sbw': `${scrollbar}px`, '--allday-rows': alldayRows} as React.CSSProperties}>
-      <div className="tl-head" style={columns}>
+      <div className="tl-head">
         <div className="tl-corner">
           <button type="button" className="fold-toggle" aria-pressed={fold.folded}
             aria-label={`${fold.start}시–${fold.end}시 ${fold.folded ? '펼치기' : '접기'}`} title={`새벽 ${fold.start}–${fold.end}시 ${fold.folded ? "펼치기" : "접기"}`}
@@ -252,10 +266,13 @@ export function Timeline(props: Props) {
             <Icon name={fold.folded ? 'unfold' : 'fold'} size={15} />
           </button>
         </div>
-        {dates.map(d => {
+        <div className="tl-allday-label">종일</div>
+        <div className="tl-viewport">
+        <div className="tl-strip" style={strip}>
+        {all.map(d => {
           const p = progressOf(d);
           return (
-            <div key={d} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
+            <div key={d} {...offscreen(d)} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
               <button type="button" className="day-link" onClick={() => props.onAgenda(d)}
                 aria-label={`${longDate(d)} 아젠다 열기${p.total ? `, 할 일 ${p.total}개 중 ${p.done}개 완료` : ''}`}>
                 <span>{weekdayName(d)}</span><strong>{Number(d.slice(8))}</strong>
@@ -267,12 +284,11 @@ export function Timeline(props: Props) {
             </div>
           );
         })}
-        <div className="tl-allday-label">종일</div>
-        {dates.map(d => {
+        {all.map(d => {
           const list = shown.filter(x => x.date === d && !x.time).sort((a, b) => Number(a.done) - Number(b.done));
           const visible = list.slice(0, list.length > ALLDAY_LIMIT ? ALLDAY_LIMIT - 1 : ALLDAY_LIMIT);
           return (
-            <div key={d} className="tl-allday" data-allday-date={d}>
+            <div key={d} {...offscreen(d)} className="tl-allday" data-allday-date={inView.has(d) ? d : undefined}>
               {visible.map(x => (
                 <div key={x.id} className={`chip${x.done ? ' is-done' : ''}${dragged?.id === x.id ? ' is-dragging' : ''}`} style={toneStyle(x, palette)}>
                   <button type="button" aria-label={`${x.title} 수정`} disabled={busy}
@@ -289,19 +305,23 @@ export function Timeline(props: Props) {
             </div>
           );
         })}
+        </div>
+        </div>
       </div>
 
       <div className="tl-scroll" ref={scrollRef} data-timeline-scroll="">
-        <div className="tl-body" style={{...columns, height: scale.height}}>
+        <div className="tl-body" style={{height: scale.height}}>
           <div className="tl-gutter">
             {hours.map(h => h > 0 && <span key={h} className="tl-hour" style={{top: scale.y(h * 60)}}>{clock(h * 60)}</span>)}
           </div>
-          {dates.map(d => {
+          <div className="tl-viewport">
+          <div className="tl-strip" style={strip}>
+          {all.map(d => {
             const list = shown.filter(x => x.date === d && x.time);
             const layout = layoutDay(list.filter(x => x.id !== dragged?.id));
             const hidden = scale.active ? items.filter(x => x.date === d && inFold(x, fold) && !scale.visible(minutes(x.time), minutes(x.time) + x.duration)).length : 0;
             return (
-              <div key={d} className={`tl-col${d === now.date ? ' is-today' : ''}`} data-col-date={d}>
+              <div key={d} {...offscreen(d)} className={`tl-col${d === now.date ? ' is-today' : ''}`} data-col-date={inView.has(d) ? d : undefined}>
                 {hours.map(h => (
                   <button key={h} type="button" tabIndex={-1} className="slot" data-testid={`slot-${d}-${h}`}
                     style={{top: scale.y(h * 60), height: scale.hourHeight}} aria-label={`${shortDate(d)} ${h}시 추가`} disabled={!ready}
@@ -325,6 +345,8 @@ export function Timeline(props: Props) {
               </div>
             );
           })}
+          </div>
+          </div>
         </div>
       </div>
     </div>

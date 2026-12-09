@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {blank, progressByDate, progressLevel, rangeProgress, rangeTitle, shiftAnchor, streaks, visibleDates, yearDates, type Item} from '../src/domain';
-import {endSwipe, idleSwipe, stepSwipe, SWIPE_QUIET} from '../src/swipe';
+import {idleGesture, lockAxis, rubber, snapTarget, SWIPE_MIN, SWIPE_QUIET} from '../src/swipe';
 
 const task = (date: string, done: boolean, extra: Partial<Item> = {}): Item => ({...blank(date), title: '샘플', kind: 'task', done, ...extra});
 
@@ -35,36 +35,28 @@ test('year view covers leap years and moves one year at a time', () => {
   assert.equal(rangeTitle('year', '2026-06-15'), '2026년');
 });
 
-test('a swipe moves as many steps as it travelled, rounded, and can come back', () => {
-  const s = idleSwipe(), unit = 100;
-  const moves: number[] = [];
-  const feed = (dx: number, t: number) => { const r = stepSwipe(s, dx, 0, t, unit); if (r.type === 'track' && r.move) moves.push(r.move); };
-  // Fingers moving left (deltaX > 0): the first step comes at half a unit.
-  feed(30, 0); assert.deepEqual(moves, []);
-  feed(30, 16); assert.deepEqual(moves, [1]);
-  // A long swipe and its momentum keep going, one step per unit.
-  for (let t = 32; t <= 32 + 16 * 9; t += 16) feed(30, t);
-  assert.equal(s.steps, 4); // 360px → 4 steps
-  // Reversing in the same gesture walks back.
-  for (let t = 200; t <= 200 + 16 * 4; t += 16) feed(-40, t);
-  assert.equal(s.steps, 2);
-  assert.equal(moves.reduce((a, b) => a + b, 0), 2);
-  assert.equal(endSwipe(s), 0, 'a gesture that already moved adds nothing at the end');
-  // Fingers moving right (deltaX < 0) go back, starting a new gesture after a pause.
-  const r = stepSwipe(s, -60, 0, 1000 + SWIPE_QUIET, unit);
-  assert.ok(r.type === 'track' && r.move === -1);
+test('a swipe settles on the nearest day, and a light one still moves one day', () => {
+  const col = 180;
+  assert.equal(snapTarget(30, col), 0, 'a brush of the fingers springs back');
+  assert.equal(snapTarget(SWIPE_MIN, col), 1, 'a light swipe moves one day');
+  assert.equal(snapTarget(-SWIPE_MIN, col), -1);
+  assert.equal(snapTarget(col * 3.4, col), 3, 'a long swipe moves as far as it went');
+  assert.equal(snapTarget(col * 3.6, col), 4);
+  assert.equal(snapTarget(-col * 6.2, col), -6);
+  // 주간 settles on whole weeks, at least one.
+  assert.equal(snapTarget(col * 2, col, 7), 7);
+  assert.equal(snapTarget(col * 11, col, 7), 14);
+  assert.equal(snapTarget(-col * 2, col, 7), -7);
+  // A swipe that began mid-glide toward day 1 and came back near 0 lands on 0, not −1.
+  assert.equal(snapTarget(-60, col, 1, 1), 0);
+  assert.equal(snapTarget(col + 50, col, 1, 1), 2, 'a light swipe from day 1 moves on to day 2');
 });
 
-test('a short deliberate swipe still moves one step; vertical scrolling never does', () => {
-  const s = idleSwipe();
-  stepSwipe(s, 20, 0, 0, 200);
-  stepSwipe(s, 20, 0, 16, 200);
-  assert.equal(s.steps, 0);
-  assert.equal(endSwipe(s), 1);
-  stepSwipe(s, -10, 0, 0, 200);
-  assert.equal(endSwipe(s), 0, 'a tiny touch does not move');
-  const v = idleSwipe();
-  assert.equal(stepSwipe(v, 2, 40, 0, 100).type, 'ignore');
-  for (let t = 16; t < 300; t += 16) assert.equal(stepSwipe(v, 30, 10, t, 100).type, 'ignore');
-  assert.equal(endSwipe(v), 0);
+test('a gesture keeps the axis it started with until the fingers rest', () => {
+  const g = idleGesture();
+  assert.equal(lockAxis(g, 2, 40, 0), 'y');
+  for (let t = 16; t < 300; t += 16) assert.equal(lockAxis(g, 30, 10, t), 'y', 'sideways drift while scrolling never swipes');
+  assert.equal(lockAxis(g, 30, 2, 300 + SWIPE_QUIET + 1), 'x');
+  assert.equal(lockAxis(g, 2, 30, 320), 'x');
+  assert.ok(Math.abs(rubber(10000)) <= 72 && rubber(-40) < 0);
 });

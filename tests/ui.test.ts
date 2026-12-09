@@ -146,23 +146,29 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   await waitFor(() => assert.ok(find('샘플 끌어 만든 일정')));
   assert.deepEqual([find('샘플 끌어 만든 일정').date, find('샘플 끌어 만든 일정').time, find('샘플 끌어 만든 일정').duration], [day, '13:00', 120]);
 
-  // A two-finger swipe moves by as far as it travelled: fingers left goes forward, right goes back.
+  // A two-finger swipe slides the days with the fingers and settles on the nearest day:
+  // fingers left goes forward, fingers right goes back, a long swipe goes further.
   const heading = () => ui.getByRole('heading', {level: 1}).textContent;
   fireEvent.keyDown(document.body, {key: '1', code: 'Digit1', metaKey: true});
   fireEvent.keyDown(document.body, {key: 't', code: 'KeyT', metaKey: true});
-  const todayTitle = heading();
+  await waitFor(() => assert.equal(heading(), longDate(t)));
   const calendar = ui.getByRole('region', {name: '일정'});
-  const pause = () => new Promise(r => setTimeout(r, 220)); // one gesture ends after a short quiet
-  fireEvent.wheel(calendar, {deltaX: 70, deltaY: 0});
-  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 1))));
-  fireEvent.wheel(calendar, {deltaX: 220, deltaY: 0});
-  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 3))));
-  await pause();
-  fireEvent.wheel(calendar, {deltaX: -330, deltaY: 0});
-  await waitFor(() => assert.equal(heading(), todayTitle));
-  await pause();
+  // jsdom has no layout, so one day column counts as 700px here.
+  fireEvent.wheel(calendar, {deltaX: 60, deltaY: 0});
+  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 1))), {timeout: 2000});
+  fireEvent.wheel(calendar, {deltaX: 700 * 2.2, deltaY: 0});
+  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 3))), {timeout: 2000});
+  fireEvent.wheel(calendar, {deltaX: -700 * 3, deltaY: 0});
+  await waitFor(() => assert.equal(heading(), longDate(t)), {timeout: 2000});
+  await new Promise(r => setTimeout(r, 200));
   fireEvent.wheel(calendar, {deltaX: 0, deltaY: 120});
-  assert.equal(heading(), todayTitle);
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(heading(), longDate(t));
+  // The next and previous buttons glide the same way.
+  fireEvent.click(ui.getByRole('button', {name: '다음 날'}));
+  await waitFor(() => assert.equal(heading(), longDate(addDays(t, 1))), {timeout: 2000});
+  fireEvent.keyDown(document.body, {key: 't', code: 'KeyT', metaKey: true});
+  await waitFor(() => assert.equal(heading(), longDate(t)), {timeout: 2000});
 
   // Completion rate shows in the header, day headers, month cells and the year grass.
   fireEvent.click(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));

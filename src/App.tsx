@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, endTime, koreanTime, modeLabels, overlaps, rangeProgress, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, datesTitle, endTime, mondayOf, koreanTime, modeLabels, overlaps, rangeProgress, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {applyDrafts, needsReview, planInput, type Draft} from './commands';
@@ -153,7 +153,10 @@ export function App() {
   const fold = useMemo(() => ({start: prefs.foldStart, end: prefs.foldEnd, folded: prefs.folded}), [prefs.foldStart, prefs.foldEnd, prefs.folded]);
   const scale = useMemo(() => makeScale(prefs.hourHeight, fold), [prefs.hourHeight, fold]);
   const drag = useDrag({scale, busy, onCommit: moveCommit});
-  const dates = visibleDates(mode, anchor);
+  // While a swipe slides the timetable, `shift` days are added on top of the anchor.
+  const [shift, setShift] = useState(0);
+  const dates = visibleDates(mode, anchor).map(d => shift && isTimeline(mode) ? addDays(d, shift) : d);
+  const title = shift && isTimeline(mode) ? datesTitle(dates) : rangeTitle(mode, anchor);
   const progress = rangeProgress(items, mode === 'month' ? dates.filter(d => d.startsWith(anchor.slice(0, 7))) : dates);
 
   // Month and year views keep their anchor on the 1st or any day; leaving the
@@ -164,6 +167,7 @@ export function App() {
     const current = (mode === 'month' && anchor.slice(0, 7) === t.slice(0, 7)) || (mode === 'year' && anchor.slice(0, 4) === t.slice(0, 4));
     const base = current ? t : mode === 'year' && next !== 'month' ? anchor.slice(0, 4) + '-01-01' : anchor;
     setAnchor(base);
+    setShift(0);
     if (next === 'agenda') setAgendaFocus(base);
     setModeState(next);
     setOptionsOpen(false);
@@ -172,7 +176,11 @@ export function App() {
   const paneRef = useRef<HTMLDivElement>(null);
   const calendarRef = useRef<HTMLElement>(null);
 
+  const PAGE_DAYS: Partial<Record<CalendarMode, number>> = {day: 1, '5day': 5, week: 7};
+
   function navigate(direction: number) {
+    // The timetable glides column by column, the same way a swipe settles.
+    if (isTimeline(mode)) { swipe.animateBy(direction * PAGE_DAYS[mode]!); return; }
     const next = shiftAnchor(mode, anchor, direction);
     setAnchor(next);
     setAgendaFocus(next);
@@ -181,8 +189,16 @@ export function App() {
 
   function goToday() {
     const t = today();
-    if (!visibleDates(mode, anchor).includes(t)) slideIn(paneRef.current, t > anchor ? 1 : -1);
+    if (isTimeline(mode)) {
+      // Counted from where the timetable is heading, so 오늘 works mid-glide too.
+      const start = mode === 'week' ? mondayOf : (d: string) => d;
+      const days = Math.round((Date.parse(start(t)) - Date.parse(start(anchor))) / 86400000) - swipe.target();
+      if (!days) return;
+      if (Math.abs(days) <= 2 * dates.length) { swipe.animateBy(days); return; }
+    } else if (visibleDates(mode, anchor).includes(t)) { setAgendaFocus(t); return; }
+    slideIn(paneRef.current, t > anchor ? 1 : -1);
     setAnchor(t);
+    setShift(0);
     setAgendaFocus(t);
   }
 
@@ -192,18 +208,24 @@ export function App() {
     setModeState('agenda');
   }
 
-  // A swipe moves by days in the free-standing views (일간, 5일, 아젠다) and by
-  // whole weeks, months or years where the view is tied to the calendar.
-  const byDay = mode === 'day' || mode === '5day' || mode === 'agenda';
-  const stepWord = byDay ? '일' : {week: '주', month: '달', year: '년'}[mode as 'week' | 'month' | 'year'];
-  function moveBy(steps: number) {
-    const shift = (a: string) => byDay ? addDays(a, steps) : shiftAnchor(mode, a, steps);
-    setAnchor(shift);
-    setAgendaFocus(shift);
-  }
-  useSwipe({
+  // The timetable follows the fingers day by day and settles on a day (a week in 주간).
+  // 아젠다 moves by days, 월간 and 연간 by months and years, as far as the swipe went.
+  const stepWord = mode === 'week' ? '주' : mode === 'month' ? '달' : mode === 'year' ? '년' : '일';
+  const swipe = useSwipe({
     area: calendarRef, enabled: section === 'calendar' && !editing && !drag.view && !optionsOpen,
-    unit: byDay ? 110 : 200, onMove: moveBy,
+    continuous: isTimeline(mode), stride: mode === 'week' ? 7 : 1, shift,
+    unit: () => {
+      if (!isTimeline(mode)) return mode === 'agenda' ? 110 : 200;
+      const view = calendarRef.current?.querySelector<HTMLElement>('.tl-body .tl-viewport');
+      return (view?.clientWidth || 700) / dates.length;
+    },
+    onShift: setShift,
+    onCommit: steps => {
+      const move = (a: string) => isTimeline(mode) || mode === 'agenda' ? addDays(a, steps) : shiftAnchor(mode, a, steps);
+      setAnchor(move);
+      setAgendaFocus(move);
+      setShift(0);
+    },
     label: steps => `${Math.abs(steps)}${stepWord} ${steps > 0 ? '뒤' : '전'}`,
   });
 
@@ -343,7 +365,7 @@ export function App() {
 
   const sharedDates = section === 'calendar' ? dates.filter(d => mode !== 'month' || d.startsWith(anchor.slice(0, 7))) : [today()];
   const sharedItems = items.filter(x => x.date && sharedDates.includes(x.date));
-  const shareLabel = `${section === 'calendar' ? rangeTitle(mode, anchor) : '오늘'} 일정 ${sharedItems.length}개`;
+  const shareLabel = `${section === 'calendar' ? title : '오늘'} 일정 ${sharedItems.length}개`;
 
   async function askModel(input: string) {
     const desktop = window.daru;
@@ -458,7 +480,7 @@ export function App() {
 
   const header = (
     <header className="cal-head">
-      <h1 className="cal-title" aria-live="polite">{rangeTitle(mode, anchor)}</h1>
+      <h1 className="cal-title" aria-live="polite">{title}</h1>
       {progress.total > 0 && (
         <span className="cal-rate" title={`이 기간 할 일 ${progress.total}개 중 ${progress.done}개 완료`}
           aria-label={`완료율 ${progress.rate}%, 할 일 ${progress.total}개 중 ${progress.done}개 완료`}>
@@ -546,7 +568,7 @@ export function App() {
             <div className="swipe-hint swipe-next" aria-hidden="true"><span /><Icon name="right" size={16} /></div>
             <div className="cal-pane" ref={paneRef} data-swipe-pane="">
             {isTimeline(mode) && (
-              <Timeline dates={dates} items={items} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
+              <Timeline dates={dates} buffer={2} items={items} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
                 onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openAgenda}
                 onNudge={(next, before) => {
                   moveCommit(next, before);

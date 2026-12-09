@@ -101,7 +101,7 @@ else app.whenReady().then(async () => {
 
   function create() {
     win = new BrowserWindow({
-      width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '다루',
+      width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '다루', backgroundColor: '#121317',
       webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true},
     });
     win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));

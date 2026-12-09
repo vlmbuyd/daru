@@ -346,6 +346,11 @@ function mix(hex: string, target: number[], amount: number) {
   return '#' + rgb.map((v, i) => Math.round(v + (target[i] - v) * amount).toString(16).padStart(2, '0')).join('');
 }
 
+/** On the dark glass: a deep tinted background, light tinted text and the color as border. */
+export function toneDark(hex: string) {
+  return {bg: mix(hex, [30, 32, 38], 0.6), text: mix(hex, [255, 255, 255], 0.62), border: hex};
+}
+
 /** A soft background, readable dark text and a border for one category color. */
 export function tone(hex: string) {
   return {bg: mix(hex, [255, 255, 255], 0.8), text: mix(hex, [28, 30, 34], 0.58), border: hex};
@@ -406,7 +411,11 @@ export function shiftAnchor(mode: CalendarMode, anchor: string, direction: numbe
 export function rangeTitle(mode: CalendarMode, anchor: string) {
   if (mode === 'month') return `${anchor.slice(0, 4)}년 ${Number(anchor.slice(5, 7))}월`;
   if (mode === 'year') return `${anchor.slice(0, 4)}년`;
-  const dates = visibleDates(mode, anchor);
+  return datesTitle(visibleDates(mode, anchor));
+}
+
+/** 12월 9일 – 13일 style title for any run of dates. */
+export function datesTitle(dates: string[]) {
   const first = dates[0], last = dates[dates.length - 1];
   if (first === last) return longDate(first);
   const tail = first.slice(0, 7) === last.slice(0, 7) ? `${Number(last.slice(8))}일` : shortDate(last);

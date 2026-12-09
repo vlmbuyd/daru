@@ -1,60 +1,47 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
 
 /**
  * Two-finger horizontal swipes on a trackpad arrive as wheel events with deltaX.
  * With macOS natural scrolling, fingers moving right give deltaX < 0 (go back),
- * fingers moving left give deltaX > 0 (go forward), like turning pages.
+ * fingers moving left give deltaX > 0 (go forward).
  *
- * The distance decides how far to go: every `unit` pixels moves one step (a day,
- * a week, a month or a year), rounded, so a light swipe moves one step and a long
- * swipe with its momentum moves as many steps as it travelled. Reversing in the
- * middle of a gesture steps back again.
+ * In the timetable the day columns follow the fingers one to one, momentum
+ * included, so the speed of the trackpad is the speed of the calendar. When the
+ * fingers stop, the columns glide to the nearest day (or week in 주간). Other
+ * views lean with the fingers and turn as many pages as the swipe travelled.
  */
-export const SWIPE_QUIET = 160;
-/** A swipe that ends before its first step still moves one step if it went this far. */
-export const SWIPE_MIN = 36;
-/** How far the content leans toward the fingers between two steps. */
-const LEAN = 44;
+export const SWIPE_QUIET = 140;
+/** A swipe this long always moves at least one step, so a light flick never springs back. */
+export const SWIPE_MIN = 40;
 
-export type SwipeState = {
-  axis: 'none' | 'x' | 'y';
-  total: number;
-  /** Steps already taken in this gesture, signed. */
-  steps: number;
-  last: number;
-};
+export type Gesture = {axis: 'none' | 'x' | 'y'; last: number};
+export const idleGesture = (): Gesture => ({axis: 'none', last: -Infinity});
 
-export type SwipeStep =
-  | {type: 'ignore'}
-  | {type: 'track'; move: number; steps: number; offset: number; progress: number};
-
-export const idleSwipe = (): SwipeState => ({axis: 'none', total: 0, steps: 0, last: -Infinity});
-
-/** Feeds one wheel event into the gesture; `move` is how many steps to take now. */
-export function stepSwipe(state: SwipeState, dx: number, dy: number, time: number, unit: number): SwipeStep {
-  if (time - state.last > SWIPE_QUIET) Object.assign(state, idleSwipe());
-  state.last = time;
-  if (state.axis === 'none') {
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return {type: 'ignore'};
-    state.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-  }
-  if (state.axis !== 'x') return {type: 'ignore'};
-  state.total += dx;
-  const steps = Math.sign(state.total) * Math.floor(Math.abs(state.total) / unit + 0.5);
-  const move = steps - state.steps;
-  state.steps = steps;
-  const rest = state.total / unit - steps; // −0.5 … 0.5 between two steps
-  return {type: 'track', move, steps, offset: -rest * LEAN, progress: Math.min(1, Math.abs(state.total) / (unit / 2))};
+/** Locks one gesture to an axis from its first event; a pause starts a new gesture. */
+export function lockAxis(g: Gesture, dx: number, dy: number, time: number) {
+  if (time - g.last > SWIPE_QUIET) g.axis = 'none';
+  g.last = time;
+  if (g.axis === 'none' && (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5)) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  return g.axis;
 }
 
-/** When a gesture ends without any step, a deliberate short swipe still moves one. */
-export function endSwipe(state: SwipeState) {
-  const extra = state.axis === 'x' && state.steps === 0 && Math.abs(state.total) >= SWIPE_MIN ? Math.sign(state.total) : 0;
-  Object.assign(state, idleSwipe());
-  return extra;
+/**
+ * Where a swipe settles, in units of `unit` px rounded to `stride` units. `from` is
+ * where this gesture began; a swipe that would land back there but travelled at
+ * least SWIPE_MIN goes one stride on, so a light flick never springs back.
+ */
+export function snapTarget(distance: number, unit: number, stride = 1, from = 0) {
+  const n = Math.round(distance / unit / stride) * stride;
+  const moved = distance - from * unit;
+  if (n === from && Math.abs(moved) >= SWIPE_MIN) return from + Math.sign(moved) * stride;
+  return n || 0; // never −0
 }
+
+/** Content leans toward the fingers with growing resistance, up to `limit` px. */
+export const rubber = (distance: number, limit = 72) => Math.sign(distance) * limit * (1 - Math.exp(-Math.abs(distance) / (limit * 1.8)));
 
 const reduceMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /** Something under the pointer that scrolls sideways on its own keeps the gesture. */
 function scrollsSideways(target: EventTarget | null, stop: HTMLElement) {
@@ -64,81 +51,172 @@ function scrollsSideways(target: EventTarget | null, stop: HTMLElement) {
   return false;
 }
 
-/** Plays the page-turn: the new page comes in from the side it was pulled from. */
-export function slideIn(pane: HTMLElement | null, direction: number, distance = 36) {
+/** A soft page-turn for views that do not scroll continuously. */
+export function slideIn(pane: HTMLElement | null, direction: number, distance = 28) {
   pane?.style.removeProperty('transform');
   if (!pane || typeof pane.animate !== 'function' || reduceMotion()) return;
   pane.animate(
-    [{transform: `translateX(${direction * distance}px)`, opacity: 0.35}, {transform: 'translateX(0)', opacity: 1}],
-    {duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)'},
+    [{transform: `translateX(${direction * distance}px)`, opacity: 0.5}, {transform: 'translateX(0)', opacity: 1}],
+    {duration: 320, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)'},
   );
 }
 
 type Options = {
-  /** The area that listens; its child with [data-swipe-pane] leans with the fingers. */
+  /** The area that listens; it carries --swipe-x for the timetable strips. */
   area: React.RefObject<HTMLElement | null>;
   enabled: boolean;
-  /** Pixels of swipe for one step. */
-  unit: number;
-  /** Moves by this many steps, negative for back. */
-  onMove: (steps: number) => void;
-  /** What the side hint says for the steps taken so far, e.g. "3일 뒤". */
+  /** Timetable: columns follow the fingers. Otherwise the [data-swipe-pane] leans. */
+  continuous: boolean;
+  /** Pixels per day column (continuous) or per step (other views). */
+  unit: () => number;
+  /** Days per step when settling: 7 in 주간, else 1. */
+  stride: number;
+  /** Days the timetable currently shows beyond its anchor while moving. */
+  shift: number;
+  onShift: (days: number) => void;
+  /** Settles the move: days (continuous) or steps (other views) from the anchor. */
+  onCommit: (steps: number) => void;
+  /** The side hint, e.g. "3일 뒤", for steps counted in strides. */
   label: (steps: number) => string;
 };
 
-export function useSwipe({area, enabled, unit, onMove, label}: Options) {
-  const latest = useRef({enabled, unit, onMove, label});
-  latest.current = {enabled, unit, onMove, label};
+export function useSwipe(options: Options) {
+  const latest = useRef(options);
+  latest.current = options;
+  const api = useRef({apply: () => {}, animateBy: (_steps: number) => {}, target: (): number => 0});
 
-  // Listens on the document so the area can mount and unmount (switching to 통계 and back).
   useEffect(() => {
-    const state = idleSwipe();
-    let settle = 0;
+    const gesture = idleGesture();
+    let distance = 0;     // px travelled since the anchor, forward positive
+    let requested = 0;    // days asked of the timetable so far
+    let unit = 0;
+    let aim = 0;          // days the current glide is heading to
+    let origin = 0;       // where the current gesture began, in days
+    let frame = 0, settle = 0;
     let root: HTMLElement | null = null;
     const pane = () => root?.querySelector<HTMLElement>('[data-swipe-pane]') ?? null;
-    const show = (offset: number, progress: number, direction: number, steps: number) => {
+
+    const apply = () => {
+      const o = latest.current;
       if (!root?.isConnected) return;
-      const p = pane();
-      if (p && !reduceMotion()) p.style.transform = offset ? `translateX(${offset}px)` : '';
-      root.style.setProperty('--swipe', String(progress));
-      root.dataset.swipe = progress ? (direction > 0 ? 'next' : 'prev') : '';
-      root.classList.toggle('swipe-ready', steps !== 0);
-      const text = root.querySelector(`.swipe-${direction > 0 ? 'next' : 'prev'} span`);
-      if (text && direction) text.textContent = latest.current.label(steps || direction);
-    };
-    const finish = () => {
-      const p = pane();
-      const from = p?.style.transform;
-      const extra = endSwipe(state);
-      show(0, 0, 0, 0);
-      if (extra) {
-        latest.current.onMove(extra);
-        slideIn(p, extra, 24);
-      } else if (p && from && typeof p.animate === 'function' && !reduceMotion()) {
-        p.animate([{transform: from}, {transform: 'translateX(0)'}], {duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)'});
+      if (o.continuous) root.style.setProperty('--swipe-x', `${-(distance - o.shift * unit)}px`);
+      else {
+        const p = pane();
+        if (p && !reduceMotion()) p.style.transform = distance ? `translateX(${rubber(-distance)}px)` : '';
       }
     };
+    const hint = (show: boolean) => {
+      const o = latest.current;
+      if (!root?.isConnected) return;
+      if (!show || !distance) {
+        root.dataset.swipe = '';
+        root.classList.remove('swipe-ready');
+        return;
+      }
+      const stride = o.continuous ? o.stride : 1;
+      const steps = (snapTarget(distance, unit, stride, origin) - origin) / stride;
+      const side = distance > 0 ? 'next' : 'prev';
+      root.dataset.swipe = side;
+      root.style.setProperty('--swipe', String(Math.min(1, Math.abs(distance) / SWIPE_MIN)));
+      root.classList.toggle('swipe-ready', steps !== 0);
+      const text = root.querySelector(`.swipe-${side} span`);
+      if (text) text.textContent = o.label(steps || Math.sign(distance));
+    };
+    const follow = () => {
+      const k = Math.round(distance / unit);
+      if (latest.current.continuous && k !== requested) {
+        requested = k;
+        latest.current.onShift(k);
+      }
+      apply();
+    };
+    const stop = () => { window.cancelAnimationFrame(frame); frame = 0; };
+    const done = (steps: number) => {
+      distance = 0;
+      requested = 0;
+      hint(false);
+      const o = latest.current;
+      if (o.continuous) {
+        if (steps) o.onCommit(steps); // the anchor moves and the shift returns to 0 in one render
+        else { o.onShift(0); apply(); }
+      } else if (steps) {
+        o.onCommit(steps);
+        slideIn(pane(), Math.sign(steps));
+      } else {
+        const p = pane(), from = p?.style.transform;
+        apply();
+        if (p && from && typeof p.animate === 'function' && !reduceMotion())
+          p.animate([{transform: from}, {transform: 'translateX(0)'}], {duration: 240, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)'});
+      }
+    };
+    /** Glides the columns to `steps` days from the anchor, then settles there. */
+    const glide = (steps: number) => {
+      stop();
+      aim = steps;
+      const from = distance, to = steps * unit;
+      const duration = reduceMotion() ? 0 : Math.min(460, 220 + Math.abs(to - from) * 0.22);
+      const start = performance.now();
+      const tick = () => {
+        const t = duration ? Math.min(1, Math.max(0, (performance.now() - start) / duration)) : 1;
+        distance = from + (to - from) * easeOut(t);
+        follow();
+        if (t < 1) frame = window.requestAnimationFrame(tick);
+        else { frame = 0; done(steps); }
+      };
+      frame = window.requestAnimationFrame(tick);
+    };
+    const end = () => {
+      const o = latest.current;
+      const steps = snapTarget(distance, unit, o.continuous ? o.stride : 1, origin);
+      if (o.continuous) glide(steps);
+      else done(steps);
+    };
+    const measure = () => {
+      root = latest.current.area.current;
+      unit = Math.max(1, latest.current.unit());
+    };
+
     const wheel = (e: WheelEvent) => {
-      root = area.current;
+      const area = latest.current.area.current;
       const target = e.target as Node | null;
-      if (!root || !target || !root.contains(target)) return;
+      if (!area || !target || !area.contains(target)) return;
       // Pinch zoom (ctrl+wheel) and ⌘-scroll keep their own meaning.
       if (e.ctrlKey || e.metaKey || !latest.current.enabled) return;
-      if (state.axis === 'none' && scrollsSideways(e.target, root)) return;
-      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? root.clientWidth : 1;
-      const step = stepSwipe(state, e.deltaX * scale, e.deltaY * scale, e.timeStamp || performance.now(), latest.current.unit);
-      if (state.axis !== 'x') return;
+      if (gesture.axis === 'none' && performance.now() - gesture.last > SWIPE_QUIET && scrollsSideways(e.target, area)) return;
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area.clientWidth : 1;
+      const dx = e.deltaX * scale;
+      const fresh = performance.now() - gesture.last > SWIPE_QUIET;
+      if (lockAxis(gesture, dx, e.deltaY * scale, performance.now()) !== 'x') return;
       e.preventDefault();
+      if (!distance && !frame) measure();
+      if (fresh) origin = frame ? aim : Math.round(distance / unit);
+      stop(); // a new swipe catches the columns mid-glide
+      distance += dx;
+      follow();
+      hint(true);
       window.clearTimeout(settle);
-      if (step.type !== 'track') return;
-      if (step.move) latest.current.onMove(step.move);
-      show(step.offset, step.progress, Math.sign(state.total), step.steps);
-      settle = window.setTimeout(finish, SWIPE_QUIET);
+      settle = window.setTimeout(end, SWIPE_QUIET);
+    };
+
+    api.current.apply = apply;
+    // Days from the anchor where the timetable is heading (mid-glide) or resting.
+    api.current.target = () => frame ? aim : unit ? Math.round(distance / unit) : 0;
+    // Buttons and arrow keys glide the same way a swipe settles; pressing again mid-glide adds on.
+    api.current.animateBy = (steps: number) => {
+      window.clearTimeout(settle);
+      if (!frame && !distance) measure();
+      glide((frame ? aim : Math.round(distance / unit)) + steps);
     };
     document.addEventListener('wheel', wheel, {passive: false});
     return () => {
       document.removeEventListener('wheel', wheel);
       window.clearTimeout(settle);
+      stop();
     };
-  }, [area]);
+  }, []);
+
+  // Once React has drawn the new shift, place the strip so nothing jumps.
+  useLayoutEffect(() => api.current.apply(), [options.shift, options.continuous]);
+
+  return api.current;
 }
