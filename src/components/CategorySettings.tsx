@@ -10,7 +10,7 @@ type Props = {
   busy: boolean;
 };
 type Draft = {key: string; name: string; color: string};
-const swatches = {
+export const swatches = {
   파랑: categories.공부, 보라: categories.취업, 분홍: '#D381A0', 산호색: '#D68671', 노랑: '#CEAC61',
   초록: categories.프로젝트, 하늘색: '#66B1C6', 베이지: categories['생활·식사'], 회색: categories.미분류,
 };

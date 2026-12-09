@@ -30,6 +30,7 @@ export function quickCommand(items: Item[], text: string): QuickResult {
   const parsed = parse(input, today(), input.includes('#') ? inputCategoryLabels() : {});
   if (parsed.warnings.length) return unchanged(parsed.warnings[0] + ' 명확한 날짜·시간으로 다시 입력해 주세요.');
   if (overlaps(parsed.item, items)) return unchanged('같은 시간의 일정이 있어요. 다른 시간으로 입력하거나 시간표에서 확인해 주세요.');
+  parsed.item.category ??= classify(parsed.item.title, items);
   const next = [...items, parsed.item];
   validate(next);
   return {items: next, reply: '저장했어요.', changed: true};

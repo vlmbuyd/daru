@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {addDays, koreanTime, nowMinutes, today} from '../domain';
 import {ACTIONS, describeSchedule, nextRun, type Routine, type RoutineAction} from '../profile';
 import {useProfile} from '../useProfile';
+import {isMorningTime, type Prefs} from '../prefs';
 import {Icon} from './Icon';
 import {dailyKeys, dailyLabels, SLEEP_CHECK, validSlot, type DailyKey, type DailySettings} from '../daily';
 
@@ -34,8 +35,46 @@ function Switch({on, label, onChange, disabled}: {on: boolean; label: string; on
   );
 }
 
+type Props = {
+  onRun: (r: Routine) => void;
+  morning?: Prefs['morning'];
+  onMorningChange?: (pref: Prefs['morning']) => void;
+  onMorningOpen?: () => void;
+};
+
+function MorningSettings({morning, onMorningChange, onMorningOpen}: Omit<Props, 'onRun'>) {
+  if (!morning) return null;
+  const {enabled, mode, time} = morning;
+  const disabled = !enabled || !onMorningChange;
+  const change = (patch: Partial<Prefs['morning']>) => onMorningChange?.({...morning, ...patch});
+  return <section className="morning-settings" aria-label="아침 브리핑">
+    <div className="morning-row">
+      <h2>아침 브리핑</h2>
+      {onMorningOpen && <button type="button" className="ghost small" onClick={onMorningOpen}>지금 열기</button>}
+    </div>
+    <div className="routine-list morning-card">
+      <div className="morning-row">
+        <strong>브리핑 창 자동으로 열기</strong>
+        <Switch label="아침 브리핑 창 자동으로 열기" on={enabled} disabled={!onMorningChange} onChange={value => change({enabled: value})} />
+      </div>
+      <div className="morning-options" role="radiogroup" aria-label="아침 브리핑을 여는 시점">
+        <label><input type="radio" name="morning-mode" disabled={disabled} checked={mode === 'first'}
+          onChange={() => change({mode: 'first'})} />처음 사용할 때</label>
+        <label><input type="radio" name="morning-mode" disabled={disabled} checked={mode === 'time'}
+          onChange={() => change({mode: 'time'})} />시간 지정</label>
+        {mode === 'time' && <input type="time" step={60} aria-label="아침 브리핑 시간" value={time} disabled={disabled}
+          onChange={e => { if (isMorningTime(e.target.value)) change({time: e.target.value}); }} />}
+      </div>
+      <p className="muted">{!enabled ? '자동으로 열지 않아도 ‘지금 열기’로 브리핑을 볼 수 있어요.'
+        : mode === 'first' ? '오전 5시 이후 다루를 처음 사용할 때 하루 한 번 열려요.'
+        : `매일 ${koreanTime(time)}에 한 번 열려요. 다루를 더 늦게 켠 날에는 앱을 시작할 때 열려요.`}</p>
+    </div>
+    <p className="muted">채팅으로 받는 브리핑은 아래 ‘채팅 알림’에서 따로 설정해요.</p>
+  </section>;
+}
+
 /** Routines: when Daru speaks first, sends a notification, or prepares a request. */
-export function RoutinesView({onRun}: {onRun: (r: Routine) => void}) {
+export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: Props) {
   const {profile, save: write, ready} = useProfile();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -107,10 +146,11 @@ export function RoutinesView({onRun}: {onRun: (r: Routine) => void}) {
           </button>
         </header>
         {saveError && <p className="error-text" role="alert">루틴을 저장하지 못했어요. 다시 시도해 주세요.</p>}
+        <MorningSettings morning={morning} onMorningChange={onMorningChange} onMorningOpen={onMorningOpen} />
         {ready && (
           <section className="daily-settings" aria-label="매일 반복할 일정">
             <h2>매일 반복할 일정</h2>
-            <p className="muted">하루, 5일, 주간 보기에 표시해요. 시간표에서 바꾸거나 삭제하면 그날에만 적용돼요.</p>
+            <p className="muted">오늘부터 일요일까지 시간표에 표시하고, 월요일마다 새 주의 일정을 채워요. 시간표에서 바꾸거나 삭제하면 그날에만 적용돼요.</p>
             <ul className="routine-list">
               {dailyKeys.map(key => {
                 const slot = slots[key], label = dailyLabels[key];

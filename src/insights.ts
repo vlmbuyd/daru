@@ -7,7 +7,7 @@ import {isNightSleep, wokeAtMidnight} from './daily';
  */
 export type Entry = {date: string; start: number | null; minutes: number; category: string; title: string; sleep: boolean};
 
-export const FOCUS = ['공부', '프로젝트', '취업', '미분류'] as const;
+export const FOCUS = ['공부', '프로젝트', '회의', '취업', '미분류'] as const;
 const SLEEP = /취침|수면|낮잠|^잠$|잠자기|^밤잠$/;
 
 export const isSleep = (title: string) => SLEEP.test(title);

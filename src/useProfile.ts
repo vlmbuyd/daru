@@ -6,7 +6,7 @@ import {rememberUndo} from './undo';
 // Timer firings and memory refreshes are not edits. Keep the latest notification
 // timestamps even when undoing a change to a routine.
 function trackProfile(before: Profile, after: Profile, saved: Promise<boolean>) {
-  const keys = ['name', 'daily', 'memory', 'hidden', 'routines', 'learnedAt'] as const;
+  const keys = ['name', 'replyGuidance', 'daily', 'memory', 'hidden', 'routines', 'learnedAt'] as const;
   const snapshot = (p: Profile, key: typeof keys[number]) => JSON.stringify(key === 'routines'
     ? p.routines.map(({lastRun, ...settings}) => settings) : p[key]);
   const changed = keys.filter(k => snapshot(before, k) !== snapshot(after, k));

@@ -15,8 +15,48 @@ const day = '2026-12-09', tomorrow = '2026-12-10', yesterday = '2026-12-08';
 const message = (text: string): ChatEntry => ({id:'1', role:'agent', text, at: Date.parse(day + 'T07:45:00+09:00')});
 const history = [{...message(SLEEP_QUESTION), routine: `sleep-check@${day} 07:30`, proactive: true}];
 
+test('show only the rest of this Monday–Sunday week, even across New Year or a split night', () => {
+  const profile = emptyProfile();
+  const saturday = '2027-01-02', sunday = '2027-01-03', monday = '2027-01-04';
+  const dates = ['2026-12-31', '2027-01-01', saturday, sunday, monday, '2027-01-10', '2027-01-11'];
+  const current = dailyItems([], profile, dates, saturday);
+  assert.deepEqual(current.map(x => x.title), ['취침', '점심 식사', '저녁 식사', '취침', '점심 식사', '저녁 식사']);
+  assert.deepEqual([...new Set(current.map(x => x.date))], [saturday, sunday]);
+  assert.equal(cleanProfile({daily:{slots:{breakfast:{start:'08:00',end:'08:30'}}}}).daily.slots.breakfast.on, false);
+  profile.daily.slots.breakfast.on = true;
+  profile.daily.slots.sleep.start = '23:30';
+  const enabled = cleanProfile(profile);
+  const night = dailyItems(current, enabled, dates, sunday);
+  assert.deepEqual(night.map(x => x.id), ['bed','sleep','breakfast','lunch','dinner'].map(k => `daily:${sunday}:${k}`));
+  const next = dailyItems(night, enabled, dates, monday);
+  assert.deepEqual([...new Set(next.map(x => x.date))], [monday, '2027-01-10']);
+  assert.equal(next.length, 10);
+  assert.deepEqual(dailyItems(next, enabled, dates, monday), next);
+});
+
+test('rebuild stale plans without reviving skipped occurrences or removing edits, completions, appointments or repeats', () => {
+  const profile = emptyProfile(), monday = '2026-12-14', tuesday = '2026-12-15';
+  const plans = dailyItems([], profile, [monday, tuesday], monday);
+  const [sleep, lunch, dinner, , , tueDinner] = plans;
+  const edited = {...sleep, time: '01:00', updatedAt: '2026-12-09T09:00:00Z'};
+  const done = {...lunch, done: true};
+  const social = {...dinner, title: '민지와 저녁 식사'};
+  const own = {...tueDinner, id: 'repeat:team-dinner'};
+  const saved = [edited, done, social, own];
+  const stale = [...saved, ...plans.slice(3)];
+  const snapshot = structuredClone(stale);
+  const skipped = cleanProfile(skipDaily(profile, plans[4]));
+  const dates = [monday, tuesday];
+  assert.deepEqual(dailyItems(stale, skipped, dates, day), saved);
+  const next = dailyItems(stale, skipped, dates, monday);
+  assert.deepEqual(next, [...saved, plans[3]]);
+  assert.deepEqual(dailyItems(next, skipped, dates, monday), next);
+  assert.deepEqual(stale, snapshot);
+});
+
 test('virtual plans have stable IDs and do not backfill past days or count towards statistics', () => {
   const p = emptyProfile();
+  p.daily.slots.breakfast.on = true;
   const rows = dailyItems([], p, [yesterday, day, day, tomorrow], day);
   validate(rows);
   assert.equal(rows.length, 8);
@@ -36,6 +76,7 @@ test('virtual plans have stable IDs and do not backfill past days or count towar
 
 test('manual entries suppress corresponding plans, while an unrelated morning meeting does not', () => {
   const p = emptyProfile();
+  p.daily.slots.breakfast.on = true;
   const items = [{...blank(day, '12:15'), title:'동료와 점심 약속'}, {...blank(day, '01:30'), title: '취침'}, {...blank(day, '09:00'), title:'아침 회의'}];
   assert.deepEqual(dailyItems(items, p, [day], day).filter(isDailyPlan).map(x => x.title), ['아침 식사', '저녁 식사']);
   p.daily.slots.dinner.on = false;
@@ -49,7 +90,7 @@ test('manual entries suppress corresponding plans, while an unrelated morning me
 
 test('only ordinary sleep and meals get small decorative icons', () => {
   const plans = dailyItems([], emptyProfile(), [day], day);
-  assert.deepEqual(plans.map(routineIcon), ['sleep', 'meal', 'meal', 'meal']);
+  assert.deepEqual(plans.map(routineIcon), ['sleep', 'meal', 'meal']);
   const item = (title: string) => ({...blank(day, '18:30'), title});
   for (const title of ['취침', '수면', '밤잠', '잠자기', '낮잠']) assert.equal(routineIcon(item(title)), 'sleep');
   for (const title of ['점심', '저녁 식사', '밥 먹기', '아침밥', '매일 점심 먹기']) assert.equal(routineIcon(item(title)), 'meal');
@@ -66,6 +107,7 @@ test('only ordinary sleep and meals get small decorative icons', () => {
 
 test('a recorded or social meal replaces exactly its own default slot without changing other days', () => {
   const profile = emptyProfile();
+  profile.daily.slots.breakfast.on = true;
   for (const [title, time] of [['저녁 식사', '18:00'], ['저녁밥', ''], ['저녁 먹기', '15:50'], ['회식', '19:00'], ['저녁 식사 약속', '19:30'], ['식사', '18:40']]) {
     const entry = {...blank(day, time), title, done: true};
     const rows = dailyItems([entry], profile, [day, tomorrow], day);

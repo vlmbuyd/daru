@@ -39,7 +39,8 @@ test('daily meals, sleep and individual routines stay compact, editable and opti
   const lunch = seeded.find(x => x.title === '점심 식사')!;
   const extras = ['취침 기록', '저녁밥 먹기', '민지와 점심', '외식', '팀 점심 약속', '정기 회식', '책상 정리', '결산 제출'].map((title, index) =>
     ({...blank(date, '14:00'), title, routine: index >= 2, deadline: index === 7}));
-  const {ui, click, actions} = mount([...seeded, ...extras]);
+  const social = {...blank(date, '13:00'), title:'점심', category:'개인 약속', routine:true};
+  const {ui, click, actions} = mount([...seeded, ...extras, social]);
   const button = (title: string) => ui.getByRole('button', {name: title + ' 수정'});
   const row = (title: string) => button(title).closest('.agenda-item')!;
   try {
@@ -50,7 +51,7 @@ test('daily meals, sleep and individual routines stay compact, editable and opti
     assert.equal(dom.window.getComputedStyle(button('점심 식사')).display, 'flex');
     assert.match(button('점심 식사').querySelector('small')!.textContent!, /^\d\d:\d\d–\d\d:\d\d$/);
     assert.match(button('점심 식사').getAttribute('aria-description')!, /예정/);
-    const main = ['민지와 점심', '외식', '팀 점심 약속', '정기 회식', '결산 제출'];
+    const main = ['민지와 점심', '외식', '팀 점심 약속', '정기 회식', '결산 제출', '점심'];
     for (const title of main) assert.ok(!row(title).classList.contains('is-routine'), title);
     assert.match(button('결산 제출').textContent!, /마감/);
     click('점심 식사 수정');

@@ -1,3 +1,4 @@
+import {isBirthday, inYear} from '../birthdays';
 import React, {useMemo} from 'react';
 import {
   addDays, longDate, monthDates, progressByDate, streaks, today, weekday, yearDates,
@@ -20,6 +21,15 @@ const doneLevel = (p: Progress) => !p.done ? 0 : p.done === 1 ? 2 : p.done <= 3 
 /** A year of finished work at a glance: a contribution grass on top, twelve small months below. */
 export function YearView({year, items, onDay, onMonth}: Props) {
   const t = today();
+  const anniversaries = useMemo(() => {
+    const byDate = new Map<string, string[]>();
+    for (const item of items) {
+      if (!isBirthday(item)) continue;
+      const date = inYear(item.date, Number(year));
+      byDate.set(date, [...(byDate.get(date) ?? []), item.title]);
+    }
+    return byDate;
+  }, [items, year]);
   const dates = useMemo(() => yearDates(year), [year]);
   const progressOf = useMemo(() => progressByDate(items), [items]);
   const finished = dates.reduce((n, d) => n + progressOf(d).done, 0);
@@ -36,12 +46,14 @@ export function YearView({year, items, onDay, onMonth}: Props) {
 
   const cell = (date: string, small = false) => {
     const p = progressOf(date);
+    const births = anniversaries.get(date);
+    const label = births ? births.join(', ') + ' · ' + describe(date, p) : describe(date, p);
     const outside = !date.startsWith(year);
     if (outside) return <span key={date} className="y-cell is-blank" aria-hidden="true" />;
     return (
       <button type="button" key={date} tabIndex={small ? 0 : -1}
         className={`y-cell lv-${doneLevel(p)}${date === t ? ' is-today' : ''}${date > t ? ' is-future' : ''}`}
-        title={describe(date, p)} aria-label={`${describe(date, p)}, 하루 보기`} onClick={() => onDay(date)}>
+        data-birthday={small && births ? '' : undefined} title={label} aria-label={`${label}, 하루 보기`} onClick={() => onDay(date)}>
         {small && <span>{Number(date.slice(8))}</span>}
       </button>
     );

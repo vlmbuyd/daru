@@ -1,8 +1,9 @@
 import React from 'react';
-import {addDays, categoryLabel, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type CategoryLabels, type Item} from '../domain';
+import {isDue, addDays, categoryLabel, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 
 export function toneStyle(item: Item, palette: CategoryColors) {
-  const quiet = !item.color && (item.routine || categoryName(item.category) === '생활·식사');
+  const appointment = item.category === '개인 약속' || item.category === '회의';
+  const quiet = !item.color && !appointment && (item.routine || categoryName(item.category) === '생활·식사');
   const t = toneDark(colorOf(item, palette), quiet);
   return {'--c-bg': t.bg, '--c-fg': t.text, '--c-bd': t.border} as React.CSSProperties;
 }
@@ -28,6 +29,6 @@ export function CategoryTag({item, labels}: {item: Item; labels: CategoryLabels}
 export function Flags({item}: {item: Item}) {
   return <>
     {item.priority === '높음' && <span className="flag flag-high">중요</span>}
-    {item.deadline && <span className="flag flag-due">마감</span>}
+    {isDue(item) && <span className="flag flag-due">마감</span>}
   </>;
 }

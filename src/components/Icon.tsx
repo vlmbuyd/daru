@@ -1,6 +1,7 @@
 import React from 'react';
 
 const paths = {
+  cake: 'M3 20h18M4 20v-8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8M4 14q2 3 4 0 2 3 4 0 2 3 4 0 2 3 4 0M12 10V7m0-2c-2 0-1-2 0-3 1 1 2 3 0 3Z',
   search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0 M15.2 15.2 20 20',
   calendar: 'M4 5.5h16v14H4z M4 10h16 M8 3.5v4 M16 3.5v4',
   stats: 'M5 19v-6 M10 19V8 M15 19v-9 M20 19V5',

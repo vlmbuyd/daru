@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {addDays, longDate, minutes, shortDate, type Item} from '../domain';
+import {deadlineTime, addDays, longDate, minutes, shortDate, type Item} from '../domain';
 import {routineIcon} from '../daily';
 import {displayName} from '../profile';
 import {isDue, reminder} from '../reminders';
@@ -16,13 +16,13 @@ export function ChatBrief({items, day, minute, name, onOpen, onToggle, onWeek}: 
   const [allDue, setAllDue] = useState(false);
   const headline = useMemo(() => reminder(items, day, minute), [items, day, minute]);
   const deadlines = useMemo(() => items.filter(x => x.kind !== 'note' && !x.done && x.date && isDue(x))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '24:00').localeCompare(b.time || '24:00')), [items]);
+    .sort((a, b) => a.date.localeCompare(b.date) || (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00')), [items]);
   const next = useMemo(() => items.filter(x => x.kind !== 'note' && !x.done && !x.routine && !routineIcon(x) && !isDue(x) && x.time
     && (x.date > day || (x.date === day && minutes(x.time) + x.duration > minute)))
     .sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b)).slice(0, 3), [day, minute, items]);
-  const when = (x: Item) => (x.date === day ? '오늘' : x.date === addDays(day, 1) ? '내일' : shortDate(x.date)) + (x.time ? ' ' + x.time : '');
+  const when = (x: Item) => (x.date === day ? '오늘' : x.date === addDays(day, 1) ? '내일' : shortDate(x.date)) + (deadlineTime(x) ? ' ' + deadlineTime(x) : '');
   const renderRow = (x: Item) => {
-    const late = isDue(x) && (x.date < day || (x.date === day && !!x.time && minutes(x.time) < minute));
+    const late = isDue(x) && (x.date < day || (x.date === day && !!deadlineTime(x) && minutes(deadlineTime(x)) < minute));
     return <li key={x.id}>
       {isDue(x) && <input type="checkbox" aria-label={x.title + ' 마감 완료'} checked={x.done} onChange={() => onToggle(x)} />}
       <button type="button" onClick={() => onOpen(x)} title={x.title}>

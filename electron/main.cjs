@@ -73,6 +73,18 @@ else app.whenReady().then(async () => {
     notifyChanged(e.sender);
   });
   ipcMain.handle('records:location', e => { trusted(e); return store.file; });
+  let feedback, lastStep = -Infinity;
+  ipcMain.handle('feedback:step', e => {
+    trusted(e);
+    if (process.platform !== 'darwin' || !e.sender.isFocused() || feedback === null) return;
+    const now = performance.now();
+    if (now - lastStep < 24) return;
+    lastStep = now;
+    try {
+      feedback ??= require(path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '../native/build'), 'daru-haptic.node'));
+      feedback.step();
+    } catch { feedback = null; } // A missing optional device or module must not interrupt editing.
+  });
   fs.watchFile(store.file, {interval: 1000}, async () => {
     for (const w of windows()) {
       try {

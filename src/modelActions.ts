@@ -36,6 +36,7 @@ export function actionToDraft(action: RawAction, shared: Item[], all: Item[], in
   if ('priority' in fields && fields.priority !== '보통' && fields.priority !== '높음') return undefined;
   const base = action.op === 'create' ? {...blank(), source} : target!;
   const item = {...base, ...fields, source: base.source} as Item;
+  if (fields.deadline === false) delete item.dueTime;
   if (category) item.category = category;
   if (action.op === 'create' && !item.category && typeof item.title === 'string') item.category = classify(item.title, all);
   try { validate([item]); } catch { return undefined; }

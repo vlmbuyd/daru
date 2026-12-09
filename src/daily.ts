@@ -1,4 +1,4 @@
-import {addDays, clock, minutes, today, validDate, type Item} from './domain';
+import {addDays, clock, minutes, mondayOf, today, validDate, type Item} from './domain';
 import type {AgentReply} from './agent';
 import type {ChatEntry} from './chatStore';
 import type {Profile} from './profile';
@@ -11,7 +11,7 @@ export const dailyKeys = Object.keys(dailyLabels) as DailyKey[];
 export const defaultDaily = (): DailySettings => ({
   slots: {
     sleep: {on: true, start: '00:00', end: '07:30'},
-    breakfast: {on: true, start: '08:00', end: '08:30'},
+    breakfast: {on: false, start: '08:00', end: '08:30'},
     lunch: {on: true, start: '12:00', end: '13:00'},
     dinner: {on: true, start: '18:30', end: '19:30'},
   },
@@ -21,7 +21,16 @@ export const defaultDaily = (): DailySettings => ({
 const slotId = (date: string, key: DailyKey | 'bed') => `daily:${date}:${key}`;
 const DAILY_ID = /^daily:(\d{4}-\d{2}-\d{2}):(bed|sleep|breakfast|lunch|dinner)$/;
 export const isDaily = (x: Item) => DAILY_ID.test(x.id);
-export const isDailyPlan = (x: Item) => isDaily(x) && !x.updatedAt;
+/** Only untouched placeholders can be discarded and rebuilt from the current settings. */
+export function isDailyPlan(x: Item) {
+  if (x.updatedAt !== '' || x.done || !x.routine || x.source !== '매일 반복' || x.kind !== 'task') return false;
+  const match = DAILY_ID.exec(x.id);
+  if (!match || match[1] !== x.date || !x.time) return false;
+  const key = match[2] === 'bed' ? 'sleep' : match[2] as DailyKey;
+  return (x.title === dailyLabels[key] || (key === 'sleep' && x.title === '수면'))
+    && x.category === '생활·식사' && x.list === '일상' && x.priority === '보통' && !x.tags
+    && !x.color && !x.google && x.monthly == null && x.deadline == null && !x.dueTime && !x.studyLog && !x.sleepWakeDate;
+}
 
 /** Adapt legacy generated labels in memory without rewriting records on startup. */
 export function displayDailyItem(x: Item): Item {
@@ -44,7 +53,9 @@ export function cleanDaily(raw?: DailySettings): DailySettings {
   const daily = defaultDaily();
   for (const key of dailyKeys) {
     const slot = raw?.slots?.[key];
-    if (slot && validSlot(key, slot)) daily.slots[key] = {on: slot.on !== false, start: slot.start, end: slot.end};
+    if (slot && validSlot(key, slot)) daily.slots[key] = {
+      on: typeof slot.on === 'boolean' ? slot.on : daily.slots[key].on, start: slot.start, end: slot.end,
+    };
   }
   if (Array.isArray(raw?.skipped)) {
     daily.skipped = [...new Set(raw.skipped.filter(id => typeof id === 'string' && DAILY_ID.test(id) && validDate(id.slice(6, 16))))].slice(-10000);
@@ -70,7 +81,7 @@ const plainSleep = /^(?:취침|수면|잠|잠자기|밤잠|낮잠)(?:시간|기�
 const plainMeal = /^(?:(?:아침|점심|저녁)(?:밥|식사)?|식사|밥|조식|중식|석식|브런치|야식)(?:먹기|먹음|하기|시간|기록|루틴|및휴식|후휴식)?$/;
 
 /** A lunch appointment can replace a meal without being an everyday routine. */
-export function routineIcon(item: Item): 'sleep' | 'meal' | null {
+export function routineIcon<T extends Pick<Item, 'title' | 'kind'>>(item: T): 'sleep' | 'meal' | null {
   if (item.kind === 'note') return null;
   const title = item.title.replace(/\s+/g, '').replace(/^(?:매일|일상|루틴)/, '');
   if (plainSleep.test(title)) return 'sleep';
@@ -99,13 +110,18 @@ function mealSlot(x: Item): Exclude<DailyKey, 'sleep'> | undefined {
 /** Only materialize visible plans. Unchanged plans never reach records, stats or overdue tasks. */
 export function dailyItems(items: Item[], profile: Profile, dates: string[], now = today()): Item[] {
   const {slots, skipped} = profile.daily;
-  const known = new Set([...skipped, ...items.map(x => x.id)]);
+  const sunday = addDays(mondayOf(now), 6);
+  const known = new Set(skipped);
+  const result: Item[] = [];
   const byDay = new Map<string, Item[]>();
   for (const x of items) {
+    // Rebuild any cached plans after a week change, a skip or a settings change.
+    if (isDailyPlan(x)) continue;
+    result.push(x);
+    known.add(x.id);
     if (!byDay.has(x.date)) byDay.set(x.date, []);
     byDay.get(x.date)!.push(x);
   }
-  const result = [...items];
   const add = (x: Item) => { if (x.duration > 0 && !known.has(x.id)) { result.push(x); known.add(x.id); } };
   function addMidnightSleep(date: string, end: number) {
     if (!end || known.has(slotId(date, 'sleep'))) return;
@@ -114,7 +130,7 @@ export function dailyItems(items: Item[], profile: Profile, dates: string[], now
     // Follow only the uninterrupted run of scheduled time that covers midnight.
     // A later meeting after a free gap must not push the whole night forward.
     const spans = [...previous, ...(byDay.get(date) ?? [])]
-      .filter(x => x.time && x.kind !== 'note' && !isDailyPlan(x))
+      .filter(x => x.time && x.kind !== 'note')
       .map(x => ({start: minutes(x.time) - (x.date === date ? 0 : 1440), duration: x.duration}))
       .sort((a, b) => a.start - b.start);
     let start = 0;
@@ -127,7 +143,7 @@ export function dailyItems(items: Item[], profile: Profile, dates: string[], now
     add(planned('sleep', date, clock(start), end - start));
   }
   for (const date of new Set(dates)) {
-    if (date < now) continue;
+    if (date < now || date > sunday) continue;
     const onDay = byDay.get(date) ?? [];
     const meals = new Set(onDay.map(mealSlot));
     for (const key of dailyKeys) {

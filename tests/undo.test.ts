@@ -40,7 +40,7 @@ test('Ctrl+Z and ⌘Z step back through calendar, recurring items, settings and 
   const entry = {...blank(date, '13:00'), title: '발표', category: '공부'};
   localStorage.setItem(recordKey, JSON.stringify([entry]));
   localStorage.setItem(profileKey, JSON.stringify({...emptyProfile(), name: '', routines: [], learnedAt: date}));
-  localStorage.setItem(prefsKey, JSON.stringify({panelOpen: false, sound: false}));
+  localStorage.setItem(prefsKey, JSON.stringify({panelOpen: false, sound: false, morning: {enabled: false}}));
   localStorage.setItem('daru.agent.greeted', date);
   const ui = render(React.createElement(App));
   const button = (name: string) => ui.getByRole('button', {name});

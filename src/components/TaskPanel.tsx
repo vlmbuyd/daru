@@ -5,8 +5,11 @@ import type {PanelView} from '../prefs';
 import type {Drag} from '../useDrag';
 import {CategoryTag, Flags, dateLabel, toneStyle} from './cards';
 import {Icon} from './Icon';
+import {isBirthday, birthdaysNear} from '../birthdays';
+import {PendingReview, type ReviewProps} from './PendingReview';
 
 type Props = {
+  review?: ReviewProps;
   items: Item[];
   palette: CategoryColors;
   categoryLabels: CategoryLabels;
@@ -31,9 +34,10 @@ const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Da
  * what is coming. Categories filter by color.
  */
 export function TaskPanel(props: Props) {
-  const {items, palette, categoryLabels, view, category, busy, drag} = props;
+  const {palette, categoryLabels, view, category, busy, drag} = props;
   const [showDone, setShowDone] = useState(false);
   const now = today();
+  const items = useMemo(() => birthdaysNear(props.items, now), [props.items, now]);
   const inCategory = (x: Item) => !category || categoryKey(x.category, palette) === category;
 
   // Lists depend only on the records and the day, not on drags or other screen state.
@@ -49,18 +53,21 @@ export function TaskPanel(props: Props) {
   }, [items, now]);
 
   const pool = view === 'backlog' ? late : view === 'upcoming' ? upcoming : todayAll.filter(x => !x.done).sort(byTime);
-  const shown = pool.filter(inCategory);
+  const pending = view === 'today' ? props.review?.rows ?? [] : [];
+  const promoted = new Set(pending.map(row => row.item.id));
+  const reviewRows = pending.filter(row => inCategory(row.item));
+  const shown = pool.filter(x => !promoted.has(x.id) && inCategory(x));
   const doneToday = todayAll.filter(x => x.done && inCategory(x));
-  const used = new Set([...late, ...todayAll, ...upcoming, ...anytime].map(x => categoryKey(x.category, palette)));
+  const used = new Set([...late, ...todayAll, ...upcoming, ...anytime, ...pending.map(row => row.item)].map(x => categoryKey(x.category, palette)));
   const present = Object.keys(palette).filter(c => used.has(c) || c === category);
 
   function row(x: Item) {
     const score = scores.get(x.id) ?? urgency(x, now);
-    const meta = view === 'backlog' ? `${daysLate(x.date, now)}일 지남` : view === 'upcoming' ? `${dateLabel(x.date)}${x.time ? ' ' + x.time : ''}` : x.time || '언제든';
+    const meta = view === 'backlog' ? `${daysLate(x.date, now)}일 지남` : view === 'upcoming' ? `${dateLabel(x.date)}${x.time ? ' ' + x.time : ''}` : isBirthday(x) ? '오늘 생일' : x.time || '언제든';
     return (
       <li key={x.id} className={`task${x.done ? ' is-done' : ''}${drag.view?.id === x.id ? ' is-drag-source' : ''}`} style={toneStyle(x, palette)}
-        onPointerDown={e => { if (!(e.target as HTMLElement).closest('input,.task-act')) drag.begin(e, x, 'move', 'panel'); }}>
-        {x.kind === 'task'
+        onPointerDown={e => { if (!isBirthday(x) && !(e.target as HTMLElement).closest('input,.task-act')) drag.begin(e, x, 'move', 'panel'); }}>
+        {isBirthday(x) ? <Icon name="cake" size={15} /> : x.kind === 'task'
           ? <input type="checkbox" className="check" checked={x.done} disabled={busy} aria-label={`${x.title} 완료`} onChange={() => props.onToggleDone(x)} />
           : <span className="task-dot" style={{background: colorOf(x, palette)}} aria-hidden="true" />}
         <button type="button" className="task-title" aria-label={`${x.title} 수정`} onClick={() => props.onOpen(x)}>
@@ -89,7 +96,8 @@ export function TaskPanel(props: Props) {
       </header>
       <div className="panel-tabs" role="tablist" aria-label="할 일 보기">
         {VIEWS.map(([v, label]) => {
-          const count = v === 'backlog' ? late.length : v === 'upcoming' ? upcoming.length : todayAll.filter(x => !x.done).length;
+          const count = v === 'backlog' ? late.length : v === 'upcoming' ? upcoming.length :
+            new Set([...todayAll.filter(x => !x.done).map(x => x.id), ...(props.review?.rows ?? []).map(row => row.item.id)]).size;
           return (
             <button type="button" role="tab" key={v} aria-selected={view === v} onClick={() => props.onView(v)}>
               {label}{count > 0 && <span className={`count${v === 'backlog' ? ' is-late' : ''}`}>{count}</span>}
@@ -114,8 +122,9 @@ export function TaskPanel(props: Props) {
         </div>
       )}
       <div className="panel-list">
+        {props.review && reviewRows.length > 0 && <PendingReview {...props.review} rows={reviewRows} />}
         <ul className="task-list">{shown.map(row)}</ul>
-        {!shown.length && (
+        {!shown.length && !reviewRows.length && (
           <div className="panel-empty">
             <p>{empty}</p>
             {view === 'today' && <button type="button" className="ghost small" onClick={() => props.onAsk('오늘 브리핑해 줘')}>오늘 브리핑 받기</button>}

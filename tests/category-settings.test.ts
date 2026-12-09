@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-import {blank, categories, categoryKey, colorOf, isCustomCategory, today, type Item} from '../src/domain';
+import {blank, categories, categoryKey, colorOf, inMonthView, isCustomCategory, today, type Item} from '../src/domain';
+import {entriesOf, summarize} from '../src/insights';
+import {modelCategories} from '../src/modelActions';
 import {defaultPrefs, loadPrefs, savePrefs} from '../src/prefs';
 import {planInput} from '../src/commands';
 import {runAgent} from '../src/agent';
@@ -21,6 +23,46 @@ const {App} = await import('../src/App');
 const {TodayWindow} = await import('../src/components/Popups');
 const prefs = 'daru.preview.prefs.v1', records = 'daru.preview.records.v1';
 const date = today();
+
+test('new built-ins preserve existing labels, hashtags, colors and saved records across restarts', () => {
+  localStorage.clear();
+  const key = 'custom:' + crypto.randomUUID();
+  const old = {palette:{공부:'#7392E2', 프로젝트:'#ABCDEF', [key]:'#813551'}, categoryLabels:{프로젝트:'개인 약속', [key]:'회의'}};
+  const raw = JSON.stringify([{...blank(date), title:'팀 회의', category:key}]);
+  localStorage.setItem(records, raw);
+  localStorage.setItem(prefs, JSON.stringify(old));
+  const loaded = loadPrefs();
+  assert.equal(loaded.palette.공부, categories.공부);
+  assert.equal(loaded.palette.프로젝트, '#ABCDEF');
+  assert.equal(loaded.palette[key], '#813551');
+  assert.equal(loaded.categoryLabels[key], '회의');
+  assert.equal(loaded.categoryLabels.프로젝트, '개인 약속');
+  const allowed = modelCategories(loaded.categoryLabels);
+  assert.equal(allowed.get('회의'), key);
+  assert.equal(allowed.get('개인 약속'), '프로젝트');
+  assert.equal(allowed.get('회의 (기본)'), '회의');
+  assert.equal(allowed.get('개인 약속 (기본)'), '개인 약속');
+  const tagged = planInput([], '내일 팀 미팅 #회의\n내일 점심 #개인약속');
+  assert.ok(tagged.type === 'drafts');
+  assert.deepEqual(tagged.drafts.map(d => d.item.category), [key, '프로젝트']);
+  loaded.palette.공부 = '#7392E2';
+  savePrefs(loaded);
+  assert.deepEqual(loadPrefs(), loaded);
+  assert.equal(localStorage.getItem(records), raw);
+});
+
+test('explicit labels win over automatic categories and only meetings count as focus time', () => {
+  localStorage.clear();
+  const input = planInput([], '팀 회의 #개인약속\n점심 #개인 약속\n고객 만남 #회의\n팀 미팅 #미분류\n점심 식사');
+  assert.ok(input.type === 'drafts');
+  assert.deepEqual(input.drafts.map(d => [d.item.title, d.item.category]), [
+    ['팀 회의','개인 약속'], ['점심','개인 약속'], ['고객 만남','회의'], ['팀 미팅','미분류'], ['점심 식사','생활·식사'],
+  ]);
+  const items = [1, 2, 4].map(i => ({...input.drafts[i].item, date, time:'12:00', duration:45, done:true}));
+  assert.deepEqual(items.map(inMonthView), [true, true, false]);
+  assert.deepEqual(summarize(entriesOf(items), [date], date).byCategory, {회의:45});
+  assert.equal(new Set(items.map(x => colorOf(x))).size, 3);
+});
 
 test('migrate the old meal color once, keep deliberate custom colors and soften daily entries', () => {
   localStorage.clear();
@@ -94,6 +136,8 @@ test('subscription models use the exact display names offered in this turn, neve
     const request = JSON.parse(requests[0]);
     assert.equal(request.records[0].category, '독서');
     assert.ok(request.category_options.includes('개인 공부'));
+    assert.ok(request.category_options.includes('개인 약속'));
+    assert.ok(request.category_options.includes('회의'));
     assert.ok(request.category_options.includes('독서'));
     assert.ok(!requests[0].includes(key));
     replyCategory = '독서';
@@ -117,7 +161,8 @@ test('editing and deleting categories updates the schedule, month, statistics, f
   const item: Item = {...blank(date, '15:00'), kind: 'task', title: '복습', category: '공부', done: true, monthly: true};
   const extra: Item = {...blank(date), title: '새 메모 정리', category: '프로젝트'};
   localStorage.setItem(records, JSON.stringify([item, extra]));
-  savePrefs({...defaultPrefs(), panelOpen: true, sound: false});
+  const initial = defaultPrefs();
+  savePrefs({...initial, panelOpen: true, sound: false, morning: {...initial.morning, enabled: false}});
   let ui = render(React.createElement(App));
   const click = (name: string) => fireEvent.click(ui.getByRole('button', {name}));
   const change = (label: string, value: string) => fireEvent.change(ui.getByLabelText(label), {target: {value}});

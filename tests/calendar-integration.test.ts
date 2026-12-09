@@ -20,7 +20,7 @@ test('App keeps monthly edits, completion, undo and visibility in sync with the 
   const meal = {...blank(date, '18:30'), title: '저녁 식사', category: '생활·식사'};
   const appointment = {...blank(date, '12:00'), kind: 'task', title: '팀 점심 약속', category: '생활·식사'};
   localStorage.setItem(key, JSON.stringify([meal, appointment]));
-  localStorage.setItem('daru.preview.prefs.v1', JSON.stringify({panelOpen: false, sound: false}));
+  localStorage.setItem('daru.preview.prefs.v1', JSON.stringify({panelOpen: false, sound: false, morning: {enabled: false}}));
   const read = () => JSON.parse(localStorage.getItem(key)!) as Item[];
   const ui = render(React.createElement(App));
   const change = (el: HTMLElement, value: string) => fireEvent.change(el, {target: {value}});
@@ -42,7 +42,8 @@ test('App keeps monthly edits, completion, undo and visibility in sync with the 
 
     fireEvent.click(cell().getByRole('button', {name: `${longDate(date)} 일정 추가`}));
     assert.equal((editor().getByLabelText('날짜') as HTMLInputElement).value, date);
-    assert.equal(editor().getByRole('radio', {name: '일정'}).getAttribute('aria-checked'), 'true');
+    fireEvent.click(editor().getByRole('button', {name: '더보기'}));
+    assert.equal((editor().getByLabelText('기록 방식') as HTMLSelectElement).value, 'event');
     change(editor().getByLabelText('제목'), '자료 검토');
     fireEvent.click(editor().getByRole('button', {name: /시간 정하기/}));
     change(editor().getByLabelText('시작'), '15:00');
@@ -133,7 +134,7 @@ test('mini calendar remembers the wide layout and opens temporarily when the tim
   const {render, act, fireEvent, waitFor, cleanup} = await import('@testing-library/react');
   const {App} = await import('../src/App');
   const key = 'daru.preview.prefs.v1';
-  localStorage.setItem(key, JSON.stringify({panelOpen: false, sound: false}));
+  localStorage.setItem(key, JSON.stringify({panelOpen: false, sound: false, morning: {enabled: false}}));
   const prefs = () => JSON.parse(localStorage.getItem(key)!);
   let ui = render(React.createElement(App));
   const click = (label: string) => fireEvent.click(ui.getByLabelText(label));

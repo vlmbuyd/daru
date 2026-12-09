@@ -1,9 +1,12 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
-  addDays, changeTime, clock, endTime, layoutDay, longDate, minutes, nowMinutes, shortDate, today, weekdayName,
+  addDays, blank, changeTime, clock, deadlineTime, endTime, layoutDay, longDate, minutes, nowMinutes, shortDate, today, weekdayName,
   type CategoryColors, type CategoryLabels, type Item,
 } from '../domain';
 import {isDailyPlan} from '../daily';
+import {isDue} from '../reminders';
+import {isBirthday} from '../birthdays';
+import {byTime} from '../rules';
 import {Icon} from './Icon';
 import {RoutineIcon} from './RoutineIcon';
 import {DAY, NEXT_MORNING, inFold, type Fold, type Scale} from '../timeline';
@@ -23,7 +26,7 @@ type Props = {
   busy: boolean;
   ready: boolean;
   drag: Drag;
-  onCreate: (date: string, time: string, duration?: number) => void;
+  onCreate: (date: string, time: string, duration?: number, deadline?: boolean) => void;
   onOpen: (item: Item) => void;
   onToggleDone: (item: Item) => void;
   onAgenda: (date: string) => void;
@@ -35,9 +38,12 @@ type Props = {
   onZoom: (hourHeight: number) => void;
 };
 
-const ALLDAY_LIMIT = 2;
 const STEP = 15;
-type Range = {column: string; from: number; to: number};
+type Range = {column: string; from: number; to: number; draft: Item};
+type Place = {column: number; columns: number};
+const columnStyle = ({column, columns}: Place) => ({
+  left: `calc(${column * 100 / columns}% + 1px)`, width: `calc(${100 / columns}% - 3px)`,
+});
 /** The selected range, whichever way the pointer moved, at least one step long. */
 const span = (r: Range) => {
   const start = Math.min(r.from, r.to), end = Math.max(r.from, r.to);
@@ -51,6 +57,90 @@ export function FoldEndSelect({fold, onChange, compact}: {fold: Fold; onChange: 
       {Array.from({length: 24 - fold.start}, (_, i) => fold.start + i + 1).map(h =>
         <option key={h} value={h}>{String(h).padStart(2, '0')}{compact ? '시' : ':00'}</option>)}
     </select>
+  );
+}
+
+type LaneProps = Pick<Props, 'dates' | 'items' | 'palette' | 'busy' | 'ready' | 'drag' | 'onCreate' | 'onOpen' | 'onToggleDone'> & {
+  due: boolean; days: string[]; currentDate: string; strip: React.CSSProperties;
+};
+
+/** The two rows scroll with the dates. Only the expanded day's list can scroll vertically. */
+function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy, ready, drag, onCreate, onOpen, onToggleDone}: LaneProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState('');
+  const label = due ? '마감' : '할 일';
+  const name = due ? label : '시간 미정 할 일';
+  const lane = due ? 'due' : 'task';
+  const groups = new Map<string, Item[]>();
+  for (const x of items) {
+    if (due ? !isDue(x) : x.time || isDue(x)) continue;
+    const list = groups.get(x.date) ?? [];
+    list.push(x);
+    groups.set(x.date, list);
+  }
+  const lines = collapsed ? 1 : Math.max(1, ...dates.map(d => {
+    const count = groups.get(d)?.length ?? 0;
+    return d === expanded && count > 2 ? Math.min(5, count + 1) : Math.min(2, count);
+  }));
+  const toggleLabel = `${name} 목록 ${collapsed ? '펼치기' : '접기'}`;
+  return (
+    <div className={`tl-lane is-${lane}${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label={name}
+      style={{'--lane-lines': lines} as React.CSSProperties}>
+      <button className="tl-lane-label" type="button" aria-label={toggleLabel} title={toggleLabel}
+        aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+        <Icon name="right" size={12} />{label}
+      </button>
+      <div className="tl-viewport">
+        <div className="tl-strip" style={strip}>
+          {days.map(d => {
+            const inView = dates.includes(d);
+            const list = (groups.get(d) ?? []).sort((a, b) =>
+              Number(b.id === drag.view?.id) - Number(a.id === drag.view?.id)
+              || Number(isBirthday(b)) - Number(isBirthday(a)) || (deadlineTime(a) || '99').localeCompare(deadlineTime(b) || '99') || byTime(a, b));
+            const more = list.length > 2;
+            const open = more && expanded === d;
+            const visible = more && !open ? list.slice(0, 1) : list;
+            const action = `${shortDate(d)} ${label}`;
+            return (
+              <div key={d} className={`tl-lane-cell${d === currentDate ? ' is-today' : ''}${list.length ? ' has-items' : ''}`}
+                inert={!inView} aria-hidden={!inView || undefined} data-allday-date={inView ? d : undefined} data-lane={lane}>
+                <button type="button" className="tl-lane-add" disabled={!ready || busy} title={`${action} 추가`}
+                  aria-label={`${action} 추가`} onClick={() => onCreate(d, '', undefined, due)}>
+                  <Icon name="plus" size={13} />
+                </button>
+                {list.length > 0 && (collapsed ?
+                  <button type="button" className="tl-lane-count" onClick={() => setCollapsed(false)}
+                    aria-label={`${action} ${list.length}개 펼치기`}>{list.length}개</button>
+                  : <>
+                    <div className={`tl-lane-list${open ? ' is-expanded' : ''}`}>
+                      {visible.map(x => {
+                        const time = deadlineTime(x);
+                        const title = time ? `${time} ${x.title}` : x.title;
+                        return (
+                          <div key={x.id} className={`tl-lane-card${x.done ? ' is-done' : ''}${x.id === drag.view?.id ? ' is-dragging' : ''}`}
+                            style={toneStyle(x, palette)}>
+                            {isBirthday(x) ? <Icon name="cake" size={15} /> : <input type="checkbox" checked={x.done} disabled={busy} aria-label={`${title} 완료`}
+                              onChange={() => onToggleDone(x)} />}
+                            <button type="button" className="tl-lane-title" title={title} aria-label={`${title} 수정`} disabled={busy}
+                              onPointerDown={e => { if (!isBirthday(x)) drag.begin(e, x, 'move', 'allday'); }} onClick={() => onOpen(x)}>
+                              <RoutineIcon item={x} />{time && <time>{time} </time>}{x.title}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {more && <button type="button" className="tl-lane-more" aria-expanded={open}
+                      aria-label={open ? `${action} 줄이기` : `${action} ${list.length - 1}개 더 보기`}
+                      onClick={() => setExpanded(open ? '' : d)}>
+                      {open ? '줄이기' : <>+{list.length - 1}<span> 더 보기</span></>}
+                    </button>}
+                  </>)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -141,21 +231,32 @@ export function Timeline(props: Props) {
     };
   }, []);
 
-  // Press on an empty slot and drag up or down to create an item for that range.
+  // Slots and the add handle on a card use the same snapped, scroll-aware range.
   const [range, setRange] = useState<Range | null>(null);
   const skipClick = useRef(false);
-  function beginRange(e: React.PointerEvent<HTMLButtonElement>, columnDate: string) {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !ready || busy) return;
-    const column = e.currentTarget.parentElement!;
+  const cancelRange = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelRange.current?.(), []);
+  function beginRange(e: React.PointerEvent<HTMLButtonElement>, columnDate: string, source?: Item) {
+    skipClick.current = false;
+    if ((!source && e.pointerType !== 'mouse') || e.button !== 0 || !ready || busy || drag.view || cancelRange.current) return;
+    const column = e.currentTarget.closest<HTMLElement>('[data-col-date]');
+    if (!column) return;
+    e.stopPropagation();
     const el = scrollRef.current;
     const limit = scale.lastMinute;
     const minuteAt = (clientY: number) => {
       const m = scale.minute(clientY - column.getBoundingClientRect().top);
       return Math.min(limit, Math.max(0, m));
     };
-    const from = Math.min(limit - STEP, Math.round(minuteAt(e.clientY) / STEP) * STEP);
+    let from = Math.min(limit - STEP, Math.round(minuteAt(e.clientY) / STEP) * STEP);
+    if (source) {
+      const start = minutes(source.time) + (source.date === columnDate ? 0 : DAY);
+      // A short card's handle can be closer to the ending tick. Keep the first step inside the card.
+      const finalStep = Math.floor((Math.min(start + source.duration, limit) - 1) / STEP) * STEP;
+      from = Math.max(Math.floor(start / STEP) * STEP, Math.min(finalStep, from));
+    }
     const startY = e.clientY;
-    let current: Range = {column: columnDate, from, to: from + STEP};
+    let current: Range = {column: columnDate, from, to: from + STEP, draft: blank(columnDate)};
     let moved = false, lastY = e.clientY, timer = 0;
     const update = (clientY: number) => {
       current = {...current, to: Math.round(minuteAt(clientY) / STEP) * STEP};
@@ -177,34 +278,43 @@ export function Timeline(props: Props) {
       update(ev.clientY);
     };
     const finish = (commit: boolean) => {
+      cancelRange.current = null;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', key, true);
       window.cancelAnimationFrame(timer);
       setRange(null);
-      if (!moved) return;
+      if (!moved && commit) return;
       skipClick.current = true;
-      window.setTimeout(() => { skipClick.current = false; }, 0);
       if (commit) {
         const {start, end} = span(current);
         props.onCreate(start >= DAY ? addDays(columnDate, 1) : columnDate, clock(start % DAY), Math.min(DAY, end - start));
       }
     };
     const up = () => finish(true);
+    const cancel = () => finish(false);
     const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
     e.preventDefault();
+    cancelRange.current = cancel;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', key, true);
     timer = window.requestAnimationFrame(edgeScroll);
   }
 
-  function rangePreview(d: string) {
-    if (!range || range.column !== d) return null;
+  function rangePreview(draft: Item, offset: number, place: Place) {
+    if (!range) return null;
     const {start, end} = span(range);
-    const top = scale.y(start), height = Math.max(14, scale.y(end) - top - 2);
+    const minute = offset + minutes(draft.time);
+    const part = scale.visible(minute, minute + draft.duration);
+    if (!part) return null;
+    const top = scale.y(part.start), height = Math.max(14, scale.y(part.end) - top - 2);
     return (
-      <div className="ev ev-new" style={{top, height, left: 1, width: 'calc(100% - 3px)'}} aria-hidden="true">
+      <div key={draft.id} className="ev ev-new" style={{top, height, ...columnStyle(place)}} aria-hidden="true">
         <span className="ev-title">새 일정</span>
         <span className="ev-meta">{clock(start % DAY)}–{start < DAY && end > DAY && '다음 날 '}{clock(end % DAY)}</span>
       </div>
@@ -254,7 +364,7 @@ export function Timeline(props: Props) {
     props.onNudge(next, x, !!e.currentTarget.closest('[data-next-date]'));
   }
 
-  function timedCard(x: Item, place: {column: number; columns: number}, offset: number) {
+  function timedCard(x: Item, place: Place, offset: number, columnDate: string) {
     const start = offset + minutes(x.time), end = start + x.duration;
     const limit = offset ? scale.lastMinute : DAY;
     const part = scale.visible(start, Math.min(end, limit));
@@ -262,10 +372,8 @@ export function Timeline(props: Props) {
     const top = scale.y(part.start), height = Math.min(scale.y(limit) - top, Math.max(18, scale.y(part.end) - top - 2));
     const label = offset ? `다음 날 ${x.title}` : x.title;
     const isDragging = dragged?.id === x.id;
-    const width = isDragging ? 100 : 100 / place.columns;
-    const left = isDragging ? 0 : place.column * width;
     const compact = height < 38;
-    const style = {...toneStyle(x, palette), top, height, left: `calc(${left}% + 1px)`, width: `calc(${width}% - 3px)`};
+    const style = {...toneStyle(x, palette), top, height, ...columnStyle(place)};
     return (
       <div key={x.id} data-item-id={x.id} data-next-date={offset ? x.date : undefined} style={style}
         className={`ev ev-${x.kind}${x.done ? ' is-done' : ''}${isDailyPlan(x) ? ' is-planned' : ''}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}>
@@ -276,6 +384,16 @@ export function Timeline(props: Props) {
         </button>
         {x.kind !== 'note' && <input type="checkbox" className="ev-check" checked={x.done} disabled={busy}
           aria-label={`${label} 완료`} onChange={() => props.onToggleDone(x)} />}
+        <button type="button" className="ev-overlap" aria-label={`${label} 시간에 일정 추가`}
+          title="같은 시간에 추가하려면 클릭하세요. 위아래로 끌어 시간을 정할 수도 있어요."
+          disabled={!ready || busy} onPointerDown={e => beginRange(e, columnDate, x)}
+          onPointerMove={e => e.currentTarget.style.setProperty('--add-at', `${e.clientY - e.currentTarget.getBoundingClientRect().top}px`)}
+          onPointerLeave={e => e.currentTarget.style.removeProperty('--add-at')}
+          onClick={e => {
+            if (!e.detail || !skipClick.current) props.onCreate(x.date, x.time, x.duration);
+          }}>
+          <Icon name="plus" size={14} />
+        </button>
         <span className="ev-grip ev-grip-top" aria-hidden="true" title="시작 시간 조절"
           onPointerDown={e => drag.begin(e, x, 'resize-start', 'timeline')} />
         {end <= limit && <span className="ev-grip ev-grip-bottom" aria-hidden="true" title="종료 시간 조절"
@@ -284,17 +402,31 @@ export function Timeline(props: Props) {
     );
   }
 
-  function timedItems(date: string, offset: number) {
+  function timedItems(columnDate: string, offset: number) {
+    const date = offset ? addDays(columnDate, 1) : columnDate;
     const list = shown.filter(x => x.date === date && x.time && (!offset || minutes(x.time) < NEXT_MORNING));
+    let draft: Item | undefined;
+    if (range?.column === columnDate) {
+      const selected = span(range);
+      const start = Math.max(offset, selected.start), end = Math.min(offset ? scale.lastMinute : DAY, selected.end);
+      if (end > start) {
+        draft = {...range.draft, date, time: clock(start - offset), duration: end - start};
+        list.push(draft);
+      }
+    }
     const layout = layoutDay(list.filter(x => x.id !== dragged?.id));
-    return list.map(x => timedCard(x, layout.get(x.id) ?? {column: 0, columns: 1}, offset));
+    return list.map(x => {
+      const place = layout.get(x.id) ?? {column: 0, columns: 1};
+      return x === draft ? rangePreview(x, offset, place) : timedCard(x, place, offset, columnDate);
+    });
   }
 
   const hours = Array.from({length: scale.lastMinute / 60}, (_, h) => h).filter(h => !scale.active || h < fold.start || h >= fold.end);
-  const alldayRows = Math.min(ALLDAY_LIMIT, Math.max(1, ...all.map(d => shown.filter(x => x.date === d && !x.time).length)));
+  const laneProps = {days: all, dates, currentDate: now.date, strip, items: shown, palette, busy, ready, drag,
+    onCreate: props.onCreate, onOpen: props.onOpen, onToggleDone: props.onToggleDone};
 
   return (
-    <div className="timeline" style={{'--hour': `${scale.hourHeight}px`, '--sbw': `${scrollbar}px`, '--allday-rows': alldayRows} as React.CSSProperties}>
+    <div className={`timeline${range ? ' is-selecting' : ''}`} style={{'--hour': `${scale.hourHeight}px`, '--sbw': `${scrollbar}px`} as React.CSSProperties}>
       <div className="tl-head">
         <div className="tl-corner">
           <button type="button" className="fold-toggle" aria-pressed={fold.folded}
@@ -303,7 +435,6 @@ export function Timeline(props: Props) {
             <Icon name={fold.folded ? 'unfold' : 'fold'} size={15} />
           </button>
         </div>
-        <div className="tl-allday-label">종일</div>
         <div className="tl-viewport">
         <div className="tl-strip" style={strip}>
         {all.map(d => (
@@ -313,30 +444,11 @@ export function Timeline(props: Props) {
             </button>
           </div>
         ))}
-        {all.map(d => {
-          const list = shown.filter(x => x.date === d && !x.time).sort((a, b) => Number(a.done) - Number(b.done));
-          const visible = list.slice(0, list.length > ALLDAY_LIMIT ? ALLDAY_LIMIT - 1 : ALLDAY_LIMIT);
-          return (
-            <div key={d} {...offscreen(d)} className="tl-allday" data-allday-date={inView.has(d) ? d : undefined}>
-              {visible.map(x => (
-                <div key={x.id} className={`chip${x.done ? ' is-done' : ''}${dragged?.id === x.id ? ' is-dragging' : ''}`} style={toneStyle(x, palette)}>
-                  <button type="button" aria-label={`${x.title} 수정`} disabled={busy}
-                    onPointerDown={e => drag.begin(e, x, 'move', 'allday')} onClick={() => props.onOpen(x)}>
-                    <RoutineIcon item={x} />{x.title}
-                  </button>
-                </div>
-              ))}
-              {list.length > visible.length &&
-                <button type="button" className="chip-more" onClick={() => props.onAgenda(d)} aria-label={`${shortDate(d)} 종일 항목 ${list.length}개 보기`}>
-                  +{list.length - visible.length}
-                </button>}
-              <button type="button" className="tl-allday-add" aria-label={`${shortDate(d)} 종일 추가`} disabled={!ready} onClick={() => props.onCreate(d, '')} />
-            </div>
-          );
-        })}
         </div>
         </div>
       </div>
+      <AllDayLane {...laneProps} due />
+      <AllDayLane {...laneProps} due={false} />
 
       <div className="tl-scroll" ref={scrollRef} data-timeline-scroll="">
         <div className="tl-body" style={{height: scale.height}}>
@@ -362,7 +474,7 @@ export function Timeline(props: Props) {
                     style={{top: scale.y(h * 60), height: scale.hourHeight}} aria-label={`${h >= 24 ? '다음 날 ' : ''}${shortDate(date)} ${hour}시 추가`} disabled={!ready}
                     onPointerDown={e => beginRange(e, d)}
                     onClick={e => {
-                      if (skipClick.current) return;
+                      if (e.detail && skipClick.current) return;
                       const r = e.currentTarget.getBoundingClientRect();
                       const lower = e.detail > 0 && r.height > 0 && e.clientY - r.top > r.height / 2;
                       props.onCreate(date, clock(hour * 60 + (lower ? 30 : 0)));
@@ -374,8 +486,7 @@ export function Timeline(props: Props) {
                     <span>{fold.start}–{fold.end}시{hidden ? ` (${hidden})` : ''}</span>
                   </button>}
                 {timedItems(d, 0)}
-                {scale.nextMorningOpen && <div className="tl-next-items">{timedItems(tomorrow, DAY)}</div>}
-                {rangePreview(d)}
+                {scale.nextMorningOpen && <div className="tl-next-items">{timedItems(d, DAY)}</div>}
                 {d === now.date && scale.visible(now.minute, now.minute + 1) &&
                   <div className="now-line" style={{top: scale.y(now.minute)}} aria-hidden="true" />}
                 {scale.nextMorningOpen && tomorrow === now.date && now.minute < NEXT_MORNING &&

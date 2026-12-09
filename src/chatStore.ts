@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from 'react';
 import {rememberUndo} from './undo';
+import type {DeadlineQuestion} from './deadlineChat';
 import type {Item} from './domain';
 import type {Draft} from './commands';
 
@@ -23,6 +24,9 @@ export type ChatEntry = {
   /** Only failed, cancelled or read-only requests can be retried directly. */
   retry?: string;
   proactive?: boolean;
+  /** Local setting commands and their responses are never forwarded as model history. */
+  localOnly?: boolean;
+  check?: DeadlineQuestion;
   routine?: string;
 };
 export type Conversation = {

@@ -1,5 +1,5 @@
 import {validate, type Item} from './domain';
-import {displayDailyItem} from './daily';
+import {displayDailyItem, isDailyPlan} from './daily';
 
 export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'installing' | 'error'; version: string; nextVersion?: string; message?: string};
 export type ModelStatus = {connected: boolean; pending: boolean; account?: string; persistent: boolean; remoteRevoked?: boolean};
@@ -19,6 +19,7 @@ export type ShortcutName = 'chat' | 'today';
 declare global {
   interface Window {
     daru?: {
+      hapticStep?: () => Promise<void>;
       modelStatus: () => Promise<ModelStatus>;
       connectModel: () => Promise<ModelStatus>;
       disconnectModel: (forget?: boolean) => Promise<ModelStatus>;
@@ -78,7 +79,9 @@ export const storage = {
   async read(): Promise<Item[]> {
     const data = window.daru ? await window.daru.read() : JSON.parse(localStorage.getItem(KEY) || '[]');
     validate(data);
-    return data.map(displayDailyItem);
+    // Old previews could include generated placeholders. They are derived from the
+    // profile again on demand, never treated as saved tasks or written on load.
+    return data.filter(x => !isDailyPlan(x)).map(displayDailyItem);
   },
   async write(items: Item[]) {
     // The Mac app checks the rules again in the main process before writing.

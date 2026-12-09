@@ -5,7 +5,7 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
-import {addDays, blank, today} from '../src/domain';
+import {addDays, blank, categories, today} from '../src/domain';
 import {addItems, completeItem, listItems, updateItem} from '../src/core';
 
 const {Store} = createRequire(import.meta.url)('../electron/storage.cjs');
@@ -75,8 +75,12 @@ test('MCP server speaks JSON-RPC over stdio and saves through the shared store',
     const init = await call('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}});
     assert.equal(init.result.protocolVersion, '2025-06-18');
     child.stdin.write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}) + '\n');
-    const tools = (await call('tools/list')).result.tools.map((t: {name: string}) => t.name);
+    const definitions = (await call('tools/list')).result.tools;
+    const tools = definitions.map((t: {name: string}) => t.name);
     assert.deepEqual(tools, ['daru_list', 'daru_add', 'daru_update', 'daru_brief', 'daru_organize', 'daru_remember', 'daru_complete']);
+    const fields = (name: string) => definitions[tools.indexOf(name)].inputSchema.properties;
+    assert.deepEqual(fields('daru_add').items.items.properties.category.enum, Object.keys(categories));
+    assert.deepEqual(fields('daru_update').fields.properties.category.enum, Object.keys(categories));
 
     const tomorrow = addDays(today(), 1);
     const add = await call('tools/call', {name: 'daru_add', arguments: {text: '내일 오전 9시 가짜 MCP 회의'}});
@@ -84,6 +88,7 @@ test('MCP server speaks JSON-RPC over stdio and saves through the shared store',
     const file = JSON.parse(await readFile(join(dir, 'records.json'), 'utf8'));
     assert.equal(file[0].date, tomorrow);
     assert.equal(file[0].time, '09:00');
+    assert.equal(file[0].category, '회의');
 
     const wait = await call('tools/call', {name: 'daru_add', arguments: {text: '내일 3시 가짜 운동'}});
     assert.equal(JSON.parse(wait.result.content[0].text).saved, false);

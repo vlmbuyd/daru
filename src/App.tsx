@@ -1,27 +1,38 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, splitAtMidnight, inMonthView, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, inMonthView, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
+import {Birthdays} from './components/Birthdays';
+import {birthdaysNear, isBirthday} from './birthdays';
+import {saveOccurrences, type RepeatChoice} from './series';
+import type {NewCategory} from './components/EditorOptions';
 import {greeting, organizeAll, routineMessage} from './agent';
 import {displayName, dueSlot, refreshMemory, shouldRelearn, type Routine} from './profile';
 import {useRecords, type SaveOptions} from './useRecords';
 import {rememberUndo, useUndoKeys} from './undo';
 import {useProfile} from './useProfile';
+import {MorningBrief} from './components/MorningBrief';
+import {useMorning} from './useMorning';
+import {usePendingReview} from './pendingReview';
+import type {ReviewProps} from './components/PendingReview';
 import {RoutinesView} from './components/RoutinesView';
 import {allChatEntries, loadChat, pushChat} from './chatStore';
-import {dailyItems, hasSleepRecord, isDaily, skipDaily, SLEEP_CHECK} from './daily';
-import {reminder} from './reminders';
+import {dailyItems, hasSleepRecord, isDaily, isDailyPlan, skipDaily, SLEEP_CHECK} from './daily';
+import {askAboutDeadlines} from './deadlineChat';
+import {isDue, reminder} from './reminders';
 import {NameField} from './components/NameField';
 import {CalendarSide, ChatSchedule, useCompactCalendar} from './components/CalendarTools';
 import {playDone} from './sound';
+import {hapticStep} from './haptics';
 import {storage, type ModelStatus} from './storage';
 import {loadPrefs, savePrefs, HOUR_MAX, type Prefs} from './prefs';
 import {makeScale} from './timeline';
 import {useDrag} from './useDrag';
 import {slideIn, useSwipe} from './swipe';
 import {Icon} from './components/Icon';
+import {NavigationRail} from './components/NavigationRail';
 import {FoldEndSelect, Timeline} from './components/Timeline';
 import {MonthView} from './components/MonthView';
 import {YearView} from './components/YearView';
@@ -71,16 +82,42 @@ export function App() {
   const [minute, setMinute] = useState(() => nowMinutes());
   const [day, setDay] = useState(today);
   useEffect(() => {
-    const refresh = () => { setDay(today()); setMinute(nowMinutes()); };
-    const timer = window.setInterval(refresh, 30000);
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      setDay(today(now));
+      setMinute(nowMinutes(now));
+      // Align the date refresh to midnight even if the app was opened mid-minute.
+      timer = window.setTimeout(refresh, 30_000 - now.getTime() % 30_000);
+    };
+    refresh();
     window.addEventListener('focus', refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
+  const previousDay = useRef(day);
+  useEffect(() => {
+    const prior = previousDay.current;
+    previousDay.current = day;
+    if (prior === day) return;
+    // Follow today or the live week only. Leave deliberately browsed dates in place.
+    const follow = (date: string, week: boolean) =>
+      (week ? mondayOf(date) === mondayOf(prior) : date === prior) ? day : date;
+    if (isTimeline(mode)) setAnchor(date => follow(date, mode === 'week'));
+    setChatDate(date => follow(date, chatWeek));
+  }, [day, mode, chatWeek]);
 
+  const [birthdays, setBirthdays] = useState<{initial?: Item}>();
   const [chatOpen, setChatOpen] = useState(false);
+  const morning = useMorning(prefs.morning, ready && profileReady && !birthdays && !editing && !chatOpen && !optionsOpen && section !== 'settings' && section !== 'routines');
   const [chatFocus, setChatFocus] = useState(0);
   const [chatRequest, setChatRequest] = useState<{text: string; n: number}>();
-  const [nudge, setNudge] = useState<{text: string} | null>(null);
+  const [nudge, setNudge] = useState<{text: string; deadlineId?: string} | null>(null);
   const openChat = useCallback((request?: string) => {
     setChatOpen(true);
     setNudge(null);
@@ -178,10 +215,13 @@ export function App() {
     ? itemsRef.current.map(x => x.id === next.id ? next : x)
     : isDaily(next) ? [...itemsRef.current, next] : itemsRef.current;
 
-  function toggleDone(x: Item) {
+  async function toggleDone(x: Item) {
     const next = {...x, done: !x.done, updatedAt: new Date().toISOString()};
+    const list = replace(next);
+    if (list === itemsRef.current) return;
     if (next.done) playDone(prefs.sound);
-    void commit(replace(next), next.done ? `‘${x.title}’ 완료` : `‘${x.title}’ 완료 취소`);
+    const saved = await commit(list, next.done ? `‘${x.title}’ 완료` : `‘${x.title}’ 완료 취소`);
+    if (saved && next.done && itemsRef.current.includes(next)) hapticStep();
   }
 
   // The agent's own work: sort what has no category, and say hello once a day.
@@ -205,6 +245,13 @@ export function App() {
     setNudge({text: hello.text.split('\n')[0]});
   }, [ready, profileReady]);
 
+  useEffect(() => {
+    if (!ready || !profileReady) return;
+    const prompt = askAboutDeadlines(itemsRef.current, day);
+    if (prompt && section !== 'chat' && !chatOpen) setNudge({text: prompt.text, deadlineId: prompt.check?.id});
+    else setNudge(prev => prev?.deadlineId && !items.some(x => x.id === prev.deadlineId && !x.done && x.date === day && isDue(x)) ? null : prev);
+  }, [items, day, ready, profileReady, section, chatOpen]);
+
   async function toToday(list: Item[]) {
     const t = today(), stamp = new Date().toISOString();
     let next = itemsRef.current;
@@ -216,7 +263,8 @@ export function App() {
       moved.push(item);
     }
     if (!moved.length) return;
-    await commit(next, moved.length === 1 ? `‘${moved[0].title}’ 오늘로 옮겼어요.` : `${moved.length}개를 오늘로 옮겼어요.`);
+    const saved = await commit(next, moved.length === 1 ? `‘${moved[0].title}’ 오늘로 옮겼어요.` : `${moved.length}개를 오늘로 옮겼어요.`);
+    if (saved && moved.some(x => itemsRef.current.includes(x))) hapticStep();
   }
 
   // Memory and routines. Memory is relearned from the records once a day; routines are
@@ -281,15 +329,18 @@ export function App() {
   }
 
   function describeMove(next: Item, before: Item) {
-    const where = next.time ? `${dateLabel(next.date)} ${next.time}–${endTime(next)}` : `${dateLabel(next.date)} 종일`;
+    const where = next.time ? `${dateLabel(next.date)} ${next.time}–${endTime(next)}` : `${dateLabel(next.date)} ${isDue(next) ? '마감' : '할 일'}`;
     const resized = next.date === before.date && !!before.time && !!next.time
       && next.duration !== before.duration && (next.time === before.time || endTime(next) === endTime(before));
     const clash = overlaps(next, itemsRef.current) ? ' · 다른 일정과 겹쳐요' : '';
-    return `${where}${resized ? '로 길이를 바꿨어요' : '로 옮겼어요'}${clash}`;
+    return where + (resized ? '로 길이를 바꿨어요' : next.time ? '로 옮겼어요' : '에 옮겼어요') + clash;
   }
 
-  function moveCommit(next: Item, before: Item) {
-    void commit(replace(next), describeMove(next, before));
+  async function moveCommit(next: Item, before: Item) {
+    if (next.date === before.date && next.time === before.time && next.duration === before.duration && next.deadline === before.deadline) return;
+    const list = replace(next);
+    if (list === itemsRef.current) return;
+    if (await commit(list, describeMove(next, before)) && itemsRef.current.includes(next)) hapticStep();
   }
 
   // ---------------------------------------------------------------- view
@@ -301,13 +352,14 @@ export function App() {
   // While a swipe slides the timetable, `shift` days are added on top of the anchor.
   const [shift, setShift] = useState(0);
   const dates = visibleDates(mode, anchor).map(d => shift && isTimeline(mode) ? addDays(d, shift) : d);
-  const monthlyItems = useMemo(() => items.filter(inMonthView), [items]);
+  const calendarItems = useMemo(() => birthdaysNear(items, anchor), [items, anchor]);
+  const monthlyItems = useMemo(() => calendarItems.filter(inMonthView), [calendarItems]);
   const first = dates[0];
   const timelineItems = useMemo(() => {
     if (!isTimeline(mode) || !profileReady || !ready) return items;
     const buffered = Array.from({length: dates.length + (prefs.nextMorningOpen ? 5 : 4)}, (_, i) => addDays(first, i - 2));
-    return dailyItems(items, profile, buffered, day);
-  }, [items, profile, ready, profileReady, mode, first, dates.length, day, prefs.nextMorningOpen]);
+    return dailyItems(calendarItems, profile, buffered, day);
+  }, [items, calendarItems, profile, ready, profileReady, mode, first, dates.length, day, prefs.nextMorningOpen]);
   const chatItems = useMemo(() => section === 'chat' && scheduleOpen
     ? dailyItems(items, profile, visibleDates(chatWeek ? 'week' : 'day', chatDate), day) : items,
     [items, profile, section, chatWeek, chatDate, day, scheduleOpen]);
@@ -371,7 +423,7 @@ export function App() {
   // 월간 and 연간 move by months and years, as far as the swipe went.
   const stepWord = mode === 'week' ? '주' : mode === 'month' ? '달' : mode === 'year' ? '년' : '일';
   const swipe = useSwipe({
-    area: calendarRef, resetKey: [section, mode, jump].join('/'), enabled: section === 'calendar' && !editing && !drag.view && !optionsOpen,
+    area: calendarRef, resetKey: [section, mode, jump].join('/'), enabled: section === 'calendar' && !birthdays && !morning.opened && !editing && !drag.view && !optionsOpen,
     continuous: isTimeline(mode), stride: mode === 'week' ? 7 : 1, shift,
     unit: () => {
       if (!isTimeline(mode)) return 200;
@@ -453,6 +505,10 @@ export function App() {
 
   // ---------------------------------------------------------------- editor
   function openEditor(item: Item, isNew = false, warnings: string[] = []) {
+    if (!isNew && isBirthday(item)) {
+      setBirthdays({initial: itemsRef.current.find(x => x.id === item.id) ?? item});
+      return;
+    }
     setEditing({item: {...item}, isNew, warnings, returnTo: document.activeElement as HTMLElement | null});
   }
 
@@ -466,19 +522,50 @@ export function App() {
     });
   }
 
-  async function saveEditor(next: Item) {
-    if (!editing) return;
-    const before = itemsRef.current.find(x => x.id === next.id);
-    const stamped = {...next, category: next.category ?? (editing.isNew ? classify(next.title, itemsRef.current) : undefined), updatedAt: new Date().toISOString()};
-    const added = editing.isNew ? splitAtMidnight(stamped, crypto.randomUUID()) : [stamped];
-    const list = before ? replace(stamped) : [...itemsRef.current, ...added];
-    if (await commit(list, before ? '저장했어요.' : `‘${next.title}’ 추가했어요.`)) {
-      closeEditor();
+  const editorSaving = useRef(false);
+  async function saveEditor(next: Item, repeat: RepeatChoice, category?: NewCategory) {
+    if (!editing || editorSaving.current) return;
+    const current = itemsRef.current;
+    const before = current.find(x => x.id === next.id);
+    if (!editing.isNew && !isDailyPlan(editing.item) && (!before || before.updatedAt !== editing.item.updatedAt)) {
+      showToast('일정이 바뀌었어요. 창을 닫고 다시 열어 주세요.', undefined, true);
+      return;
     }
+    const item = {...next, category: next.category ?? (editing.isNew ? classify(next.title, current) : undefined)};
+    editorSaving.current = true;
+    try {
+      const list = saveOccurrences(current, item, before, repeat);
+      const message = repeat.mode !== 'once' ? String(repeat.count) + '회 반복하도록 저장했어요.' :
+        before ? '저장했어요.' : '‘' + next.title + '’ 추가했어요.';
+      // Stage a new label in the form. A cancelled edit never changes the palette.
+      const updateCategory = (add: boolean) => {
+        if (!category) return;
+        const {key, label, color} = category;
+        const {palette, categoryLabels} = prefsRef.current;
+        const colors = {...palette}, labels = {...categoryLabels};
+        if (add) { colors[key] = color; labels[key] = label; }
+        else {
+          if (labels[key] !== label || colors[key] !== color || itemsRef.current.some(x => x.category === key)) return;
+          delete colors[key]; delete labels[key];
+        }
+        prefsRef.current = {...prefsRef.current, palette: colors, categoryLabels: labels};
+        setPrefs(prefsRef.current);
+      };
+      if (await commit(list, message, {onUndo: () => updateCategory(false)})) {
+        updateCategory(true);
+        const previous = editing.item;
+        if (!editing.isNew && ((!previous.done && next.done) || previous.time !== next.time ||
+            previous.date !== next.date || previous.duration !== next.duration)) hapticStep();
+        closeEditor();
+      }
+    } catch (error) {
+      showToast((error as Error).message, undefined, true);
+    } finally { editorSaving.current = false; }
   }
 
-  async function deleteItem(x: Item) {
+  async function deleteItem(x: Item, skipPlan = false) {
     const original = itemsRef.current.find(y => y.id === x.id);
+    if (skipPlan && (original || !isDailyPlan(x) || x.date !== today())) return;
     if (isDaily(x)) {
       // A materialized daily occurrence and its exception form one user action.
       const index = itemsRef.current.findIndex(y => y.id === x.id);
@@ -503,16 +590,16 @@ export function App() {
         }
         return saveProfile(p => skipDaily(p, x, false), false);
       });
-      showToast('‘' + x.title + '’ 일정을 이날만 삭제했어요.', undo);
-      closeEditor();
+      showToast('‘' + x.title + (skipPlan ? '’ 일정을 오늘만 건너뛰었어요.' : '’ 일정을 이날만 삭제했어요.'), undo);
+      if (!skipPlan) closeEditor();
       return;
     }
     if (!original) return;
     if (await commit(itemsRef.current.filter(y => y.id !== x.id), `‘${original.title}’ 삭제했어요.`)) closeEditor();
   }
 
-  function createAt(date: string, time: string, duration = 60) {
-    openEditor({...blank(date, time), duration, ...(section === 'calendar' && mode === 'month' ? {kind: 'event' as const} : {})}, true);
+  function createAt(date: string, time: string, duration = 60, deadline = false) {
+    openEditor({...blank(date, time), duration, ...(deadline ? {deadline: true} : {}), ...(section === 'calendar' && mode === 'month' ? {kind: 'event' as const} : {})}, true);
   }
 
   function logStudy(item: Item, date: string, amount: number) {
@@ -555,7 +642,7 @@ export function App() {
       const x = dailyItems(itemsRef.current, profileRef.current, [today()]).find(y => y.id === id);
       if (!x) return;
       setSection('calendar');
-      if (x.date) { setAnchor(x.date); setShift(0); }
+      if (x.date) { setAnchor(isBirthday(x) ? today() : x.date); setShift(0); }
       openEditor(x);
     });
     return () => { offChat(); offItem(); offSettings?.(); };
@@ -563,6 +650,25 @@ export function App() {
 
   // ---------------------------------------------------------------- render
   const panelVisible = section === 'calendar' && prefs.panelOpen;
+  const pending = usePendingReview(items, profile, day, minute, ready && profileReady,
+    (section === 'calendar' || section === 'chat') && !chatOpen && !editing && !morning.opened && !optionsOpen);
+  const review: ReviewProps = {
+    rows: pending.rows,
+    onDone: x => { pending.dismiss(); toggleDone(x); },
+    onEdit: x => { pending.dismiss(); openEditor(x); },
+    onDismiss: row => {
+      pending.dismiss();
+      if (isDailyPlan(row.item)) { void deleteItem(row.item, true); return; }
+      const undo = pending.hide(row);
+      if (undo) showToast('‘' + row.item.title + '’ 알림을 숨겼어요.', undo);
+    },
+  };
+  function showPending() {
+    pending.dismiss();
+    if (section === 'chat') { setChatDate(day); setScheduleOpen(true); }
+    else setPref({panelOpen: true, panelView: 'today', panelCategory: ''});
+    window.requestAnimationFrame(() => document.querySelector('.pending-review')?.scrollIntoView?.({block: 'nearest'}));
+  }
   const ghost = drag.view?.source === 'panel' && !drag.view.item ? items.find(x => x.id === drag.view!.id) : undefined;
 
   const showMini = mode === '5day' || mode === 'week';
@@ -612,6 +718,8 @@ export function App() {
         <button type="button" className="icon-button" aria-label={`다음 ${unitLabel[mode]}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
+        <button type="button" className="icon-button birthday-open" aria-label="생일 관리" title="다가오는 생일 · 생일 추가"
+          onClick={() => setBirthdays({})}><Icon name="cake" size={18} /></button>
         {isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
@@ -661,22 +769,8 @@ export function App() {
   return (
     <div className={`app${panelVisible ? ' with-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       {status}
-      <nav className="rail" aria-label="주요 메뉴">
-        {([['calendar', '일정', 'calendar'], ['chat', '다루', 'chat'], ['stats', '통계', 'stats'], ['routines', '루틴', 'clock']] as const).map(([id, label, icon]) => (
-          <button type="button" key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => chooseSection(id)}>
-            {id === 'chat' ? <Mascot size={19} /> : <Icon name={icon} />}<span>{label}</span>
-          </button>
-        ))}
-        {updateReady && (
-          <button type="button" className="rail-update" aria-label={`새 버전 ${updateReady} 설치하고 다시 열기`}
-            onClick={() => void install()}>
-            <Icon name="update" /><span>업데이트</span>
-          </button>
-        )}
-        <button type="button" className={`rail-bottom${updateReady ? ' after-update' : ''}`} aria-label="설정" aria-current={section === 'settings' ? 'page' : undefined} onClick={() => chooseSection('settings')}>
-          <Icon name="settings" /><span>설정</span>
-        </button>
-      </nav>
+      <NavigationRail section={section} order={prefs.railOrder} onChoose={chooseSection}
+        onReorder={railOrder => setPref({railOrder})} updateReady={updateReady} onInstall={() => void install()} />
 
       {updateReady && laterFor !== updateReady && (
         <div className="update-prompt" role="alertdialog" aria-labelledby="update-title" aria-describedby="update-text">
@@ -736,7 +830,7 @@ export function App() {
             </div>
           </section>
           {panelVisible && (
-            <TaskPanel categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
+            <TaskPanel review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
               onView={panelView => setPref({panelView})} onCategory={panelCategory => setPref({panelCategory})} onClose={() => setPref({panelOpen: false})}
               onOpen={x => openEditor(x)} onToggleDone={toggleDone} onToToday={list => void toToday(list)} onAsk={text => openChat(text)} />
           )}
@@ -747,13 +841,14 @@ export function App() {
             onWeek={() => { setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }} />
           <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen} contextDate={scheduleOpen ? chatDate : undefined}
             onToggleSchedule={() => setScheduleOpen(v => !v)} onClose={() => chooseSection('calendar')} />
-          {scheduleOpen && <ChatSchedule date={chatDate} week={chatWeek} onWeek={setChatWeek} onDate={setChatDate}
+          {scheduleOpen && <ChatSchedule review={review} date={chatDate} week={chatWeek} onWeek={setChatWeek} onDate={setChatDate}
             items={chatItems} palette={prefs.palette} onOpen={x => openEditor(x)} onToggle={toggleDone}
             onCreate={d => createAt(d, '')} onCalendar={d => { chooseSection('calendar'); openDay(d); }}
             onClose={() => setScheduleOpen(false)} />}
         </div>}
         {section === 'stats' && <StatsView categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
-        {section === 'routines' && <RoutinesView onRun={r => { sayRoutine(r); openChat(); }} />}
+        {section === 'routines' && <RoutinesView morning={prefs.morning} onMorningChange={morning => setPref({morning})}
+          onMorningOpen={morning.show} onRun={r => { sayRoutine(r); openChat(); }} />}
         {section === 'settings' && (
           <SettingsView categoryLabels={prefs.categoryLabels} onSave={next => {
             if (items !== itemsRef.current) { showToast('일정이 변경됐어요. 다시 확인해 주세요.', undefined, true); return Promise.resolve(false); }
@@ -762,6 +857,7 @@ export function App() {
             onPalette={(palette, categoryLabels) => setPref({
               palette, categoryLabels, panelCategory: Object.hasOwn(palette, prefs.panelCategory) ? prefs.panelCategory : '',
             })} sound={prefs.sound} onSound={sound => setPref({sound})}
+            haptics={prefs.haptics} onHaptics={haptics => setPref({haptics})}
             tab={settingsTab} onTab={setSettingsTab}
             model={{
               status: connection, busy: modelBusy, message: modelMessage,
@@ -771,11 +867,17 @@ export function App() {
         )}
       </main>
 
+      {pending.notice && <div className="agent-nudge pending-nudge" role="status">
+        <button type="button" className="nudge-body" onClick={showPending}>
+          <Mascot size={26} mood="happy" /><span><strong>일정 확인하기</strong>{pending.notice}</span>
+        </button>
+        <button type="button" className="icon-button" aria-label="일정 확인 알림 닫기" onClick={pending.dismiss}><Icon name="close" size={13} /></button>
+      </div>}
       {section === 'chat' ? null : chatOpen ? (
         <ChatPanel {...chatProps} onClose={() => setChatOpen(false)} />
       ) : (
         <div className="agent-launcher">
-          {nudge && (
+          {nudge && !pending.notice && (
             <div className="agent-nudge" role="status">
               <button type="button" className="nudge-body" onClick={() => openChat()}>
                 <Mascot size={26} mood="happy" /><span><strong>다루</strong>{nudge.text}</span>
@@ -807,9 +909,23 @@ export function App() {
         </div>
       )}
 
+      {birthdays && <Birthdays day={day} items={items} initial={birthdays.initial} onClose={() => setBirthdays(undefined)}
+        save={async (before, next) => {
+          const records = itemsRef.current;
+          if (!loaded.current || (before && !records.some(x => x.id === before.id && x.updatedAt === before.updatedAt))) return false;
+          const updated = before ? records.flatMap(x => x.id !== before.id ? [x] : next ? [next] : []) : [...records, next!];
+          return commit(updated, next ? '생일을 저장했어요.' : '생일을 삭제했어요.');
+        }} />}
+      {morning.opened && <MorningBrief day={morning.opened} items={items} profile={profile}
+        onClose={morning.close} onSave={async (before, next) => {
+          if (before !== itemsRef.current || morning.opened !== today()) return false;
+          const saved = await commit(next, '오늘 시간표에 저장했어요.');
+          if (saved) { chooseSection('calendar'); if (!isTimeline(mode)) setModeState('5day'); setAnchor(today()); }
+          return saved;
+        }} />}
       {editing && (
         <Editor categoryLabels={prefs.categoryLabels} draft={editing.item} isNew={editing.isNew} items={dailyItems(items, profile, editing.item.date ? [editing.item.date, addDays(editing.item.date, 1)] : [])} palette={prefs.palette} warnings={editing.warnings} busy={busy}
-          onSave={next => void saveEditor(next)} onDelete={x => void deleteItem(x)} onClose={closeEditor} />
+          onSave={(next, repeat, category) => void saveEditor(next, repeat, category)} onDelete={x => void deleteItem(x)} onClose={closeEditor} />
       )}
     </div>
   );

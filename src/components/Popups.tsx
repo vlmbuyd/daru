@@ -3,6 +3,8 @@ import {colorOf, endTime, koreanTime, longDate, nowMinutes, today, type Item} fr
 import {loadPrefs, PREFS_KEY} from '../prefs';
 import {plan} from '../rules';
 import {playDone} from '../sound';
+import {birthdaysNear, isBirthday} from '../birthdays';
+import {hapticStep} from '../haptics';
 import {profileStore} from '../storage';
 import {useRecords, type SaveOptions} from '../useRecords';
 import {useUndoKeys} from '../undo';
@@ -79,13 +81,16 @@ export function TodayWindow() {
   const clock = nowMinutes();
   const {profile} = useProfile();
   if (status) return status;
-  const p = plan(dailyItems(items, profile, [now]), now, clock);
+  const p = plan(birthdaysNear(dailyItems(items, profile, [now]), now), now, clock);
   const list = p.todays;
 
   async function toggle(x: Item) {
     const next = {...x, done: !x.done, updatedAt: new Date().toISOString()};
     const list = ref.current.some(y => y.id === x.id) ? ref.current.map(y => y.id === x.id ? next : y) : [...ref.current, next];
-    if (await save(list) && next.done) playDone(loadPrefs().sound);
+    if (await save(list) && next.done && ref.current.includes(next)) {
+      hapticStep();
+      playDone(loadPrefs().sound);
+    }
   }
 
   return (
@@ -102,13 +107,13 @@ export function TodayWindow() {
           const live = p.current?.id === x.id;
           return (
             <li key={x.id} className={`today-row${x.done ? ' is-done' : ''}${live ? ' is-live' : ''}`} style={{'--i': i, '--c': colorOf(x, palette)} as React.CSSProperties}>
-              {x.kind !== 'note'
+              {isBirthday(x) ? <Icon name="cake" size={15} /> : x.kind !== 'note'
                 ? <button type="button" className={`round-check${x.done ? ' is-on' : ''}`} aria-pressed={x.done} aria-label={`${x.title} ${x.done ? '완료 취소' : '완료'}`}
                     onClick={() => void toggle(x)}><Icon name="check" size={13} /></button>
                 : <span className="today-dot" aria-hidden="true" />}
               <button type="button" className="today-title" onClick={() => void window.daru?.openMain(x.id)} aria-label={`${x.title} 다루에서 열기`}>
                 <span>{x.title}</span>
-                <small>{x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : '언제든'}{live ? ' · 지금' : ''}</small>
+                <small>{x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : isBirthday(x) ? '오늘 생일' : '언제든'}{live ? ' · 지금' : ''}</small>
               </button>
             </li>
           );

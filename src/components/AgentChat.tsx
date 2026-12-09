@@ -5,6 +5,7 @@ import {describeDraft} from '../modelActions';
 import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../agent';
 import {resolveChoice, useChoice, useModelOptions} from '../modelChoice';
 import {Mascot} from './Mascot';
+import {ChatReply} from './ChatReply';
 import {useDictation} from '../useDictation';
 import {
   loadChats, pushChat, selectedChat, setChatReview, updateChat, useChats, useDraft,
@@ -12,8 +13,11 @@ import {
 } from '../chatStore';
 import {appliedVersions, canUndo, previewChanges, staleReview} from '../chatChanges';
 import {Icon} from './Icon';
+import {askAboutDeadlines, deadlineAnswer, pendingDeadline} from '../deadlineChat';
 import {addMemory, displayName} from '../profile';
 import {useProfile} from '../useProfile';
+import {guidanceRequest} from '../replyGuidance';
+import {profileStore} from '../storage';
 import type {SaveOptions} from '../useRecords';
 
 type Props = {
@@ -43,10 +47,6 @@ function stamp(at: number) {
   return day + ' ' + time.format(at);
 }
 
-// Render emphasis as React text nodes, never HTML from model output.
-function formatReply(value: string) {
-  return value.split(/(\*\*[^*\n]+\*\*)/g).map((chunk, i) => i % 2 ? <strong key={i}>{chunk.slice(2, -2)}</strong> : chunk);
-}
 type Request = {controller: AbortController; input: string; thread: string};
 
 function interrupt(request: Request) {
@@ -74,7 +74,7 @@ export function AgentChat(props: Props) {
   const targetRef = useRef<HTMLLIElement>(null);
   const [modelRefresh, setModelRefresh] = useState(0);
   const {groups, loaded} = useModelOptions(modelRefresh);
-  const {profile, ref: profileRef, save: saveProfile} = useProfile();
+  const {profile, ready: profileReady, ref: profileRef, save: saveProfile} = useProfile();
   const choice = useChoice();
   const text = useDraft(id);
   const setText = (value: string) => writeDraft(id, value);
@@ -197,12 +197,56 @@ export function AgentChat(props: Props) {
     }
   }
 
+  // A separate chat window can also be the only open window on macOS.
+  useEffect(() => {
+    if (variant !== 'window') return;
+    const check = () => { if (!document.hidden) askAboutDeadlines(itemsRef.current); };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    window.addEventListener('focus', check);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', check); };
+  }, [variant, items, props.focusSignal]);
+
+  async function answerDeadline(entry: ChatEntry & {thread: string}, answer: 'done' | 'keep', typed?: string) {
+    if (busy || writing.current || review || !entry.check) return;
+    const current = itemsRef.current;
+    const deadline = pendingDeadline(entry, current);
+    if (!deadline) {
+      setNotice('일정이 바뀌었어요. 시간표에서 다시 확인해 주세요.');
+      return;
+    }
+    const check = {...entry.check, answer};
+    const reply = () => {
+      updateChat(entry.id, {check}, entry.thread);
+      pushChat({role: 'user', text: typed || (answer === 'done' ? '완료로 표시해 줘' : '아직 남겨 둬')}, id);
+      if (typed) setText('');
+      setAway(false);
+    };
+    if (answer === 'keep') {
+      reply();
+      say({text: '‘' + deadline.title + '’ 일정은 그대로 뒀어요.'});
+      return;
+    }
+    const next = current.map(x => x.id === deadline.id ? {...x, done: true, updatedAt: new Date().toISOString()} : x);
+    const undo = {previous: [deadline], added: []};
+    await persist(next, () => {
+      reply();
+      return say({text: '‘' + deadline.title + '’ 일정을 완료로 표시했어요.', undo, applied: appliedVersions(next, undo)});
+    });
+  }
+
   async function send(raw?: string, retry = false) {
     const input = (raw ?? inputRef.current?.value ?? text).trim();
     sendAfterCompose.current = false;
     if (!input || inFlight.current || writing.current || loadChats().active !== id) return;
     if (review) { setNotice('먼저 아래 변경 내용을 저장하거나 취소해 주세요.'); scrollToEnd(); return; }
-    if (modelBlocked) {
+    const last = log.at(-1);
+    if (raw === undefined && !edited && last?.check && !last.check.answer) {
+      const answer = deadlineAnswer(input);
+      if (answer) return answerDeadline(last, answer, input);
+    }
+    const localOnly = !!guidanceRequest(input, profileRef.current.replyGuidance);
+    if (modelBlocked && !localOnly) {
       if (raw && !retry && !text) setText(input);
       return;
     }
@@ -217,15 +261,31 @@ export function AgentChat(props: Props) {
     inFlight.current = request;
     const baseline = itemsRef.current;
     const history = retry ? historyLog.slice(0, -2) : historyLog;
-    pushChat({role: 'user', text: input}, id);
+    pushChat({role: 'user', text: input, ...(localOnly ? {localOnly} : {})}, id);
     setThinking(true);
     try {
+      const snapshot = profileReady ? profileRef.current : await profileStore.read();
       const reply = await runAgent(input, baseline, current, history, current.provider === 'local' ? '다루' : current.label,
-        profileRef.current, props.contextDate, request.controller.signal);
+        snapshot, props.contextDate, request.controller.signal);
       if (request.controller.signal.aborted || loadChats().active !== id) return;
       // Once saving starts, cancellation must not suggest an already-saved action was stopped.
       inFlight.current = null;
       setThinking(false);
+      if (reply.localOnly) {
+        if (reply.guidance !== undefined) {
+          setSaving(true);
+          writing.current = true;
+          try {
+            const saved = await saveProfile(p => ({...p, replyGuidance: reply.guidance ?? undefined}));
+            if (!saved) {
+              say({text: '답변 지침을 저장하지 못했어요. 다시 시도해 주세요.', localOnly:true, error:true, retry:input});
+              return;
+            }
+          } finally { writing.current = false; setSaving(false); }
+        }
+        say({text: reply.text, localOnly:true});
+        return;
+      }
       if (reply.next && baseline !== itemsRef.current && JSON.stringify(baseline) !== JSON.stringify(itemsRef.current)) {
         say({text: '답변하는 동안 일정이 바뀌어 저장하지 않았어요. 최신 일정으로 다시 시도해 주세요.', error: true, retry: input});
         return;
@@ -254,11 +314,11 @@ export function AgentChat(props: Props) {
   const handled = useRef<number | undefined>(undefined);
   useEffect(() => {
     const request = props.request;
-    if (!request || handled.current === request.n || busy || review || checkingModel || dictation.state !== 'off') return;
+    if (!request || !profileReady || handled.current === request.n || busy || review || checkingModel || dictation.state !== 'off') return;
     handled.current = request.n;
     props.onRequestHandled?.();
     void send(request.text);
-  }, [props.request?.n, busy, review, checkingModel, dictation.state]);
+  }, [props.request?.n, profileReady, busy, review, checkingModel, dictation.state]);
 
   async function chip(c: Chip) {
     if (busy || review) return;
@@ -408,7 +468,7 @@ export function AgentChat(props: Props) {
               {(!index || entry.at - visible[index - 1].at >= 30 * 60_000 || date.format(visible[index - 1].at) !== date.format(entry.at)) &&
                 <li className="chat-date"><time dateTime={new Date(entry.at).toISOString()}>{stamp(entry.at)}</time></li>}
               <li ref={entry === match ? targetRef : undefined} data-found={entry === match || undefined} className={`msg msg-${entry.role}${entry.error ? ' is-error' : ''}${entry.proactive ? ' is-proactive' : ''}`}>
-                <p className="msg-text">{entry.role === 'agent' ? formatReply(entry.text) : entry.text}</p>
+                {entry.role === 'agent' ? <ChatReply text={entry.text} /> : <p className="msg-text">{entry.text}</p>}
                 {(entry.changes?.length || entry.undo) ? (
                   <div className={`msg-changes${entry.undone ? ' is-undone' : ''}`}>
                     {entry.changes?.length ? <ul>{entry.changes.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
@@ -419,6 +479,12 @@ export function AgentChat(props: Props) {
                         : <span className="muted">일정이 다시 변경되어 되돌릴 수 없어요.</span>)}
                   </div>
                 ) : null}
+                {entry.check && !entry.check.answer && pendingDeadline(entry, items) && (
+                  <div className="agent-chips deadline-choices" role="group" aria-label={entry.check.title + ' 완료 확인'}>
+                    <button type="button" disabled={locked || !!review} onClick={() => void answerDeadline(entry, 'done')}>완료로 표시</button>
+                    <button type="button" disabled={locked || !!review} onClick={() => void answerDeadline(entry, 'keep')}>아직 남겨 두기</button>
+                  </div>
+                )}
                 {entry.chips && entry.chips.length > 0 && (
                   <div className="agent-chips">{entry.chips.map(c => <button type="button" key={c.label} disabled={locked || !!review} onClick={() => void chip(c)}>{c.label}</button>)}</div>
                 )}
@@ -507,7 +573,7 @@ export function AgentChat(props: Props) {
         )}
         {thinking
           ? <button type="button" className="primary send" aria-label="답변 중단" title="답변 중단 (Esc)" onClick={stop}><span className="chat-stop" /></button>
-          : <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || modelBlocked || saving || !!review || dictation.state === 'polishing' || dictation.state === 'starting'}><Icon name="send" size={17} /></button>}
+          : <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || (modelBlocked && !guidanceRequest(text, profile.replyGuidance) && !(log.at(-1)?.check && deadlineAnswer(text))) || saving || !!review || dictation.state === 'polishing' || dictation.state === 'starting'}><Icon name="send" size={17} /></button>}
       </form>
       {props.children}
       {props.fullPage && <div className="chat-hints">

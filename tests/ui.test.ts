@@ -235,7 +235,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   // Memory: what the person writes is kept and shown in settings; the chat can add to it too.
   fireEvent.click(ui.getByRole('button', {name: '설정'}));
   // Settings are split into tabs.
-  assert.deepEqual(ui.getAllByRole('tab').map(x => x.textContent), ['일반', '계정', '대화와 받아쓰기', '단축키', '기억', '연결', '저장과 백업', '업데이트']);
+  assert.deepEqual(ui.getAllByRole('tab').map(x => x.textContent), ['일반', '계정', '다루', '대화와 받아쓰기', '단축키', '기억', '연결', '저장과 백업', '업데이트']);
   fireEvent.click(ui.getByRole('tab', {name: '단축키'}));
   assert.ok(ui.getByRole('button', {name: '월간 보기 단축키 M, 바꾸기'}));
   fireEvent.click(ui.getByRole('tab', {name: '기억'}));

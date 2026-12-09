@@ -11,6 +11,7 @@ import {ShortcutSettings} from './ShortcutSettings';
 import {GoogleCalendar} from './GoogleCalendar';
 import {RemoteCalendar} from './RemoteCalendar';
 import {NameField} from './NameField';
+import {ReplySettings} from './ReplySettings';
 import {loadDictationPrefs, saveDictationPrefs} from '../useDictation';
 import {playDone} from '../sound';
 import {rememberUndo} from '../undo';
@@ -25,10 +26,11 @@ type ModelProps = {
   onForget: () => void;
 };
 
-export type SettingsTab = 'general' | 'account' | 'model' | 'shortcuts' | 'memory' | 'connections' | 'data' | 'updates';
-export const SETTINGS_TABS: {id: SettingsTab; label: string; icon: 'sliders' | 'user' | 'spark' | 'keyboard' | 'heart' | 'calendar' | 'database' | 'update'}[] = [
+export type SettingsTab = 'general' | 'account' | 'daru' | 'model' | 'shortcuts' | 'memory' | 'connections' | 'data' | 'updates';
+export const SETTINGS_TABS: {id: SettingsTab; label: string; icon: 'sliders' | 'user' | 'chat' | 'spark' | 'keyboard' | 'heart' | 'calendar' | 'database' | 'update'}[] = [
   {id: 'general', label: '일반', icon: 'sliders'},
   {id: 'account', label: '계정', icon: 'user'},
+  {id: 'daru', label: '다루', icon: 'chat'},
   {id: 'model', label: '대화와 받아쓰기', icon: 'spark'},
   {id: 'shortcuts', label: '단축키', icon: 'keyboard'},
   {id: 'memory', label: '기억', icon: 'heart'},
@@ -49,6 +51,8 @@ type Props = {
   busy: boolean;
   sound: boolean;
   onSound: (on: boolean) => void;
+  haptics: boolean;
+  onHaptics: (on: boolean) => void;
   tab: SettingsTab;
   onTab: (tab: SettingsTab) => void;
 };
@@ -228,7 +232,7 @@ function Toggle({label, on, onChange, disabled}: {label: string; on: boolean; on
   );
 }
 
-export function SettingsView({items, onSave, ready, location, palette, categoryLabels, onPalette, model, busy, sound, onSound, tab, onTab}: Props) {
+export function SettingsView({items, onSave, ready, location, palette, categoryLabels, onPalette, model, busy, sound, onSound, haptics, onHaptics, tab, onTab}: Props) {
   const desktop = !!window.daru;
   const [manageHistory, setManageHistory] = useState(false);
   const connected = model.status?.connected === true;
@@ -283,6 +287,10 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
                 <Toggle label="할 일을 끝내면 소리 내기" on={sound} onChange={onSound} />
               </div>
             </div>
+            <div className="setting-row">
+              <div><strong>트랙패드 햅틱</strong><p className="muted">지원하는 Mac에서 날짜나 시각을 스크롤하거나, 일정을 완료하거나 옮기면 트랙패드가 가볍게 울려요.</p></div>
+              <Toggle label="트랙패드 햅틱" on={haptics} onChange={onHaptics} />
+            </div>
           </section>
           <CategorySettings items={items} palette={palette} labels={categoryLabels} onSave={onPalette} busy={busy} />
         </>}
@@ -304,7 +312,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
               {!connected && model.status?.account &&
                 <button type="button" className="link danger" disabled={model.busy} onClick={model.onForget}>이 Mac에 저장된 계정 정보 삭제</button>}
               {model.status?.persistent === false && <p className="muted">이 기기에서는 앱이 실행 중일 때만 로그인을 유지해요.</p>}
-              <p className="muted">대화할 때 선택한 모델에 최근 대화와 관련 일정, 이름, 기억, 루틴을 보내요. 일정 변경은 채팅에서 되돌릴 수 있어요. 삭제 전에는 확인을 받아요.</p>
+              <p className="muted">대화할 때 선택한 모델에 최근 대화와 관련 일정, 이름, 기억, 루틴, 사용 중인 답변 지침을 보내요. 일정 변경은 채팅에서 되돌릴 수 있어요. 삭제 전에는 확인을 받아요.</p>
             </> : <p className="muted">Mac 앱에서 로그인할 수 있어요.</p>}
             {model.message && <p role="status">{model.message}</p>}
           </section>
@@ -313,6 +321,8 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
             <ClaudeField />
           </section>
         </>}
+
+        {tab === 'daru' && <ReplySettings />}
 
         {tab === 'model' && <>
           <section aria-labelledby="set-default-model">

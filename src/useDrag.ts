@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {addDays, changeTime, minutes, type DragMode, type Item} from './domain';
+import {isDue} from './reminders';
 import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
 
 export type DragSource = 'timeline' | 'panel' | 'allday';
@@ -45,7 +46,9 @@ function columnAt(x: number, y: number) {
 function alldayAt(x: number, y: number) {
   for (const el of document.querySelectorAll<HTMLElement>('[data-allday-date]')) {
     const r = el.getBoundingClientRect();
-    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return el.dataset.alldayDate!;
+    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) {
+      return {date: el.dataset.alldayDate!, due: el.dataset.lane === 'due'};
+    }
   }
   return null;
 }
@@ -81,8 +84,15 @@ export function useDrag(options: Options) {
       if (s.mode === 'move') {
         const allday = alldayAt(x, y);
         const column = allday ? null : columnAt(x, y);
-        if (allday) preview = {...s.item, date: allday, time: ''};
-        else if (column) {
+        if (allday) {
+          // Moving a deadline between days keeps its precise time. The task row has no time.
+          preview = {...s.item, date: allday.date, time: allday.due ? s.item.time : '', updatedAt: new Date().toISOString()};
+          if (allday.due && !isDue(s.item)) preview.deadline = true;
+          if (!allday.due && isDue(s.item)) {
+            preview.deadline = false;
+            delete preview.dueTime;
+          }
+        } else if (column) {
           const point = scale.minute(y - column.rect.top);
           const morning = scale.nextMorningOpen && point >= DAY;
           const date = morning ? addDays(column.date, 1) : column.date;
@@ -150,7 +160,7 @@ export function useDrag(options: Options) {
     suppressClick.current = true;
     window.setTimeout(() => { suppressClick.current = false; }, 0);
     const next = s.preview;
-    if (commit && next && (next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration)) {
+    if (commit && next && (next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
       opts.current.onCommit(next, s.item);
     }
   }
@@ -205,7 +215,6 @@ export function useDrag(options: Options) {
       document.addEventListener('touchmove', preventTouchScroll, {passive: false});
       s.timer = window.setTimeout(() => {
         if (session.current !== s) return;
-        navigator.vibrate?.(8);
         start(s);
       }, 320);
     }

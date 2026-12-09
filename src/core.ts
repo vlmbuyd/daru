@@ -4,7 +4,7 @@
  * ambiguous or overlapping input comes back for confirmation, and existing
  * items are never moved to make room.
  */
-import {addDays, today, validate, type Item} from './domain';
+import {isDue, addDays, today, validate, type Item} from './domain';
 import {applyDrafts, needsReview, planInput, type Draft} from './commands';
 import {actionToDraft, EDITABLE_FIELDS} from './modelActions';
 
@@ -12,7 +12,7 @@ export {validate, EDITABLE_FIELDS};
 import {displayDailyItem} from './daily';
 export {displayDailyItem};
 export {hasSleepRecord} from './daily';
-export {AGENT_RULES, organize, plan, urgency, urgencyLabel} from './rules';
+export {AGENT_RULES, CATEGORY_NAMES, organize, plan, urgency, urgencyLabel} from './rules';
 export {addMemory, cleanProfile, dueSlot, emptyProfile, profileForAgent, routineNotice} from './profile';
 import {organize, plan, urgency, urgencyLabel} from './rules';
 
@@ -25,7 +25,7 @@ const brief = (x: Item) => ({
   id: x.id, title: displayDailyItem(x).title, kind: x.kind, date: x.date || null, time: x.time || null,
   duration: x.time ? x.duration : null, done: x.done, category: x.category || null,
   ...(x.monthly !== undefined ? {monthly: x.monthly} : {}), ...(x.routine ? {routine: true} : {}),
-  ...(x.priority === '높음' ? {important: true} : {}), ...(x.deadline ? {deadline: x.deadline} : {}),
+  ...(x.priority === '높음' ? {important: true} : {}), ...(isDue(x) ? {deadline: true} : {}), ...(x.dueTime ? {dueTime: x.dueTime} : {}),
 });
 
 /** Today's plan and the ranked backlog, the same view the in-app agent briefs from. */

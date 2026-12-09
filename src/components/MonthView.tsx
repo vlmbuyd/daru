@@ -1,8 +1,9 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {addDays, longDate, today, weekday, type CategoryColors, type Item} from '../domain';
+import {isDue, deadlineTime, addDays, longDate, today, weekday, type CategoryColors, type Item} from '../domain';
 import {useSwipe} from '../swipe';
 import {toneStyle} from './cards';
 import {Icon} from './Icon';
+import {isBirthday} from '../birthdays';
 
 type Props = {
   month: string;
@@ -39,7 +40,7 @@ export function MonthView({month, anchor, items, palette, onAgenda, onCreate, on
       byDate.set(item.date, rows);
     }
     for (const rows of byDate.values()) {
-      rows.sort((a, b) => Number(a.done) - Number(b.done) || (a.time || '99').localeCompare(b.time || '99'));
+      rows.sort((a, b) => Number(a.done) - Number(b.done) || Number(isBirthday(b)) - Number(isBirthday(a)) || (a.time || '99').localeCompare(b.time || '99'));
     }
     return byDate;
   }, [items]);
@@ -87,10 +88,10 @@ export function MonthView({month, anchor, items, palette, onAgenda, onCreate, on
   };
   const row = (x: Item) => (
     <div key={x.id} data-item-id={x.id} className={`m-entry${x.done ? ' is-done' : ''}`} style={toneStyle(x, palette)}>
-      {x.kind !== 'note' && <input type="checkbox" aria-label={`${x.title} 완료`} checked={x.done} onChange={() => onToggleDone(x)} />}
-      <button type="button" className="m-item" title={`${x.time} ${x.title}`.trim()}
+      {isBirthday(x) ? <Icon name="cake" size={14} /> : x.kind !== 'note' && <input type="checkbox" aria-label={`${x.title} 완료`} checked={x.done} onChange={() => onToggleDone(x)} />}
+      <button type="button" className="m-item" title={`${deadlineTime(x)} ${x.title}`.trim()}
         aria-label={`${x.title} 수정`} onClick={() => { if (more) closeMore(); onOpen(x); }}>
-        {x.deadline && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{x.time && <span className="m-time">{x.time}</span>}{x.title}
+        {isDue(x) && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{deadlineTime(x) && <span className="m-time">{deadlineTime(x)}</span>}{x.title}
       </button>
     </div>
   );

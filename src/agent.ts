@@ -3,7 +3,7 @@
  * typed plans by Daru's own rules; with ChatGPT or Claude it hands the request and
  * the relevant records to the model and applies what comes back, with an undo.
  */
-import {addDays, categoryLabel, categoryName, endTime, koreanTime, nowMinutes, overlaps, today, weekdayName, type Item} from './domain';
+import {isDue, addDays, categoryLabel, categoryName, deadlineTime, endTime, koreanTime, nowMinutes, overlaps, timeRange, today, weekdayName, type Item} from './domain';
 import {inputCategoryLabels} from './prefs';
 import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './commands';
 import {describeDraft, modelCategories, readSuggestion} from './modelActions';
@@ -12,6 +12,7 @@ import type {ChatEntry, Chip, Undo} from './chatStore';
 import {isDaily, sleepReply, SKIP_SLEEP, SLEEP_CHECK, SLEEP_QUESTION} from './daily';
 import {reminder, weekText} from './reminders';
 import {profileForAgent, type Profile, type Routine} from './profile';
+import {guidanceRequest, type ReplyGuidance} from './replyGuidance';
 
 export type Provider = 'local' | 'chatgpt' | 'claude';
 export type Choice = {provider: Provider; model: string};
@@ -40,10 +41,20 @@ export type AgentReply = {
   error?: boolean;
   /** A fact the person asked Daru to remember. */
   remember?: string;
+  guidance?: ReplyGuidance | null;
+  localOnly?: boolean;
 };
 
-const span = (x: Item) => x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : '시간 미정';
 const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Date.parse(date)) / 86400000);
+
+function agendaLine(x: Item, status = '') {
+  const due = isDue(x);
+  const end = deadlineTime(x);
+  const work = x.time && (!due || x.time !== end) ? timeRange(x.time, endTime(x)) : '';
+  const deadline = due ? [end && koreanTime(end), '**마감**'].filter(Boolean).join(' ') : '';
+  return ['·', status, work || (!due ? '시간 미정' : ''), !work && deadline, x.title,
+    work && deadline && `(${deadline})`].filter(Boolean).join(' ');
+}
 
 // ---------------------------------------------------------------------------
 // Things the agent can say on its own
@@ -53,20 +64,24 @@ export function briefingText(items: Item[], now = today(), clock = nowMinutes())
   const p = plan(items, now, clock);
   const lines: string[] = [];
   if (!p.todays.length) lines.push('오늘은 잡힌 일정이 없어요.');
-  else if (!p.open.length) lines.push(`오늘 할 일 ${p.todays.length}개를 모두 끝냈어요. 수고했어요!`);
-  else lines.push(`오늘 남은 일이 ${p.open.length}개예요.`);
-  if (p.current) lines.push(`지금은 ‘${p.current.title}’ 시간이에요 (${span(p.current)}).`);
-  else if (p.next) lines.push(`다음은 ${koreanTime(p.next.time)} ‘${p.next.title}’이에요.`);
-  for (const x of p.open.slice(0, 6)) lines.push(`· ${x.time ? koreanTime(x.time) : '언제든'}  ${x.title}`);
-  if (p.open.length > 6) lines.push(`· 외 ${p.open.length - 6}개`);
+  else if (!p.open.length) lines.push(`오늘 할 일 ${p.todays.length}개를 모두 끝냈어요.`);
+  else {
+    lines.push(`오늘 할 일이 ${p.open.length}개 남았어요.`);
+    // Surface the current and next commitments even when earlier tasks are unfinished.
+    const focus = [p.current, p.next].filter((x): x is Item => !!x);
+    const due = p.open.filter(isDue).sort((a, b) => (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00'));
+    const shown = [...new Set([...focus, ...due, ...p.open])].slice(0, 5).sort(byTime);
+    for (const x of shown) lines.push(agendaLine(x, x === p.current ? '**지금**' : x === p.next ? '**다음**' : ''));
+    if (p.open.length > shown.length) lines.push(`외 ${p.open.length - shown.length}개`);
+  }
   const chips: Chip[] = [];
   if (p.backlog.length) {
     const top = p.backlog[0];
-    lines.push(`못 끝낸 일이 ${p.backlog.length}개 있어요. 가장 급한 건 ‘${top.title}’(${daysLate(top.date, now)}일 지남)이에요.`);
+    lines.push(`**밀린 일 ${p.backlog.length}개** 중 ‘${top.title}’부터 챙겨 보세요. (${daysLate(top.date, now)}일 지남)`);
     chips.push({label: `급한 ${Math.min(3, p.backlog.length)}개 오늘로 옮기기`, action: 'move-backlog'});
   }
   if (p.notes.length) {
-    lines.push(`오늘 적어 둔 메모가 ${p.notes.length}개 있어요.`);
+    lines.push(`오늘 메모는 ${p.notes.length}개예요.`);
     chips.push({label: '메모를 할 일로 정리', prompt: '오늘 메모를 할 일로 정리하고 비어 있는 시간에 배치해 줘'});
   }
   if (!p.open.length && p.upcoming.length) lines.push(`다음 일정은 ${weekdayName(p.upcoming[0].date)}요일 ‘${p.upcoming[0].title}’이에요.`);
@@ -77,9 +92,9 @@ export function briefingText(items: Item[], now = today(), clock = nowMinutes())
 export function greeting(items: Item[], now = today(), clock = nowMinutes()) {
   const p = plan(items, now, clock);
   if (!p.open.length && !p.backlog.length) return null;
-  const hello = clock < 11 * 60 ? '좋은 아침이에요.' : clock < 18 * 60 ? '오늘도 잘 하고 있어요.' : '오늘 하루 마무리해 볼까요?';
+  const hello = clock < 11 * 60 ? '좋은 아침이에요. ' : '';
   const brief = briefingText(items, now, clock);
-  return {text: `${hello} ${brief.text}`, chips: [{label: '자세히 브리핑', action: 'brief'} as Chip, ...brief.chips]};
+  return {text: hello + brief.text, chips: [{label: '이번 주 일정', prompt: '이번 주에 뭐 있어요?'} as Chip, ...brief.chips]};
 }
 
 /** Moves the most urgent past tasks to today, keeping times that are still free. */
@@ -130,8 +145,9 @@ const REMEMBER = /^\s*(?:기억해(?:\s?줘)?|기억할\s?것|메모리)\s*[:：
 
 function listDay(items: Item[], date: string, label: string) {
   const list = items.filter(x => x.date === date && x.kind !== 'note' && !x.done).sort(byTime);
-  if (!list.length) return `${label}은 아직 비어 있어요.`;
-  return [`${label} 일정 ${list.length}개예요.`, ...list.slice(0, 8).map(x => `· ${x.time ? koreanTime(x.time) : '언제든'}  ${x.title}`)].join('\n');
+  if (!list.length) return `${label} 일정은 없어요.`;
+  return [`${label} 일정은 ${list.length}개예요.`, ...list.slice(0, 8).map(x => agendaLine(x)),
+    ...(list.length > 8 ? [`외 ${list.length - 8}개`] : [])].join('\n');
 }
 
 function localQuery(input: string, items: Item[], now: string, contextDate?: string): AgentReply | undefined {
@@ -147,8 +163,8 @@ function localQuery(input: string, items: Item[], now: string, contextDate?: str
   const label = selected ?? day ?? '오늘';
   if (deadline) {
     const due = reminder(items, date)?.due ?? [];
-    const text = due.length ? [`${label} 마감할 일이 ${due.length}건 있어요.`,
-      ...due.map(x => `· ${x.time ? koreanTime(x.time) + '  ' : ''}${x.title}`)].join('\n') : `${label} 마감할 일이 없어요.`;
+    const text = due.length ? [`${label} 마감은 ${due.length}건이에요.`,
+      ...due.map(x => `· ${deadlineTime(x) ? koreanTime(deadlineTime(x)) + ' ' : ''}${x.title}`)].join('\n') : `${label} 마감할 일이 없어요.`;
     return {text, by: '다루'};
   }
   if (selected || day === '내일' || day === '모레') return {text: listDay(items, date, label), by: '다루'};
@@ -190,11 +206,12 @@ function payloadFor(input: string, items: Item[], now: string, profile?: Profile
   const clock = nowMinutes();
   const stamp = `${now} ${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')} (${weekdayName(now)})`;
   const shape = (x: Item) => ({id: x.id, title: x.title, kind: x.kind, date: x.date, time: x.time, duration: x.duration, done: x.done,
-    deadline: x.deadline, routine: x.routine, monthly: x.monthly, category: categoryLabel(categoryName(x.category), labels), ...(x.priority === '높음' ? {priority: '높음'} : {}),
+    deadline: isDue(x), dueTime: x.dueTime, routine: x.routine, monthly: x.monthly, category: categoryLabel(categoryName(x.category), labels), ...(x.priority === '높음' ? {priority: '높음'} : {}),
     ...(x.date && x.date < now && !x.done && x.kind === 'task' ? {backlog: urgencyLabel(urgency(x, now))} : {})});
   let shared = records;
   const about = profile ? profileForAgent(profile) : {};
-  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], ...about, records: shared.map(shape)});
+  const reply_preferences = profile?.replyGuidance?.enabled ? profile.replyGuidance.text : undefined;
+  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], ...about, reply_preferences, records: shared.map(shape)});
   let text = build();
   while (text.length > 26000 && shared.length > 10) {
     shared = shared.slice(0, Math.floor(shared.length * 0.8));
@@ -222,6 +239,8 @@ function apply(items: Item[], drafts: Draft[]): Pick<AgentReply, 'next' | 'undo'
 export async function runAgent(input: string, items: Item[], choice: Choice, history: ChatEntry[], label = '', profile?: Profile, contextDate?: string, signal?: AbortSignal): Promise<AgentReply> {
   const now = today();
   signal?.throwIfAborted();
+  const preference = guidanceRequest(input, profile?.replyGuidance);
+  if (preference) return {...preference, by: '다루', localOnly: true};
   const sleep = sleepReply(input, items, history, now);
   if (sleep) return sleep;
   const reviewDelete = (review: Draft[]): AgentReply => review.some(d => d.remove && isDaily(d.item))
@@ -230,7 +249,7 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const desktop = window.daru;
   if (choice.provider !== 'local' && desktop) {
     const {text, shared, allowed} = payloadFor(input, items, now, profile, contextDate);
-    const past = history.filter(e => !e.error && !e.proactive).slice(-8).map(e => ({
+    const past = history.filter(e => !e.error && !e.proactive && !e.localOnly).slice(-8).map(e => ({
       role: e.role === 'user' ? 'user' as const : 'assistant' as const, content: e.text.slice(0, 2000),
     }));
     while (past.length && past[0].role !== 'user') past.shift();

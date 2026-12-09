@@ -18,7 +18,7 @@ test('classify learns from the person’s own history and keywords', () => {
   assert.equal(classify('knot 배포 확인', history), '프로젝트');
   assert.equal(classify('HTTP 네트워크 공부 (1-1~1-8)'), '공부');
   assert.equal(classify('이력서 다듬기'), '취업');
-  assert.equal(classify('점심 약속'), '생활·식사');
+  assert.equal(classify('점심 약속'), '개인 약속');
   assert.equal(classify('ㅁㄴㅇㄹ'), undefined, 'unsure stays uncategorized');
 });
 
@@ -28,6 +28,27 @@ test('organize only touches uncategorized records, never an explicit 미분류',
   const c = make('네트워크 공부 복습', NOW, {category: '미분류'});
   const changes = organize([a, b, c]);
   assert.deepEqual(changes.map(x => [x.item.title, x.category]), [['HTTP 네트워크 공부', '공부']]);
+});
+
+test('personal meals, meetings, preparation, everyday routines and studying remain distinct', () => {
+  const groups: Record<string,string[]> = {
+    '개인 약속': ['점심 약속', '민지랑 저녁', '동료와 점심 식사', '가족 모임', '친구 만나기', '부모님과 외식', '팀 회식', '데이트'],
+    회의: ['주간 회의', '팀 미팅', '프로젝트 회의', '아침 스크럼', '고객사 미팅', '저녁 화상 회의', 'Team sync', '스프린트 회고'],
+    프로젝트: ['기획 회의록 정리', '팀 미팅 자료 준비', '앱 업데이트 배포', '프로젝트 개발'],
+    공부: ['저녁 영어 공부', '아침 강의', '자바스크립트 스터디 모임'],
+    취업: ['온라인 면접', '저녁 커피챗'],
+    '생활·식사': ['아침 식사', '점심', '저녁 먹기', '취침', '운동', '아침 산책'],
+  };
+  for (const [key, titles] of Object.entries(groups)) {
+    for (const title of titles) assert.equal(classify(title), key, title);
+  }
+  const old = ['월요일 팀 회의','화요일 팀 회의'].map(title => make(title, NOW, {category:'프로젝트'}));
+  const manual = make('기획 회의', NOW, {category:'공부'});
+  const incoming = make('내일 팀 회의', NOW);
+  assert.deepEqual(organize([...old, manual, incoming]), [{item:incoming, category:'회의'}]);
+  assert.equal(manual.category, '공부');
+  const lunches = ['민지와 점심 식사','친구와 점심 식사'].map(title => make(title, NOW, {category:'개인 약속'}));
+  assert.equal(classify('점심 식사', lunches), '생활·식사');
 });
 
 test('backlog ranks slipped tasks by urgency and skips routines and done', () => {
@@ -50,7 +71,7 @@ test('plan finds the current and next items of the day', () => {
 });
 
 test('every AI gets the same rules', () => {
-  for (const phrase of ['공부', '취업', '프로젝트', '생활·식사', 'JSON']) assert.ok(AGENT_RULES.includes(phrase), phrase);
+  for (const phrase of ['공부', '취업', '프로젝트', '생활·식사', '개인 약속', '회의', 'JSON']) assert.ok(AGENT_RULES.includes(phrase), phrase);
 });
 
 test('Claude Code runner: transcript, errors, and a JSON result', async () => {

@@ -20,12 +20,16 @@ export type Item = {
   monthly?: boolean;
   routine?: boolean;
   deadline?: boolean;
+  dueTime?: string;
+  seriesId?: string;
   sleepWakeDate?: string;
   studyLog?: Record<string, number>;
 };
 
 export const TIME_ZONE = 'Asia/Seoul';
 
+export const deadlineTime = (x: Item) => isDue(x) ? x.dueTime ?? x.time : x.time;
+export const isDue = (x: Pick<Item, 'deadline' | 'title'>) => x.deadline ?? /마감|제출\s*기한|납부\s*기한/.test(x.title);
 export const today = (now = new Date()) =>
   new Intl.DateTimeFormat('sv-SE', {timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
 
@@ -133,13 +137,13 @@ export function parse(line: string, base = today(), labels: CategoryLabels = {})
   }
   item.kind = /회의|약속|미팅|면접|진료|예약|수업|강의/.test(source) ? 'event' : 'task';
   item.routine = /매일|매주|루틴|반복/.test(source);
-  item.deadline = /마감/.test(source);
+  if (isDue({title: source})) item.deadline = true;
   if (/중요|급함/.test(source) || /!\s*$/.test(source)) item.priority = '높음';
   rest = rest.replace(/!+\s*$/, ' ');
 
   // #공부 → category, other #words → tags
   const tags: string[] = [];
-  for (const m of source.matchAll(/#([^\s#]+)/g)) {
+  for (const m of source.matchAll(/#(개인\s+약속(?=\s|#|$)|[^\s#]+)/g)) {
     const category = categoryFromWord(m[1], labels);
     if (category && !item.category) item.category = category;
     else tags.push(m[1]);
@@ -254,7 +258,8 @@ export const isSleepSlice = (x: Item) => /^daily:\d{4}-\d{2}-\d{2}:(bed|sleep)$/
   && (x.time === '00:00' || (!!x.time && minutes(x.time) + x.duration === 1440));
 
 export function validate(items: unknown): asserts items is Item[] {
-  if (!Array.isArray(items) || items.length > 10000) throw Error('잘못된 데이터');
+  if (!Array.isArray(items)) throw Error('일정 파일 형식을 확인해 주세요.');
+  if (items.length > 10000) throw Error('다루에 저장할 수 있는 일정은 최대 10,000건이에요.');
   const ids = new Set();
   for (const x of items) {
     if (x?.google !== undefined && (!x.google || typeof x.google.id !== 'string' || !x.google.id ||
@@ -265,7 +270,9 @@ export function validate(items: unknown): asserts items is Item[] {
       throw Error('공부 기록의 날짜와 시간을 확인해 주세요.');
     if ((x?.category !== undefined && typeof x.category !== 'string') || (x?.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(x.color))
       || (x?.monthly !== undefined && typeof x.monthly !== 'boolean') || (x?.routine !== undefined && typeof x.routine !== 'boolean')
+      || (x?.seriesId !== undefined && (typeof x.seriesId !== 'string' || !/^[a-f0-9-]{36}$/i.test(x.seriesId)))
       || (x?.sleepWakeDate !== undefined && (typeof x.sleepWakeDate !== 'string' || !validDate(x.sleepWakeDate)))
+      || (x?.dueTime !== undefined && (typeof x.dueTime !== 'string' || !/^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(x.dueTime)))
       || (x?.deadline !== undefined && typeof x.deadline !== 'boolean'))
       throw Error('분류 설정을 확인해 주세요.');
     if (!x || typeof x.id !== 'string' || ids.has(x.id) || typeof x.title !== 'string' || !x.title.trim() || x.title.length > 2000
@@ -296,7 +303,7 @@ export function splitAtMidnight(item: Item, continuationId: string): Item[] {
   if (!item.date || item.duration <= remaining) return [item];
   if (remaining < 15 || item.duration - remaining < 15) throw Error('자정 앞뒤로 각각 15분 이상이 되도록 시간을 조정해 주세요.');
   return [
-    {...item, duration: remaining, deadline: undefined},
+    {...item, duration: remaining, deadline: false, dueTime: undefined},
     {...item, id: continuationId, date: addDays(item.date, 1), time: '00:00', duration: item.duration - remaining, studyLog: undefined},
   ];
 }
@@ -336,12 +343,14 @@ export function changeTime(item: Item, mode: DragMode, date: string, minute: num
 // Categories and colors
 // ---------------------------------------------------------------------------
 
-/** Five calm colors for a dark screen: soft but far apart in hue, so each reads at a glance. */
+/** The same stable keys and colors drive the calendar, filters and reports. */
 export const categories = {
-  공부: '#7392E2',
-  취업: '#AC8BDB',
-  프로젝트: '#55B38F',
-  '생활·식사': '#AA9886',
+  공부: '#829BC9',
+  취업: '#AC93C3',
+  프로젝트: '#76AA91',
+  회의: '#6FAAB7',
+  '개인 약속': '#C68F9D',
+  '생활·식사': '#A89D8C',
   미분류: '#8E949D',
 } as const;
 /** Earlier default colors; a saved palette still holding one follows the new default. */
@@ -373,6 +382,8 @@ export function categoryFromWord(word: string, labels: CategoryLabels = {}) {
   if (custom) return custom;
   const name = categoryName(word);
   if (Object.hasOwn(categories, name)) return name;
+  if (wanted === '개인약속' || wanted === '약속') return '개인 약속';
+  if (wanted === '미팅') return '회의';
   if (word === '식사') return '생활·식사';
   return undefined;
 }
@@ -416,11 +427,12 @@ export function monthDates(month: string) {
 export function inMonthView(x: Item) {
   if (x.monthly !== undefined) return x.monthly;
   if (x.kind === 'note') return false;
-  if (x.priority === '높음' || x.deadline) return true;
+  if (x.priority === '높음' || isDue(x)) return true;
   const title = x.title.replace(/\s+/g, '');
   // Do not hide an appointment just because its title mentions a meal or sleep.
   if (/면접|발표|세미나|출시|배포|마감|제출|시험|약속|예약|생일|기념일|여행|항공|진료|검진|결혼식|공연|행사|워크숍|커피챗|회식|컨퍼런스|이사날/.test(title)) return true;
   if (x.routine || /^(매일|일상|루틴)/.test(title)) return false;
+  if (x.category === '개인 약속' || x.category === '회의') return true;
   if (/^(?:아침|점심|저녁|야식|조식|중식|석식|식사|밥|잠|취침|기상|수면|낮잠|샤워|양치|출근|퇴근|등교|하교|산책|스트레칭|물마시기|약먹기|운동)(?:밥|식사|시간|먹기|하기|자기|준비|루틴|및휴식|후휴식)*$/.test(title)) return false;
   return x.kind === 'event' || /회의|미팅|스터디|수업|강의|모임|인터뷰|상담|휴가|출장|병원|치과|발행|지원서접수/.test(title)
     || (!!x.time && x.duration >= 90 && ['공부', '프로젝트', '취업'].includes(x.category ?? ''));

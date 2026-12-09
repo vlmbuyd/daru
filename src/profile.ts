@@ -9,6 +9,7 @@ import {entriesOf, hm, hours, hourPattern, isFocus, isSleep, peakWindow, topTopi
 import {reminder} from './reminders';
 import {backlog, plan} from './rules';
 import {cleanDaily, dailyKeys, dailyLabels, defaultDaily, displayDailyItem, SLEEP_CHECK, SLEEP_QUESTION, type DailySettings} from './daily';
+import {cleanGuidance, type ReplyGuidance} from './replyGuidance';
 
 export type Memory = {id: string; text: string; source: 'auto' | 'me'; at: string};
 
@@ -35,7 +36,7 @@ export function displayName(name?: string) {
   return name ? (name.endsWith('님') ? name : name + '님') + ', ' : '';
 }
 
-export type Profile = {name?: string; daily: DailySettings; memory: Memory[]; hidden: string[]; routines: Routine[]; learnedAt?: string};
+export type Profile = {name?: string; replyGuidance?: ReplyGuidance; daily: DailySettings; memory: Memory[]; hidden: string[]; routines: Routine[]; learnedAt?: string};
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -89,7 +90,8 @@ export function cleanProfile(raw: unknown): Profile {
   if (!v.daily && !routines.some(r => r.id === SLEEP_CHECK)) routines.push({...sleepCheck});
   if (!v.daily && !routines.some(r => r.id === upcoming.id)) routines.push({...upcoming});
   const name = typeof v.name === 'string' ? v.name.trim().replace(/\s+/g, ' ').slice(0, 30) : undefined;
-  return {name, daily: cleanDaily(v.daily), memory, hidden, routines, ...(typeof v.learnedAt === 'string' ? {learnedAt: v.learnedAt} : {})};
+  const replyGuidance = cleanGuidance(v.replyGuidance);
+  return {name, ...(replyGuidance ? {replyGuidance} : {}), daily: cleanDaily(v.daily), memory, hidden, routines, ...(typeof v.learnedAt === 'string' ? {learnedAt: v.learnedAt} : {})};
 }
 
 // ---------------------------------------------------------------------------

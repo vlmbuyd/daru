@@ -1,0 +1,127 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {blank, validate, type Item} from '../src/domain';
+import {morningDue} from '../src/useMorning';
+import {emptyProfile} from '../src/profile';
+import {askAboutDeadlines, deadlineAnswer, pendingDeadline} from '../src/deadlineChat';
+import {allChatEntries} from '../src/chatStore';
+import {reminder} from '../src/reminders';
+
+const dom = new JSDOM('<body></body>', {url: 'https://brief.invalid', pretendToBeVisual: true});
+Object.assign(globalThis, {
+  window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
+  localStorage: dom.window.localStorage, requestAnimationFrame: dom.window.requestAnimationFrame,
+  cancelAnimationFrame: dom.window.cancelAnimationFrame, Event: dom.window.Event, StorageEvent: dom.window.StorageEvent,
+});
+document.hasFocus = () => true;
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+const React = await import('react');
+const {render, fireEvent, waitFor, cleanup, within} = await import('@testing-library/react');
+const {App} = await import('../src/App');
+const day = '2026-12-09', yesterday = '2026-12-08';
+const now = Date.parse(day + 'T08:10:00+09:00');
+const recordKey = 'daru.preview.records.v1';
+const read = (): Item[] => JSON.parse(localStorage.getItem(recordKey)!);
+function setup(items: Item[], enabled: boolean) {
+  localStorage.clear();
+  localStorage.setItem(recordKey, JSON.stringify(items));
+  localStorage.setItem('daru.preview.profile.v1', JSON.stringify({...emptyProfile(), name: '하루', routines: [], learnedAt: day}));
+  localStorage.setItem('daru.preview.prefs.v1', JSON.stringify({panelOpen: false, sound: false, morning: {enabled}}));
+  localStorage.setItem('daru.agent.greeted', day);
+}
+
+test('first visit and scheduled openings respect local time, off, catch-up and one per day', () => {
+  const prefs = {mode: 'first' as const, time: '08:20', enabled: true};
+  assert.equal(morningDue(prefs, day, 299, null), false);
+  assert.equal(morningDue(prefs, day, 300, yesterday), true);
+  assert.equal(morningDue(prefs, day, 610, day), false);
+  assert.equal(morningDue({...prefs, enabled: false}, day, 610, null), false);
+  for (const m of [499, 500, 841]) assert.equal(morningDue({...prefs, mode: 'time'}, day, m, null), m >= 500);
+});
+
+test('morning preview waits for consent, handles conflicts, saves sleep and work together and undoes as one', async t => {
+  t.mock.timers.enable({apis: ['Date'], now});
+  const items = [
+    {...blank(yesterday), title: '사진 정리', category: '공부'},
+    {...blank(day, '10:00'), title: '팀 회의', category: '공부'},
+  ];
+  setup(items, true);
+  const ui = render(React.createElement(App));
+  try {
+    const modal = within(await ui.findByRole('dialog', {name: /좋은 아침/}));
+    const click = (name: string) => fireEvent.click(modal.getByRole('button', {name}));
+    const change = (label: string, value: string) => fireEvent.change(modal.getByLabelText(label), {target: {value}});
+    fireEvent.click(modal.getByLabelText('사진 정리 오늘 배치'));
+    click('오늘 할 일 정리하기');
+    change('취침', '00:30');
+    change('기상', '07:30');
+    change('새로 할 일', '서점 들르기 30분');
+    click('빈 시간에 배치하기');
+    assert.equal((modal.getByLabelText('서점 들르기 시작 시각') as HTMLInputElement).value, '11:00');
+    change('서점 들르기 시작 시각', '10:15');
+    assert.ok(modal.getByRole('alert'));
+    assert.ok(modal.getByRole('button', {name: '시간표에 저장'}).hasAttribute('disabled'));
+    assert.deepEqual(read(), items);
+    change('서점 들르기 시작 시각', '11:15');
+    click('시간표에 저장');
+    await waitFor(() => assert.ok(!ui.queryByRole('dialog')));
+    assert.equal(read().find(x => x.id === items[0].id)?.date, day);
+    assert.equal(read().find(x => x.title === '서점 들르기')?.time, '11:15');
+    assert.equal(read().find(x => x.title === '취침')?.duration, 420);
+    fireEvent.keyDown(document.body, {key: 'z', code: 'KeyZ', ctrlKey: true});
+    await waitFor(() => assert.deepEqual(read(), items));
+    cleanup();
+    const again = render(React.createElement(App));
+    await again.findByLabelText('보기');
+    fireEvent.focus(window);
+    assert.ok(!again.queryByRole('dialog'));
+  } finally { cleanup(); }
+});
+
+function pair() {
+  return [
+    {...blank(yesterday), title: '소식지 편집', done: true, category: '공부'},
+    {...blank(day, '11:00'), title: '소식지 업로드', deadline: true, dueTime: '16:00', category: '공부'},
+  ];
+}
+
+test('Daru asks once about related work and rejects stale evidence or a changed deadline', () => {
+  const items = pair();
+  setup(items, false);
+  const q = askAboutDeadlines(items, day)!;
+  assert.ok(q);
+  assert.match(q.text, /오후 4시/);
+  assert.match(reminder(items, day, 490)!.text, /오후 4시/);
+  assert.equal(askAboutDeadlines(items, day), undefined);
+  assert.equal(pendingDeadline(q, items, day), items[1]);
+  assert.equal(pendingDeadline(q, items, '2026-12-10'), undefined);
+  assert.equal(pendingDeadline(q, [items[1]], day), undefined);
+  assert.equal(pendingDeadline(q, [{...items[0], updatedAt: 'changed'}, items[1]], day), undefined);
+  assert.equal(pendingDeadline(q, [items[0], {...items[1], done: true}], day), undefined);
+  assert.equal(deadlineAnswer('네, 세 편 모두 완료했어요.'), 'done');
+  assert.equal(deadlineAnswer('아직 한 편 남았어요'), undefined);
+  validate([{...items[1], dueTime: '24:00'}]);
+  assert.throws(() => validate([{...items[1], dueTime: '24:01'}]));
+});
+
+for (const answer of ['아직 남겨 두기', '네']) test('chat asks before marking a deadline and accepts ' + answer, async t => {
+  t.mock.timers.enable({apis: ['Date'], now});
+  const items = pair();
+  setup(items, false);
+  const ui = render(React.createElement(App));
+  try {
+    await ui.findByLabelText('보기');
+    fireEvent.click(within(document.querySelector('.rail')!).getByRole('button', {name: '다루'}));
+    const confirm = await ui.findByRole('group', {name: '소식지 업로드 완료 확인'});
+    assert.equal(read()[1].done, false);
+    if (answer === '네') {
+      fireEvent.change(document.querySelector('.agent-form textarea')!, {target: {value: answer}});
+      fireEvent.click(ui.getByRole('button', {name: '보내기'}));
+    } else fireEvent.click(within(confirm).getByText(answer));
+    await waitFor(() => assert.equal(allChatEntries().find(e => e.check)?.check?.answer, answer === '네' ? 'done' : 'keep'));
+    assert.equal(read()[1].done, answer === '네');
+    assert.equal(allChatEntries().filter(e => e.check).length, 1);
+    assert.equal(askAboutDeadlines(read(), day), undefined);
+  } finally { cleanup(); }
+});

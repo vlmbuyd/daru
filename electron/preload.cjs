@@ -7,6 +7,7 @@ const listen = channel => fn => {
 };
 
 contextBridge.exposeInMainWorld('daru', {
+  hapticStep: () => ipcRenderer.invoke('feedback:step'),
   modelStatus: () => ipcRenderer.invoke('model:status'),
   connectModel: () => ipcRenderer.invoke('model:connect'),
   disconnectModel: forget => ipcRenderer.invoke('model:disconnect', forget),

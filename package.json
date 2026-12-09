@@ -1,6 +1,6 @@
 {
   "name": "daru-desktop",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -60,6 +60,10 @@
       {
         "from": "native/build/daru-dictation",
         "to": "daru-dictation"
+      },
+      {
+        "from": "native/build/daru-haptic.node",
+        "to": "daru-haptic.node"
       }
     ]
   },

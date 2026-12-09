@@ -15,7 +15,7 @@ const store = new Store(DATA_DIR);
 const core = import('./core.mjs');
 
 const date = {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'};
-const TOOLS = [
+const tools = categoryNames => [
   {
     name: 'daru_list',
     description: '다루 일정과 할 일을 읽습니다. 기본 범위는 오늘부터 7일이고, 날짜 없는 할 일도 함께 돌려줍니다. 날짜는 Asia/Seoul 기준입니다.',
@@ -35,7 +35,7 @@ const TOOLS = [
       items: {type: 'array', maxItems: 20, items: {type: 'object', additionalProperties: false, properties: {
         title: {type: 'string'}, kind: {enum: ['task', 'event', 'note']}, date, time: {type: 'string', pattern: '^\\d{2}:\\d{2}$'},
         duration: {type: 'integer', minimum: 15, maximum: 1440}, done: {type: 'boolean'},
-        category: {enum: ['공부', '취업', '프로젝트', '생활·식사', '미분류'], description: '생략하면 사용자의 기존 분류 패턴으로 자동 분류'}, priority: {enum: ['보통', '높음']},
+        category: {enum: categoryNames, description: '생략하면 사용자의 기존 분류 패턴으로 자동 분류'}, priority: {enum: ['보통', '높음']},
         monthly: {type: 'boolean', description: '월간에 표시할지 직접 지정할 때만 사용'}, routine: {type: 'boolean'}, deadline: {type: 'boolean'},
       }, required: ['title']}},
       confirm: {type: 'boolean', description: '사용자가 경고를 보고 그대로 저장하기로 했을 때만 true'},
@@ -49,7 +49,7 @@ const TOOLS = [
       fields: {type: 'object', additionalProperties: false, properties: {
         title: {type: 'string'}, kind: {enum: ['task', 'event', 'note']}, date, time: {type: 'string'},
         duration: {type: 'integer', minimum: 15, maximum: 1440}, done: {type: 'boolean'},
-        category: {enum: ['공부', '취업', '프로젝트', '생활·식사', '미분류'], description: '생략하면 사용자의 기존 분류 패턴으로 자동 분류'}, priority: {enum: ['보통', '높음']},
+        category: {enum: categoryNames, description: '분류를 바꿀 때만 지정해 주세요.'}, priority: {enum: ['보통', '높음']},
         monthly: {type: 'boolean', description: '월간에 표시할지 직접 지정할 때만 사용'}, routine: {type: 'boolean'}, deadline: {type: 'boolean'},
       }},
       confirm: {type: 'boolean'},
@@ -143,7 +143,7 @@ async function handle(msg) {
       };
     }
     case 'ping': return {};
-    case 'tools/list': return {tools: TOOLS};
+    case 'tools/list': return {tools: tools((await core).CATEGORY_NAMES)};
     case 'tools/call': {
       const result = await callTool(params?.name, params?.arguments);
       if (!result) throw Object.assign(Error(`알 수 없는 도구: ${params?.name}`), {code: -32602});
