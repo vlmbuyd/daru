@@ -13,6 +13,15 @@ import {useEffect, useLayoutEffect, useRef} from 'react';
 export const SWIPE_QUIET = 140;
 /** A swipe this long always moves at least one step, so a light flick never springs back. */
 export const SWIPE_MIN = 40;
+/**
+ * 월간 and 연간 turn one page per swipe: the page turns once the fingers travel this
+ * far, and the rest of that swipe (trackpad momentum included) is spent, so a quick
+ * flick never skips several months or years.
+ */
+export const PAGE_AT = 90;
+
+/** Where a paged view settles: one page toward the fingers, or back where it was. */
+export const pageTarget = (distance: number) => Math.abs(distance) >= SWIPE_MIN ? Math.sign(distance) : 0;
 
 export type Gesture = {axis: 'none' | 'x' | 'y'; last: number};
 export const idleGesture = (): Gesture => ({axis: 'none', last: -Infinity});
@@ -79,8 +88,11 @@ type Options = {
   onShift: (steps: number) => void;
   /** Settles the move: days (continuous) or steps (other views) from the anchor. */
   onCommit: (steps: number) => void;
-  /** The side hint, e.g. "3일 뒤", for steps counted in strides. */
-  label?: (steps: number) => string;
+  /**
+   * The side hint, e.g. "3일 뒤". `target` is where the view would settle, in days
+   * (continuous) or pages from the anchor; `direction` is the way the fingers go.
+   */
+  label?: (target: number, direction: number) => string;
 };
 
 export function useSwipe(options: Options) {
@@ -96,6 +108,7 @@ export function useSwipe(options: Options) {
     let unit = 0;
     let aim = 0;          // days the current glide is heading to
     let origin = 0;       // where the current gesture began, in days
+    let spent = false;    // a paged view already turned for this swipe
     let frame = 0, settle = 0;
     let root: HTMLElement | null = null;
     const pane = () => root?.querySelector<HTMLElement>('[data-swipe-pane]') ?? null;
@@ -128,14 +141,15 @@ export function useSwipe(options: Options) {
         root.classList.remove('swipe-ready');
         return;
       }
-      const stride = o.continuous ? o.stride : 1;
-      const steps = (snapTarget(distance, unit, stride, origin) - origin) / stride;
+      const direction = Math.sign(distance);
+      const target = o.continuous ? snapTarget(distance, unit, o.stride, origin) : pageTarget(distance);
+      const from = o.continuous ? origin : 0;
       const side = distance > 0 ? 'next' : 'prev';
       root.dataset.swipe = side;
       root.style.setProperty('--swipe', String(Math.min(1, Math.abs(distance) / SWIPE_MIN)));
-      root.classList.toggle('swipe-ready', steps !== 0);
+      root.classList.toggle('swipe-ready', target !== from);
       const text = root.querySelector(`.swipe-${side} span`);
-      if (text) text.textContent = o.label(steps || Math.sign(distance));
+      if (text) text.textContent = o.label(target === from ? from + direction * (o.continuous ? o.stride : 1) : target, direction);
     };
     const follow = () => {
       const k = Math.round(distance / unit);
@@ -184,9 +198,9 @@ export function useSwipe(options: Options) {
     };
     const end = () => {
       const o = latest.current;
-      const steps = snapTarget(distance, unit, o.continuous ? o.stride : 1, origin);
-      if (o.continuous) glide(steps);
-      else done(steps);
+      if (o.continuous) glide(snapTarget(distance, unit, o.stride, origin));
+      else done(spent ? 0 : pageTarget(distance));
+      spent = false;
     };
     const measure = () => {
       root = latest.current.area.current;
@@ -209,13 +223,20 @@ export function useSwipe(options: Options) {
       if (lockAxis(gesture, dx, dy, now) !== (vertical ? 'y' : 'x')) return;
       e.preventDefault();
       if (!distance && !frame) measure();
-      if (fresh) origin = frame ? aim : Math.round(distance / unit);
-      stop(); // a new swipe catches the columns mid-glide
-      distance += vertical ? dy : dx;
-      follow();
-      hint(true);
+      if (fresh) { origin = frame ? aim : Math.round(distance / unit); spent = false; }
       window.clearTimeout(settle);
       settle = window.setTimeout(end, SWIPE_QUIET);
+      // The page already turned; the rest of this swipe is momentum.
+      if (spent) return;
+      stop(); // a new swipe catches the columns mid-glide
+      distance += vertical ? dy : dx;
+      if (!latest.current.continuous && Math.abs(distance) >= PAGE_AT) {
+        spent = true;
+        done(Math.sign(distance));
+        return;
+      }
+      follow();
+      hint(true);
     };
 
     api.current.apply = apply;

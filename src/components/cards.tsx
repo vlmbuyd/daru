@@ -1,11 +1,8 @@
 import React from 'react';
-import {isBirthday} from '../birthdays';
 import {isDue, addDays, categoryLabel, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 
 export function toneStyle(item: Item, palette: CategoryColors) {
-  const appointment = isBirthday(item) || item.category === '개인 약속' || item.category === '회의';
-  const quiet = !item.color && !appointment && (item.routine || categoryName(item.category) === '생활·식사');
-  const t = toneDark(colorOf(item, palette), quiet);
+  const t = toneDark(colorOf(item, palette));
   return {'--c-bg': t.bg, '--c-fg': t.text, '--c-bd': t.border} as React.CSSProperties;
 }
 

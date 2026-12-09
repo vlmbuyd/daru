@@ -11,8 +11,8 @@ type Props = {
 };
 type Draft = {key: string; name: string; color: string};
 export const swatches = {
-  파랑: categories.공부, 보라: categories.취업, 분홍: '#D381A0', 산호색: '#D68671', 노랑: '#CEAC61',
-  초록: categories.프로젝트, 하늘색: '#66B1C6', 베이지: categories['생활·식사'], 회색: categories.미분류,
+  파랑: categories.공부, 보라: categories.취업, 분홍: '#CE8FAC', 산호색: '#D49280', 노랑: '#B5A465',
+  초록: categories.프로젝트, 하늘색: '#6BAED1', 베이지: categories['생활·식사'], 회색: categories.미분류,
 };
 const colors = Object.values(swatches);
 
@@ -51,7 +51,7 @@ export function CategorySettings({items, palette, labels, onSave, busy}: Props) 
   function edit(row: Draft) {
     const original = row.key ? name(row.key) : '새 분류';
     const defaults = (categories as CategoryColors)[row.key];
-    const tone = toneDark(row.color, row.key === '생활·식사');
+    const tone = toneDark(row.color);
     const count = removing ? items.filter(x => categoryName(x.category) === row.key).length : 0;
     if (removing) return <div role="group" aria-label="분류 삭제 확인" className="category-edit" data-undo-local>
       <p>‘{original}’ 분류를 삭제할까요?</p>

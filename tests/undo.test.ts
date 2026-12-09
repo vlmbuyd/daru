@@ -75,7 +75,7 @@ test('Ctrl+Z and ⌘Z step back through calendar, recurring items, settings and 
     click('분홍');
     click('저장');
     assert.equal(prefs().categoryLabels['공부'], '학습');
-    assert.equal(prefs().palette['공부'], '#D381A0');
+    assert.equal(prefs().palette['공부'], '#CE8FAC');
     click('루틴');
     fireEvent.click(await ui.findByRole('switch', {name: '점심 식사 매일 표시'}));
     await waitFor(() => assert.equal(profile().daily.slots.lunch.on, false));

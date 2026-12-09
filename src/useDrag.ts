@@ -24,13 +24,24 @@ type Session = {
   preview: Item | null;
   timer?: number;
   scroller?: number;
+  /** Held over the panel's discard strip. */
+  trash?: boolean;
 };
 
 type Options = {
   scale: Scale;
   busy: boolean;
   onCommit: (next: Item, before: Item) => void;
+  /** A panel row dropped on the discard strip at the panel's right edge. */
+  onTrash?: (item: Item) => void;
 };
+
+function trashAt(x: number, y: number) {
+  const el = document.querySelector<HTMLElement>('[data-trash]');
+  const r = el?.getBoundingClientRect();
+  // Past the strip, toward the window edge, still counts as throwing it away.
+  return el && r && x >= r.left && y >= r.top - 40 && y < r.bottom + 40 ? el : null;
+}
 
 function columnAt(x: number, y: number) {
   for (const el of document.querySelectorAll<HTMLElement>('[data-col-date]')) {
@@ -83,7 +94,7 @@ export function useDrag(options: Options) {
     const y = Math.max(6, Math.min(window.innerHeight - card.offsetHeight - 6, s.lastY + 9));
     card.style.transform = `translate3d(${x}px,${y}px,0)`;
     const hit = s.preview;
-    const label = hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
+    const label = s.trash ? '놓으면 버려져요' : hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
     if (card.lastElementChild && card.lastElementChild.textContent !== label) card.lastElementChild.textContent = label;
   }
   useLayoutEffect(() => {
@@ -110,7 +121,10 @@ export function useDrag(options: Options) {
       if (s.mode === 'move') {
         // On narrow screens the task panel floats above part of the calendar.
         const panel = s.source === 'panel' ? document.querySelector<HTMLElement>('.panel')?.getBoundingClientRect() : undefined;
-        const overPanel = panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom;
+        const trash = s.source === 'panel' ? trashAt(x, y) : null;
+        s.trash = !!trash;
+        document.querySelector('[data-trash]')?.toggleAttribute('data-armed', s.trash);
+        const overPanel = trash || (panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom);
         const allday = overPanel ? null : alldayAt(x, y);
         const column = overPanel || allday ? null : columnAt(x, y);
         if (s.source === 'panel') highlight(allday?.el ?? column?.el ?? null, column ? y - column.rect.top : undefined);
@@ -197,6 +211,8 @@ export function useDrag(options: Options) {
     highlight(null);
     suppressClick.current = true;
     window.setTimeout(() => { suppressClick.current = false; }, 0);
+    document.querySelector('[data-trash]')?.removeAttribute('data-armed');
+    if (commit && s.trash) { opts.current.onTrash?.(s.item); return; }
     const next = s.preview;
     if (commit && next && (next.kind !== s.item.kind || next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
       opts.current.onCommit(next, s.item);

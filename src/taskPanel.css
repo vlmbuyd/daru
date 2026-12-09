@@ -37,3 +37,42 @@
 .app:has(.triage) .agent-nudge, .app:has(.triage) .agent-launcher { visibility:hidden; pointer-events:none; }
 .panel-list:has(.triage) { padding-bottom:8px; }
 .panel:has(.triage) .capture { display:none; }
+
+/* 머릿속 비우기: a clear brain-dump card at the top of the panel. */
+.panel .capture { display:grid; gap:4px; align-items:stretch; padding:10px 10px 8px; border-radius:14px;
+  background:linear-gradient(150deg,#8edaca10,#a3aafa08 70%); border:1px solid #a6e2d424; }
+.panel .capture:focus-within { border-color:#98dcc880; background:linear-gradient(150deg,#8edaca18,#a3aafa0c 70%); box-shadow:0 0 0 3px #86dfc812; }
+.capture-head { display:flex; align-items:center; gap:6px; color:#a3e8d6; cursor:text; }
+.capture-head strong { font-size:12.5px; font-weight:650; }
+.capture-head small { margin-left:auto; color:var(--faint); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.panel .capture textarea { padding:4px 2px; font-size:13px; line-height:19px; }
+.panel .capture textarea::placeholder { color:#8d939d; }
+.capture footer { display:flex; align-items:center; gap:6px; }
+.capture footer small { margin-right:auto; color:var(--faint); font-size:11px; }
+.capture footer button { display:inline-flex; align-items:center; gap:4px; }
+
+.capture-help b { font-weight:550; color:var(--text); }
+
+/* 다가오는 일: one section per day with room between them. */
+.panel .task-group + .task-group, .panel .memo-idea + .task-group { margin-top:16px; }
+.panel .task-group h3 { display:flex; align-items:baseline; gap:6px; margin:6px 0 4px 6px; font-size:12px; color:var(--muted); }
+.panel .task-group h3 small { font-size:11px; font-weight:500; color:var(--faint); }
+
+/* Dragging a row out to the right edge of the panel throws it away. */
+.panel { position:relative; }
+.panel-trash { position:absolute; z-index:30; top:70px; right:0; bottom:14px; width:76px; display:grid; place-content:center; justify-items:center; gap:8px;
+  border-radius:14px; border:1.5px dashed #ff8f8455; background:linear-gradient(270deg,#ff7a6e26,#ff7a6e08);
+  color:#ffb1aa; font-size:11px; line-height:1.4; text-align:center; pointer-events:none;
+  animation:trash-in .2s var(--ease-out, ease-out) both; transition:background .15s, border-color .15s, transform .15s; }
+.panel-trash[data-armed] { background:linear-gradient(270deg,#ff7a6e55,#ff7a6e1c); border-color:#ff8f84; border-style:solid; color:#ffd9d5; transform:scale(1.03); }
+.panel-trash[data-armed] svg { animation:trash-wiggle .35s ease-in-out infinite alternate; }
+@keyframes trash-in { from { opacity:0; transform:translateX(16px); } }
+@keyframes trash-wiggle { from { transform:rotate(-8deg); } to { transform:rotate(8deg); } }
+
+.row-menu { position:fixed; z-index:80; display:grid; min-width:150px; padding:5px; border-radius:12px; background:rgba(34,37,44,.86);
+  -webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.09); animation:trash-in .14s ease-out both; }
+.row-menu button { display:flex; align-items:center; gap:7px; padding:7px 10px; border:0; border-radius:8px; background:none; font-size:13px; text-align:left; }
+.row-menu button:hover, .row-menu button:focus-visible { background:rgba(255,255,255,.09); }
+.row-menu .danger:hover { background:#ff817422; }
+@media (prefers-reduced-motion:reduce) { .panel-trash, .row-menu, .panel-trash[data-armed] svg { animation:none; } }

@@ -60,6 +60,7 @@ test('chat shows actionable cards, reuses the full settings and restores the pre
     assert.equal(cards.queryByText('점심 식사'),null);
     assert.ok(cards.getByText('나래 생신'));
     assert.equal(cards.queryByRole('checkbox',{name:/생신/}),null);
+    fireEvent.click(button('일정 패널 열기'));
     const schedule = ui.getByLabelText('채팅 일정 패널');
     assert.ok(schedule.querySelector('.object-cake'));
     fireEvent.click(within(schedule).getByRole('button',{name:'달력 접기'}));
@@ -83,7 +84,9 @@ test('chat shows actionable cards, reuses the full settings and restores the pre
     assert.ok(within(schedule).getByRole('button',{name:'달력 펼치기'}));
     assert.match(schedule.textContent!,/12월 10일/);
     assert.equal(input.value,'이어서 쓸 내용');
-    fireEvent.click(cards.getByRole('checkbox',{name:'제안서 제출 마감 완료'}));
+    // The schedule and the reminder cards share the left column.
+    fireEvent.click(ui.getAllByRole('button',{name:'일정 패널 닫기'})[0]);
+    fireEvent.click(within(ui.getByLabelText('마감과 다음 일정')).getByRole('checkbox',{name:'제안서 제출 마감 완료'}));
     await waitFor(()=>assert.ok(JSON.parse(localStorage.getItem(dataKey)!)[1].done));
     assert.deepEqual(JSON.parse(localStorage.getItem(dataKey)!)[0],birthday);
     go('설정');

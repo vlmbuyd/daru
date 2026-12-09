@@ -24,6 +24,10 @@ test('one searchable conversation includes previous messages, keeps the composer
   store.pushChat({role: 'agent', by: 'ChatGPT · 테스트', text: '**새 메시지**를 확인했어요.'});
   let ui = render(React.createElement(ChatPanel, {...props, fullPage: true}));
   const input = () => ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
+  // Each day starts fresh in the 다루 tab; earlier days wait behind a button.
+  assert.equal(ui.queryByText('예전 대화'), null);
+  assert.ok(ui.getByText(/오늘은 어떤 일을 해 볼까요/));
+  fireEvent.click(ui.getByRole('button', {name: '이전 대화 보기'}));
   assert.ok(ui.getByText('예전 대화'));
   assert.equal(ui.getByText('새 메시지').tagName, 'STRONG');
   assert.ok(!ui.queryByText(/ChatGPT/));

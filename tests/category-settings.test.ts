@@ -64,7 +64,7 @@ test('explicit labels win over automatic categories and only meetings count as f
   assert.equal(new Set(items.map(x => colorOf(x))).size, 3);
 });
 
-test('migrate the old meal color once, keep deliberate custom colors and soften daily entries', () => {
+test('migrate the old meal color once, keep deliberate custom colors and give daily entries the same tone', () => {
   localStorage.clear();
   localStorage.setItem(prefs, JSON.stringify({palette: {'생활·식사': '#D59C66', 공부: '#135790'}}));
   const migrated = loadPrefs();
@@ -74,7 +74,8 @@ test('migrate the old meal color once, keep deliberate custom colors and soften 
   assert.equal(savePrefs(migrated), true);
   assert.equal(loadPrefs().palette['생활·식사'], '#D59C66');
   const base = {...blank(date), category: '공부'};
-  assert.notDeepEqual(toneStyle(base, migrated.palette), toneStyle({...base, routine: true}, migrated.palette));
+  // Every category and routine shares one tone recipe, so nothing reads duller than the rest.
+  assert.deepEqual(toneStyle(base, migrated.palette), toneStyle({...base, routine: true}, migrated.palette));
   assert.equal(colorOf({...base, color: '#85aacc'}, migrated.palette), '#85aacc');
   assert.equal(colorOf({...base, category: '생활'}, migrated.palette), '#D59C66');
 });

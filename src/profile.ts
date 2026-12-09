@@ -7,7 +7,7 @@ import {addDays, categoryLabel, categoryName, koreanTime, minutes, today, type I
 import {inputCategoryLabels} from './prefs';
 import {entriesOf, hm, hours, hourPattern, isFocus, isSleep, peakWindow, topTopics, weekdayPattern, clockWord} from './insights';
 import {reminder} from './reminders';
-import {backlog, plan} from './rules';
+import {backlog, overdue, plan} from './rules';
 import {cleanDaily, dailyKeys, dailyLabels, defaultDaily, displayDailyItem, SLEEP_CHECK, SLEEP_QUESTION, type DailySettings} from './daily';
 import {cleanGuidance, type ReplyGuidance} from './replyGuidance';
 
@@ -165,9 +165,8 @@ export function routineNotice(r: Routine, items: Item[], date = today(), clock =
     return {title: r.title, body: head + next + (p.backlog.length ? ` · 못 끝낸 일 ${p.backlog.length}개` : '')};
   }
   if (r.action === 'backlog') {
-    const p = plan(items, date, clock);
-    const left = [...p.open, ...p.backlog];
-    return {title: r.title, body: left.length ? `아직 남은 일 ${left.length}개 · 가장 급한 일 ‘${(p.backlog[0] ?? p.open[0]).title}’` : '오늘 할 일을 모두 끝냈어요. 수고했어요!'};
+    const {all: left} = overdue(items, date, clock);
+    return {title: r.title, body: left.length ? `시간이 지났는데 못 끝낸 일 ${left.length}개 · ‘${left[0].title}’` : '오늘 할 일을 모두 끝냈어요. 수고했어요!'};
   }
   return {title: r.title, body: r.text ?? '다루가 할 일을 준비했어요.'};
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {App} from './App';
+import {installCheckPop} from './checkPop';
 import {ChatWindow, TodayWindow} from './components/Popups';
 import './app.css';
 import './taskPanel.css';
@@ -21,4 +22,5 @@ import './remote.css';
 const kind = location.hash.slice(1);
 if (kind === 'chat' || kind === 'today') document.documentElement.classList.add('popup', `popup-${kind}`);
 const root = kind === 'chat' ? <ChatWindow /> : kind === 'today' ? <TodayWindow /> : <App />;
+installCheckPop();
 createRoot(document.getElementById('root')!).render(root);

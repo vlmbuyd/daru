@@ -76,7 +76,7 @@ export function MiniCalendar({dates, items, palette, onSelect, onMonth, children
   </div>;
 }
 
-export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void; overlay: boolean; onClose: () => void}) {
+export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void; overlay: boolean; onClose: () => void; onBirthdays?: () => void}) {
   const {items, dates, palette, overlay, onClose} = props;
   const rows = birthdaysNear(items, dates[0]).filter(x => dates.includes(x.date) && inMonthView(x)).sort(byTime);
   const closeLabel = overlay ? '작은 달력 닫기' : '작은 달력 접기';
@@ -93,6 +93,8 @@ export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void; o
         {isBirthday(x) ? <BirthdayIcon size={15} /> : <i style={{background: colorOf(x, palette)}} />}<span><small>{shortDate(x.date)} {x.time}</small>{x.title}</span>
       </button>)}
     </section>}
+    {props.onBirthdays && <button type="button" className="side-birthdays" onClick={props.onBirthdays}>
+      <BirthdayIcon size={14} />생일 관리</button>}
   </aside>;
 }
 

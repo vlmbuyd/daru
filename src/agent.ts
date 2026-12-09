@@ -7,7 +7,7 @@ import {isDue, addDays, categoryLabel, categoryName, deadlineTime, endTime, kore
 import {inputCategoryLabels} from './prefs';
 import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './commands';
 import {describeDraft, modelCategories, readSuggestion} from './modelActions';
-import {backlog, byTime, organize, plan, urgency, urgencyLabel} from './rules';
+import {backlog, byTime, organize, overdue, plan, urgency, urgencyLabel} from './rules';
 import type {ChatEntry, Chip, Undo} from './chatStore';
 import {isDaily, sleepReply, SKIP_SLEEP, SLEEP_CHECK, SLEEP_QUESTION} from './daily';
 import {reminder, weekText} from './reminders';
@@ -78,11 +78,11 @@ export function briefingText(items: Item[], now = today(), clock = nowMinutes())
   if (p.backlog.length) {
     const top = p.backlog[0];
     lines.push(`**밀린 일 ${p.backlog.length}개** 중 ‘${top.title}’부터 챙겨 보세요. (${daysLate(top.date, now)}일 지남)`);
-    chips.push({label: `급한 ${Math.min(3, p.backlog.length)}개 오늘로 옮기기`, action: 'move-backlog'});
+    chips.push({label: `밀린 일 ${Math.min(3, p.backlog.length)}개 오늘로 가져오기`, action: 'move-backlog'});
   }
   if (p.notes.length) {
     lines.push(`오늘 메모는 ${p.notes.length}개예요.`);
-    chips.push({label: '메모를 할 일로 정리', prompt: '오늘 메모를 할 일로 정리하고 비어 있는 시간에 배치해 줘'});
+    chips.push({label: '메모를 할 일로 바꾸기', prompt: '오늘 메모를 할 일로 정리하고 비어 있는 시간에 배치해 줘'});
   }
   if (!p.open.length && p.upcoming.length) lines.push(`다음 일정은 ${weekdayName(p.upcoming[0].date)}요일 ‘${p.upcoming[0].title}’이에요.`);
   return {text: lines.join('\n'), chips};
@@ -352,15 +352,14 @@ export function routineMessage(r: Routine, items: Item[], now = today(), clock =
     return {text: `‘${r.title}’ 시간이에요.\n${b.text}`, chips: b.chips};
   }
   if (r.action === 'backlog') {
-    const p = plan(items, now, clock);
-    const left = [...p.open, ...p.backlog];
-    if (!left.length) return {text: `‘${r.title}’ 시간이에요. 오늘 할 일을 모두 끝냈어요. 수고했어요!`, chips: []};
-    const lines = [`‘${r.title}’ 시간이에요. 아직 남은 일이 ${left.length}개예요.`,
-      ...left.slice(0, 6).map(x => `· ${x.title}${x.date < now ? ` (${daysLate(x.date, now)}일 지남)` : ''}`)];
-    return {text: lines.join('\n'), chips: [
-      {label: '내일로 미루고 정리해 줘', prompt: '오늘 못 끝낸 일을 급한 순서대로 내일 이후 빈 시간에 다시 배치해 줘'},
-      {label: '급한 일 오늘로', action: 'move-backlog'},
-    ]};
+    const {all: left, backlog: late} = overdue(items, now, clock);
+    if (!left.length) return {text: `‘${r.title}’ 시간이에요. 시간이 지났는데 못 끝낸 일은 없어요. 수고했어요!`, chips: []};
+    const lines = [`‘${r.title}’ 시간이에요. 시간이 지났는데 아직 완료하지 않은 일이 ${left.length}개 있어요.`,
+      ...left.slice(0, 6).map(x => `· ${x.title}${x.date < now ? ` (${daysLate(x.date, now)}일 지남)` : x.time ? ` (${x.time})` : ''}`),
+      '끝낸 일은 체크해 주시고, 못 한 일은 옮겨 드릴게요.'];
+    const chips: Chip[] = [{label: '못 한 일 내일로 옮기기', prompt: '시간이 지났는데 아직 완료하지 않은 일을 내일 빈 시간으로 옮겨 줘'}];
+    if (late.length) chips.push({label: `밀린 일 ${Math.min(3, late.length)}개 오늘로 가져오기`, action: 'move-backlog'});
+    return {text: lines.join('\n'), chips};
   }
   if (r.action === 'ask') return {text: `‘${r.title}’ 시간이에요.${r.text ? `\n${r.text}` : ''}`, chips: r.text ? [{label: '지금 하기', prompt: r.text}] : []};
   return {text: r.text ? `${r.title}\n${r.text}` : `‘${r.title}’ 시간이에요.`, chips: []};

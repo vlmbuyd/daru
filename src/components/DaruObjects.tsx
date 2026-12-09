@@ -38,7 +38,9 @@ export function DaruObject({kind, size = 32}: {kind:ObjectKind; size?:number}) {
       <ellipse cx="30" cy="8" rx="7" ry="4.6" transform="rotate(30 30 8)" fill={body}/>
       <circle cx="20" cy="21" r="15.4" fill={body}/>
       <circle cx="19.4" cy="20.2" r="11.9" fill={face}/><circle cx="19.3" cy="20" r="10" fill="#fff4e3"/>
-      <path d="M19 13v7l5 3" fill="none" stroke="#894c43" strokeWidth="2.8" strokeLinecap="round"/>
+      <g className="obj-hands">
+        <path d="M19 13v7l5 3" fill="none" stroke="#894c43" strokeWidth="2.8" strokeLinecap="round"/>
+      </g>
       <circle cx="19" cy="20" r="2" fill={mid}/>
     </g>}
     {kind === 'calendar' && <g transform="rotate(7 20 20)">
@@ -46,13 +48,16 @@ export function DaruObject({kind, size = 32}: {kind:ObjectKind; size?:number}) {
       <rect x="4" y="6" width="30" height="27" rx="6" fill={face}/>
       <path d="M4 15v-3a6 6 0 0 1 6-6h18a6 6 0 0 1 6 6v3z" fill={body}/>
       <path d="M12 4v5m14-5v5" stroke="#eef1ff" strokeWidth="4" strokeLinecap="round"/>
-      {[12,19,26].map(x => <g key={x}><circle cx={x} cy="20" r="2" fill={lo}/><circle cx={x} cy="26" r="2" fill={lo} opacity=".58"/></g>)}
+      <g className="obj-days">
+        {[12,19,26].map(x => <g key={x}><circle cx={x} cy="20" r="2" fill={lo}/><circle cx={x} cy="26" r="2" fill={lo} opacity=".58"/></g>)}
+      </g>
+      <path className="obj-page" d="M4 15h30v12a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill={face}/>
     </g>}
     {kind === 'check' && <g transform="rotate(-7 20 20)">
       <rect x="5" y="4" width="31" height="32" rx="10" fill={body}/>
       <path d="M10 11q1-3 6-3h7" fill="none" stroke="#fff" opacity=".52" strokeWidth="2" strokeLinecap="round"/>
-      <path d="M13 21l5 5 10-11" stroke="#196953" opacity=".5" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-      <path d="M13 20l5 5 10-11" stroke="#f3fffb" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+      <path className="obj-tick" pathLength={1} d="M13 21l5 5 10-11" stroke="#196953" opacity=".5" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+      <path className="obj-tick" pathLength={1} d="M13 20l5 5 10-11" stroke="#f3fffb" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
     </g>}
     {kind === 'bell' && <g transform="rotate(12 20 20)">
       <circle cx="20" cy="7" r="4" fill={body}/><circle cx="20" cy="31" r="5" fill={body}/>

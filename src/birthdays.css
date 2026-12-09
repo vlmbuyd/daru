@@ -39,3 +39,8 @@
   .birthday-open:hover .object-cake, .birthday-list button:hover .object-cake { transform: rotate(-7deg) translateY(-1px); }
   .object-cake { transition: transform .25s var(--spring); }
 }
+/* Birthdays live quietly under the small calendar instead of in the top bar. */
+.side-birthdays { display:inline-flex; align-items:center; gap:6px; margin:12px 0 4px 6px; padding:4px 8px; border:0; border-radius:8px; background:none; color:var(--faint); font-size:12px; }
+.side-birthdays svg { opacity:.7; filter:saturate(.6); transition:opacity .15s, filter .15s; }
+.side-birthdays:hover { color:var(--text); background:rgba(255,255,255,.06); }
+.side-birthdays:hover svg { opacity:1; filter:none; }

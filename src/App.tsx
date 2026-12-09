@@ -1,7 +1,7 @@
 import {applyReview, type Revision} from './taskReview';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, inMonthView, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, inMonthView, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, swipeLabel, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
@@ -45,7 +45,6 @@ import {DayNotes} from './components/DayNotes';
 import {Editor} from './components/Editor';
 import {StatsView} from './components/StatsView';
 import {DaruSettings, SettingsView, type SettingsTab} from './components/SettingsView';
-import {BirthdayIcon} from './components/DaruObjects';
 import {Mascot} from './components/Mascot';
 import {actionFor, useKeys, type KeyAction} from './keys';
 import {dateLabel, toneStyle} from './components/cards';
@@ -78,7 +77,7 @@ export function App() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => (window.innerWidth || 1200) < 760);
 
-  const [scheduleOpen, setScheduleOpen] = useState(() => window.innerWidth >= 960);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [chatSettings, setChatSettings] = useState(false);
   const closeChatSettings = () => {
     setChatSettings(false);
@@ -359,7 +358,7 @@ export function App() {
   const [timelineHeight, setTimelineHeight] = useState(0);
   const scale = useMemo(() => makeScale(prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight),
     [prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight]);
-  const drag = useDrag({scale, busy, onCommit: moveCommit});
+  const drag = useDrag({scale, busy, onCommit: moveCommit, onTrash: x => void deleteItem(x)});
   const calendarRef = useRef<HTMLElement>(null);
   const dayCount = useDayCount(calendarRef, mode, section === 'calendar');
   const reducedDays = (mode === 'week' || mode === '5day') && dayCount <= 3;
@@ -434,8 +433,7 @@ export function App() {
   }
 
   // The timetable follows the fingers day by day and settles on a day (a week in 주간).
-  // 월간 and 연간 move by months and years, as far as the swipe went.
-  const stepWord = fullWeek ? '주' : mode === 'month' ? '달' : mode === 'year' ? '년' : '일';
+  // 월간 and 연간 turn one month or year per swipe.
   const swipe = useSwipe({
     area: calendarRef, resetKey: [section, mode, jump, dayCount].join('/'), enabled: section === 'calendar' && !birthdays && !morning.opened && !editing && !drag.view && !optionsOpen,
     continuous: isTimeline(mode), stride: fullWeek ? 7 : 1, shift,
@@ -450,7 +448,7 @@ export function App() {
       setAnchor(move);
       setShift(0);
     },
-    label: steps => `${Math.abs(steps)}${stepWord} ${steps > 0 ? '뒤' : '전'}`,
+    label: (target, direction) => swipeLabel(mode, anchor, target, direction, fullWeek, dates.length),
   });
 
   function openMonth(month: string) {
@@ -733,8 +731,6 @@ export function App() {
         <button type="button" className="icon-button" aria-label={`다음 ${pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
-        <button type="button" className="icon-button birthday-open" aria-label="생일 관리" title="다가오는 생일 · 생일 추가"
-          onClick={() => setBirthdays({})}><BirthdayIcon size={21} /></button>
         {isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
@@ -800,7 +796,8 @@ export function App() {
               <div className={mode === 'day' ? 'day-split' : 'timeline-wrap with-mini'}>
               {showMini && miniVisible && <CalendarSide dates={dates} items={items} palette={prefs.palette}
                 overlay={compactMini} onClose={() => toggleMini(false)} onSelect={jumpTo} onMonth={openMonth}
-                onOpen={x => { setMiniOverlayOpen(false); openEditor(x); }} />}
+                onOpen={x => { setMiniOverlayOpen(false); openEditor(x); }}
+                onBirthdays={() => { setMiniOverlayOpen(false); setBirthdays({}); }} />}
               <Timeline categoryLabels={prefs.categoryLabels} dates={dates} buffer={2} items={timelineItems} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
                 onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openDay}
                 onNudge={(next, before, fromMorning) => {
@@ -834,23 +831,25 @@ export function App() {
           {panelVisible && (
             <TaskPanel review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
               onView={panelView => { pending.dismiss(); setNudge(null); setPref({panelView, panelCategory: ''}); }} onCategory={panelCategory => setPref({panelCategory})} onClose={() => setPref({panelOpen: false})}
-              onOpen={x => openEditor(x)} onToggleDone={toggleDone} profile={profile} onAdd={lines => addNotes('', lines)} onOrganize={organizePanel} />
+              onOpen={x => openEditor(x)} onToggleDone={toggleDone} profile={profile} onAdd={lines => addNotes('', lines)} onOrganize={organizePanel} onDelete={x => void deleteItem(x)} />
           )}
         </>}
         {section === 'chat' && <div className="chat-workspace">
-          <ChatBrief items={items} day={day} minute={minute} name={profile.name}
+          {/* Two columns: today's reminder cards (or the schedule) on the left, the conversation on the right. */}
+          {(!scheduleOpen || chatSettings) && <ChatBrief items={items} day={day} minute={minute} name={profile.name}
             onOpen={x => openEditor(x)} onToggle={toggleDone}
-            onWeek={() => { setChatSettings(false); setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }} />
-          <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen && !chatSettings} contextDate={scheduleOpen ? chatDate : undefined}
-            settingsOpen={chatSettings} onToggleSettings={() => setChatSettings(v => !v)}
-            onToggleSchedule={() => { setChatSettings(false); setScheduleOpen(chatSettings || !scheduleOpen); }}
-            onClose={() => chatSettings ? closeChatSettings() : chooseSection('calendar')} />
-          {chatSettings && <DaruSettings onClose={closeChatSettings} morning={prefs.morning}
-            onMorningChange={morning => setPref({morning})} onMorningOpen={morning.show} />}
+            onWeek={() => { setChatSettings(false); setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }} />}
+          {/* Kept mounted behind the settings so its calendar and period stay as they were. */}
           {scheduleOpen && <ChatSchedule hidden={chatSettings} review={review} date={chatDate} week={chatWeek} onWeek={setChatWeek} onDate={setChatDate}
             items={chatItems} palette={prefs.palette} onOpen={x => openEditor(x)} onToggle={toggleDone}
             onCreate={d => createAt(d, '')} onCalendar={d => { chooseSection('calendar'); openDay(d); }}
             onClose={() => setScheduleOpen(false)} />}
+          <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen && !chatSettings} contextDate={scheduleOpen ? chatDate : undefined}
+            settingsOpen={chatSettings} onToggleSettings={() => setChatSettings(v => !v)} onOpenItem={x => openEditor(x)}
+            onToggleSchedule={() => { setChatSettings(false); setScheduleOpen(chatSettings || !scheduleOpen); }}
+            onClose={() => chatSettings ? closeChatSettings() : chooseSection('calendar')} />
+          {chatSettings && <DaruSettings onClose={closeChatSettings} morning={prefs.morning}
+            onMorningChange={morning => setPref({morning})} onMorningOpen={morning.show} />}
         </div>}
         {section === 'stats' && <StatsView categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
         {section === 'routines' && <RoutinesView morning={prefs.morning} onMorningChange={morning => setPref({morning})}

@@ -3,7 +3,7 @@
  * and any client of the local MCP server (Claude, Gemini, Grok…). The app, the MCP
  * server and the model prompt all read this one file, so they behave the same way.
  */
-import {isDue, addDays, categories, categoryName, isCustomCategory, minutes, today, type Item} from './domain';
+import {isDue, addDays, categories, categoryName, isCustomCategory, minutes, nowMinutes, today, type Item} from './domain';
 import {inputCategoryLabels} from './prefs';
 import {routineIcon} from './daily';
 
@@ -139,6 +139,17 @@ export function plan(items: Item[], now = today(), clock = -1) {
   const notes = items.filter(x => x.kind === 'note' && x.date === now);
   const upcoming = items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= addDays(now, 7)).sort(byTime);
   return {todays, open, done: todays.length - open.length, current, next, backlog: late, notes, upcoming};
+}
+
+/**
+ * What the evening wrap-up asks about: today's items whose time is already over
+ * (or that never had a time) and are still not done, then the older backlog.
+ * Something still running or yet to start, such as a movie until midnight, is left out.
+ */
+export function overdue(items: Item[], now = today(), clock = nowMinutes()) {
+  const p = plan(items, now, clock);
+  const over = p.open.filter(x => x.time ? minutes(x.time) + x.duration <= clock : x.kind === 'task');
+  return {today: over, backlog: p.backlog, all: [...over, ...p.backlog]};
 }
 
 // ---------------------------------------------------------------------------

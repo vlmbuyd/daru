@@ -1,5 +1,6 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {AMBIGUOUS_HALF, koreanTime, shortDate, type Item} from '../domain';
+import {AMBIGUOUS_HALF, koreanTime, shortDate, today, type Item} from '../domain';
+import {DaruToday} from './DaruToday';
 import {applyDrafts, openIssues, type Draft} from '../commands';
 import {describeDraft} from '../modelActions';
 import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../agent';
@@ -37,6 +38,8 @@ type Props = {
   scheduleOpen?: boolean;
   onToggleSchedule?: () => void;
   contextDate?: string;
+  /** 다루 tab: open an item from today's cards. */
+  onOpenItem?: (item: Item) => void;
 };
 
 const STARTERS = ['이번 주에 뭐 있어요?', '오늘 브리핑해 줘', '내일 일정 알려 줘', '못 끝낸 일 오늘로 옮겨 줘'];
@@ -71,7 +74,13 @@ export function AgentChat(props: Props) {
   const query = search.trim().toLowerCase();
   const hits = useMemo(() => query ? log.filter(e => e.text.toLowerCase().includes(query)).reverse() : [], [query, log]);
   const match = hits.length ? hits[result % hits.length] : undefined;
-  const visible = log.slice(-limit);
+  // In the 다루 tab each day starts fresh; earlier days wait behind "이전 대화 보기".
+  const [pastOpen, setPastOpen] = useState(false);
+  const dayStart = new Date(today() + 'T00:00:00+09:00').getTime();
+  const freshDay = !!props.fullPage && !pastOpen && !query;
+  const shownLog = freshDay ? log.filter(e => e.at >= dayStart) : log;
+  const hiddenPast = log.length - shownLog.length;
+  const visible = shownLog.slice(-limit);
   const searchRef = useRef<HTMLInputElement>(null);
   const targetRef = useRef<HTMLLIElement>(null);
   const [modelRefresh, setModelRefresh] = useState(0);
@@ -462,13 +471,21 @@ export function AgentChat(props: Props) {
           const list = e.currentTarget;
           setAway(list.scrollHeight - list.scrollTop - list.clientHeight > 48);
         }}>
-          {!log.length && (
+          {props.fullPage && hiddenPast > 0 && <li className="chat-earlier"><button type="button" className="ghost small" onClick={() => {
+            const list = listRef.current, offset = list ? list.scrollHeight - list.scrollTop : 0;
+            setAway(true);
+            setPastOpen(true);
+            requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight - offset; });
+          }}>이전 대화 보기</button></li>}
+          {props.fullPage && freshDay && <DaruToday items={items} name={profile.name} onOpen={props.onOpenItem} starters={STARTERS}
+            onAsk={s => void send(s)} />}
+          {!log.length && !props.fullPage && (
             <li className="agent-empty">
               <h2>{displayName(profile.name)}오늘은 어떤 계획이 있어요?</h2>
               <div className="agent-chips">{STARTERS.map(s => <button type="button" key={s} onClick={() => void send(s)}>{s}</button>)}</div>
             </li>
           )}
-          {log.length > limit && <li className="chat-earlier"><button type="button" className="ghost small" onClick={showEarlier}>이전 메시지 보기</button></li>}
+          {shownLog.length > limit && <li className="chat-earlier"><button type="button" className="ghost small" onClick={showEarlier}>이전 메시지 보기</button></li>}
           {visible.map((entry, index) => (
             <React.Fragment key={entry.id}>
               {(!index || entry.at - visible[index - 1].at >= 30 * 60_000 || date.format(visible[index - 1].at) !== date.format(entry.at)) &&

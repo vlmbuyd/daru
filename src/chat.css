@@ -210,7 +210,7 @@
 .daru-preferences .morning-options { gap: 7px 12px; }
 .daru-preferences .daru-alerts .setting-row > .row { flex-wrap: wrap; }
 .daru-preferences .notice-sample { display: none; }
-@media (max-width: 1120px) {
+@media (max-width: 860px) {
   .workspace .chat-workspace { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); gap: 8px 0; }
   .chat-workspace .day-brief { grid-column: 1; grid-row: 1; width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px; max-height: 38vh; border-radius: 14px; background: var(--pane); }
   .chat-workspace .agent-page { grid-row: 2; grid-column: 1; }
@@ -233,7 +233,6 @@
   .brief-card h2 .daru-object { animation: object-settle .55s var(--spring) both; }
   .brief-next h2 .daru-object { animation-delay: .07s; }
   .brief-tasks h2 .daru-object { animation-delay: .14s; }
-  .brief-card:hover .daru-object { transform: translateY(-1px) rotate(-4deg); transition: transform .25s var(--spring); }
   @keyframes panel-arrive { from { opacity: 0; transform: translateX(9px); } }
   @keyframes object-settle { from { opacity: 0; transform: translateY(4px) rotate(-7deg) scale(.87); } }
 }
@@ -243,4 +242,56 @@
 .app:not(.with-panel):has(.tl-morning) .agent-toggle svg { width: 24px; height: 24px; }
 @media (max-width: 759px) {
   .app:not(.with-panel):has(.tl-morning) .agent-launcher { bottom: 7px; right: 14px; }
+}
+
+/* 다루 tab: two columns. Reminder cards (or the schedule) on the left, a wider conversation on the right. */
+@media (min-width: 861px) {
+  .chat-workspace > .day-brief, .chat-workspace > .chat-schedule { width: clamp(280px, 38%, 460px); }
+  .chat-workspace > .day-brief { padding: 16px 6px 12px 4px; }
+  .chat-workspace > .day-brief .brief-detail { gap: 12px; }
+}
+
+/* Each day starts with a greeting and today's plan as cards that pop in one by one. */
+.today-hello .msg-text { font-size: 15px; font-weight: 560; }
+.today-plan { display: grid; gap: 8px; }
+.today-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: min(420px, 100%); }
+.today-cards button { width: 100%; display: grid; grid-template-columns: auto 52px minmax(0, 1fr); align-items: center; gap: 8px; padding: 9px 12px; border: 0; border-radius: 12px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--c, #8cdcc6) 16%, #22252c), #1e2026); box-shadow: inset 0 0 0 1px #ffffff0e, 0 4px 12px #0000002a; text-align: left; }
+.today-cards button:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, #8cdcc6) 55%, transparent), 0 6px 16px #00000036; transform: translateY(-1px); }
+.today-cards i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
+.today-cards time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.today-cards span { font-size: 13.5px; font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-cards .today-more button { display: block; padding: 6px 12px; background: none; box-shadow: none; color: #a3e8d6; font-size: 12.5px; }
+.today-chips { list-style: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .today-hello, .today-plan > .msg-text, .today-chips { animation: today-pop .42s var(--spring, cubic-bezier(.34,1.56,.64,1)) both; }
+  .today-plan > .msg-text { animation-delay: .35s; }
+  .today-cards li { animation: today-pop .42s var(--spring, cubic-bezier(.34,1.56,.64,1)) both; animation-delay: calc(.6s + var(--i, 0) * .09s); }
+  .today-chips { animation-delay: calc(.8s + 5 * .09s); }
+  .today-cards button { transition: transform .18s, box-shadow .18s; }
+  @keyframes today-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+}
+
+/* Each reminder card's object acts out its job on hover:
+   마감 — the alarm rings and the hands race; 다음 일정 — a page flips over to the next day;
+   오늘 할 일 — the tick draws itself in. */
+.daru-object .obj-hands, .daru-object .obj-page, .daru-object .obj-days { transform-box: view-box; }
+.daru-object .obj-hands { transform-origin: 19px 20px; }
+.daru-object .obj-page { opacity: 0; transform-origin: 20px 15px; }
+.daru-object .obj-tick { stroke-dasharray: 1; stroke-dashoffset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .brief-due:hover .object-clock { animation: obj-ring .5s ease-in-out 2; }
+  .brief-due:hover .obj-hands { animation: obj-race .9s cubic-bezier(.45,.05,.3,1); }
+  .brief-next:hover .object-calendar { animation: obj-hop .6s var(--spring, cubic-bezier(.34,1.56,.64,1)); }
+  .brief-next:hover .obj-page { animation: obj-flip .6s ease-in forwards; }
+  .brief-next:hover .obj-days { animation: obj-next .6s ease-out; }
+  .brief-tasks:hover .object-check { animation: obj-pop .45s var(--spring, cubic-bezier(.34,1.56,.64,1)); }
+  .brief-tasks:hover .obj-tick { animation: obj-draw .5s ease-out .05s both; }
+  @keyframes obj-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(5deg); } }
+  @keyframes obj-race { to { transform: rotate(360deg); } }
+  @keyframes obj-hop { 40% { transform: translate(3px, -4px) rotate(6deg); } 70% { transform: translate(1px, 0) rotate(-2deg); } }
+  @keyframes obj-flip { 0% { opacity: 1; transform: none; } 70% { opacity: 1; transform: translateY(-3px) rotateX(80deg) scaleY(.4); } 100% { opacity: 0; transform: translateY(-8px) scaleY(.1); } }
+  @keyframes obj-next { 0% { transform: translateX(7px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes obj-pop { 40% { transform: scale(1.14) rotate(-6deg); } }
+  @keyframes obj-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 }

@@ -1,4 +1,4 @@
-import {categories, compactCategory, isCustomCategory, previousDefaults, type CategoryColors, type CategoryLabels} from './domain';
+import {categories, compactCategory, isCustomCategory, previousDefaults, retunedColors, type CategoryColors, type CategoryLabels} from './domain';
 
 const beforeAppointments: CategoryColors = {
   공부: '#7392E2', 취업: '#AC8BDB', 프로젝트: '#55B38F', '생활·식사': '#AA9886',
@@ -37,6 +37,8 @@ export type Prefs = {
   haptics: boolean;
   palette: CategoryColors;
   categoryLabels: CategoryLabels;
+  /** 2: colors share one tone. Older saved colors that were defaults or swatches follow it. */
+  paletteVersion: number;
 };
 
 export const PREFS_KEY = 'daru.preview.prefs.v1';
@@ -48,7 +50,7 @@ export function defaultPrefs(): Prefs {
   return {
     railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
-    panelOpen: wide, panelView: 'upcoming', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {},
+    panelOpen: wide, panelView: 'upcoming', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {}, paletteVersion: 2,
   };
 }
 
@@ -89,7 +91,7 @@ export function loadPrefs(): Prefs {
         // Only migrate old builds. A color chosen now may intentionally match an old default.
         if (!saved.categoryLabels && previousDefaults[name]?.includes(color.toUpperCase())) continue;
         if (oldPalette && !validLabel && beforeAppointments[name] === color.toUpperCase()) continue;
-        next.palette[name] = color;
+        next.palette[name] = saved.paletteVersion === 2 ? color : retunedColors[color.toUpperCase()] ?? color;
         if (validLabel) next.categoryLabels[name] = label.trim();
       }
       // Before these defaults existed, a person could already have named a category

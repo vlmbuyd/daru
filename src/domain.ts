@@ -349,15 +349,22 @@ export function changeTime(item: Item, mode: DragMode, date: string, minute: num
 // ---------------------------------------------------------------------------
 
 /** The same stable keys and colors drive the calendar, filters and reports. */
+// One lightness and saturation for every category (OKLCH L 0.72, C 0.085); only the hue differs.
 export const categories = {
-  공부: '#829BC9',
-  취업: '#AC93C3',
-  프로젝트: '#76AA91',
-  회의: '#6FAAB7',
-  '개인 약속': '#C68F9D',
-  '생활·식사': '#A89D8C',
-  미분류: '#8E949D',
+  공부: '#85A6DA',
+  취업: '#B197D0',
+  프로젝트: '#79B58D',
+  회의: '#5EB4C0',
+  '개인 약속': '#D38E9A',
+  '생활·식사': '#C89B69',
+  미분류: '#989FA8',
 } as const;
+/** Default and swatch colors before they shared one tone, and what they became. */
+export const retunedColors: Record<string, string> = {
+  '#829BC9': categories.공부, '#AC93C3': categories.취업, '#76AA91': categories.프로젝트, '#6FAAB7': categories.회의,
+  '#C68F9D': categories['개인 약속'], '#A89D8C': categories['생활·식사'], '#8E949D': categories.미분류,
+  '#D381A0': '#CE8FAC', '#D68671': '#D49280', '#CEAC61': '#B5A465', '#66B1C6': '#6BAED1',
+};
 /** Earlier default colors; a saved palette still holding one follows the new default. */
 export const previousDefaults: Record<string, string[]> = {
   공부: ['#70879D', '#5B7FDB'], 취업: ['#887998', '#9468D2'], 프로젝트: ['#708D7C', '#3E9E78'], '생활·식사': ['#9B876E', '#DC8546', '#D59C66'], 미분류: ['#899098', '#8C939C'],
@@ -405,9 +412,9 @@ function mix(hex: string, target: number[], amount: number) {
 }
 
 /** On the dark glass: a deep tinted background, light tinted text and the color as border. */
-export function toneDark(hex: string, quiet = false) {
-  if (quiet) return {bg: mix(hex, [30, 32, 38], 0.82), text: mix(hex, [191, 195, 201], 0.8), border: hex};
-  return {bg: mix(hex, [30, 32, 38], 0.6), text: mix(hex, [255, 255, 255], 0.62), border: hex};
+export function toneDark(hex: string) {
+  // Every category gets the same recipe, so no category reads louder or duller than another.
+  return {bg: mix(hex, [30, 32, 38], 0.58), text: mix(hex, [255, 255, 255], 0.68), border: hex};
 }
 
 /** A soft background, readable dark text and a border for one category color. */
@@ -475,6 +482,31 @@ export function shiftAnchor(mode: CalendarMode, anchor: string, direction: numbe
   }
   const step = {day: 1, '5day': 5, week: 7, agenda: 7}[mode];
   return addDays(anchor, step * direction);
+}
+
+/** Whole days from `from` to `to`. */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000);
+
+const relative = (n: number, unit: string, zero: string) => n === 0 ? zero : `${Math.abs(n)}${unit} ${n > 0 ? '뒤' : '전'}`;
+
+/**
+ * The swipe hint, counted from today: where the view would land, not how far the
+ * fingers went. In the timetable it names the day the swipe brings into view, so
+ * swiping back from 월–수 when today is 수 reads "3일 전".
+ * `target` is days (timetable) or pages (월간, 연간) from the anchor.
+ */
+export function swipeLabel(mode: CalendarMode, anchor: string, target: number, direction: number, fullWeek: boolean, columns: number, now = today()) {
+  if (mode === 'month') {
+    const [y, m] = monthShift(anchor.slice(0, 7), target).split('-').map(Number);
+    const [ty, tm] = now.split('-').map(Number);
+    return relative((y - ty) * 12 + m - tm, '달', '이번 달');
+  }
+  if (mode === 'year') return relative(Number(anchor.slice(0, 4)) + target - Number(now.slice(0, 4)), '년', '올해');
+  const start = addDays(anchor, target);
+  if (fullWeek) return relative(Math.round(daysBetween(mondayOf(now), mondayOf(start)) / 7), '주', '이번 주');
+  const shown = direction < 0 ? start : addDays(start, columns - 1);
+  return relative(daysBetween(now, shown), '일', '오늘');
 }
 
 export function rangeTitle(mode: CalendarMode, anchor: string) {

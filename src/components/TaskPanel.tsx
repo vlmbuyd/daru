@@ -1,6 +1,8 @@
-import React, {useMemo, useRef, useState} from 'react';
-import {addDays, categoryKey, categoryLabel, colorOf, deadlineTime, isDue, nowMinutes, today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
+import {addDays, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, minutes, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {byTime} from '../rules';
+import {routineIcon} from '../daily';
 import type {PanelView} from '../prefs';
 import type {Profile} from '../profile';
 import {suggestReview, unfinished, type Revision, type Suggestion, type Decision} from '../taskReview';
@@ -30,9 +32,29 @@ type Props = {
   onToggleDone: (item: Item) => void;
   onAdd: (lines: string[]) => Promise<boolean>;
   onOrganize: (changes: Revision[]) => Promise<boolean>;
+  onDelete: (item: Item) => void;
 };
 
-const VIEWS: [PanelView, string][] = [['upcoming', '다가올 일'], ['backlog', '미완료'], ['notes', '메모']];
+const VIEWS: [PanelView, string][] = [['upcoming', '다가오는 일'], ['backlog', '미완료'], ['notes', '메모']];
+/** 다가오는 일 looks this many days ahead, today included. */
+export const UPCOMING_DAYS = 7;
+
+/**
+ * Meals, sleep and other things done every day are not worth a reminder.
+ * 다가오는 일 keeps special events, deadlines and things to remember.
+ */
+export function everyday(x: Item) {
+  if (isBirthday(x) || x.priority === '높음' || isDue(x)) return false;
+  if (x.routine || routineIcon(x)) return true;
+  return /^(?:(?:아침|점심|저녁|야식)(?:\s*(?:식사|먹기))?|식사|취침|수면|잠자기|기상|낮잠|샤워|출근|퇴근)$/.test(x.title.replace(/\s+/g, ' ').trim());
+}
+
+/** 오늘 남은 일, 내일, 모레, 3일 뒤 … with the date beside it. */
+export function upcomingDay(date: string, now: string) {
+  const n = daysBetween(now, date);
+  const name = n === 0 ? '오늘 남은 일' : n === 1 ? '내일' : n === 2 ? '모레' : `${n}일 뒤`;
+  return {name, date: `${shortDate(date)} (${weekdayName(date)})`};
+}
 const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Date.parse(date)) / 86400000);
 const countLabel = (n: number) => n > 99 ? '99+' : n;
 
@@ -94,14 +116,33 @@ export function TaskPanel(props: Props) {
   const now = today();
   const lists = useMemo(() => {
     const items = birthdaysNear(props.items, now);
-    const limit = addDays(now, 14);
+    const limit = addDays(now, UPCOMING_DAYS - 1);
+    const minute = nowMinutes();
+    // An event that already ended today is not something coming up.
+    const over = (x: Item) => x.date === now && x.kind === 'event' && !!x.time && minutes(x.time) + x.duration <= minute;
     return {
       backlog: unfinished(items, now),
       notes: items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date >= now && x.date <= limit).sort(byTime),
+      upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date >= now && x.date <= limit && !everyday(x) && !over(x)).sort(byTime),
     };
   }, [props.items, now]);
   const minute = nowMinutes();
+  const [menu, setMenu] = useState<{item: Item; x: number; y: number}>();
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(undefined);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('blur', close);
+    window.addEventListener('keydown', key, true);
+    scroll.current?.addEventListener('scroll', close, {once: true});
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [menu]);
+  const removable = (x: Item) => !isBirthday(x) && !x.google?.readOnly;
   const idea = useMemo(() => {
     if (!lists.notes.length || view !== 'upcoming' || category) return;
     const options = suggestReview(props.items, props.profile, now, minute, lists.notes.slice(0, 3));
@@ -132,12 +173,17 @@ export function TaskPanel(props: Props) {
   }
   const enter = useImeEnter(add);
   const empty = category ? '이 분류에 남은 일이 없어요.' : view === 'backlog' ? '밀린 일이 없어요.' :
-    view === 'upcoming' ? '앞으로 2주 동안 잡힌 일정이 없어요.' : '떠오르는 일을 한 줄씩 적어 두세요.';
+    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '위 칸에 떠오르는 일을 적어 두면 여기에 모여요.';
   function row(x: Item) {
     const meta = x.kind === 'note' ? '' : view === 'backlog' ? (x.date ? daysLate(x.date, now) + '일 지남' : '날짜 미정')
       : view === 'notes' ? '' : [dateLabel(x.date), deadlineTime(x)].filter(Boolean).join(' ');
     return <li key={x.id} className={'task' + (drag.view?.id === x.id ? ' is-drag-source' : '')} style={toneStyle(x, palette)}
-      onPointerDown={e => { if (!isBirthday(x) && !x.google?.readOnly && !(e.target as HTMLElement).closest('input,.task-act')) drag.begin(e, x, 'move', 'panel'); }}>
+      onPointerDown={e => { if (removable(x) && !(e.target as HTMLElement).closest('input,.task-act')) drag.begin(e, x, 'move', 'panel'); }}
+      onContextMenu={e => {
+        if (!removable(x)) return;
+        e.preventDefault();
+        setMenu({item: x, x: Math.min(e.clientX, window.innerWidth - 168), y: Math.min(e.clientY, window.innerHeight - 96)});
+      }}>
       {isBirthday(x) ? <BirthdayIcon size={15} /> : x.kind === 'task'
         ? <input type="checkbox" className="check" checked={x.done} disabled={busy} aria-label={x.title + ' 완료'} onChange={() => props.onToggleDone(x)} />
         : <span className="task-dot" style={{background: colorOf(x, palette)}} aria-hidden="true" />}
@@ -147,18 +193,33 @@ export function TaskPanel(props: Props) {
       </button>
     </li>;
   }
-  const section = (label: string, list: Item[]) => list.length > 0 && <section className="task-group" key={label}>
+  const section = (label: React.ReactNode, list: Item[], key = String(label)) => list.length > 0 && <section className="task-group" key={key}>
     {label && <h3>{label}</h3>}<ul className="task-list">{list.map(row)}</ul></section>;
+  const days = Array.from({length: UPCOMING_DAYS}, (_, i) => addDays(now, i));
+  const daySection = (date: string) => {
+    const {name, date: when} = upcomingDay(date, now);
+    return section(<>{name}<small>{when}</small></>, shown.filter(x => x.date === date), date);
+  };
   const upcomingCount = new Set([...lists.upcoming.map(x => x.id), ...(props.review?.rows ?? []).map(r => r.item.id)]).size;
+  const lines = draft.split('\n').filter(l => l.trim()).length;
+  const dragging = drag.view?.source === 'panel';
   return <aside className="panel" aria-label="할 일 패널">
     <header className="panel-head">
       <h2>할 일</h2>
       <button type="button" className="icon-button" aria-label="할 일 접기" title="할 일 접기" onClick={props.onClose}><Icon name="panel" /></button>
     </header>
-    <div className="capture">
-      <textarea {...enter} rows={draft.includes('\n') ? 3 : 1} aria-label="생각나는 일" placeholder="생각나는 일 적기" value={draft}
+    <div className={'capture' + (draft.trim() ? ' has-text' : '')}>
+      <label className="capture-head" htmlFor="brain-dump">
+        <Icon name="spark" size={14} /><strong>머릿속 비우기</strong>
+        <small>Enter로 담기</small>
+      </label>
+      <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(2, draft.split('\n').length))} aria-label="생각나는 일"
+        placeholder={'떠오르는 할 일, 아이디어를\n한 줄에 하나씩 적어 두세요'} value={draft}
         onChange={e => setDraft(e.target.value)} />
-      <button type="button" onClick={add} disabled={!draft.trim() || adding || busy}>담기</button>
+      {draft.trim() && <footer>
+        <small>{lines > 1 ? `메모 ${lines}개` : '⇧Enter 줄 바꿈'}</small>
+        <button type="button" onClick={add} disabled={adding || busy}><Icon name="plus" size={13} />담기</button>
+      </footer>}
     </div>
     <div className="panel-tabs" role="tablist" aria-label="할 일 보기">
       {VIEWS.map(([v, label]) => {
@@ -180,18 +241,25 @@ export function TaskPanel(props: Props) {
           setReview(suggestReview(props.items, props.profile, now, nowMinutes(), shown));
           if (scroll.current) scroll.current.scrollTop = 0;
         }}><Icon name="spark" size={15} />미완료 정리<span>{shown.length}개</span></button>}
-        {view === 'notes' && shown.length > 0 && <p className="capture-help">시간표로 끌어 놓으면 할 일이 돼요.</p>}
+        {view === 'notes' && shown.length > 0 && <p className="capture-help">적어 둔 생각이에요. 시간표로 끌어 놓으면 할 일이 되고,
+          <b> 패널 오른쪽 끝으로 끌어 놓으면 버려져요.</b> 오른쪽 클릭으로도 지울 수 있어요.</p>}
         {view === 'upcoming' ? <>
-          {section('오늘 남은 일', shown.filter(x => x.date === now))}
+          {daySection(now)}
           {idea?.date && <section className="memo-idea">
             <h3>{dateLabel(idea.date)} {idea.time}에 이 일은 어때요?</h3>
             <ul className="task-list">{row(idea.item)}</ul>
             <small>메모를 시간표로 끌어 놓으세요.</small>
           </section>}
-          {section('내일부터 2주간', shown.filter(x => x.date > now))}
+          {days.slice(1).map(daySection)}
         </> : section('', shown)}
         {!shown.length && !idea && !reviewRows.length && <div className="panel-empty"><p>{empty}</p></div>}
       </>}
     </div>
+    {dragging && <div className="panel-trash" data-trash="" aria-hidden="true"><Icon name="trash" size={18} /><span>여기에 놓으면<br />버려져요</span></div>}
+    {menu && createPortal(<div className="row-menu" role="menu" aria-label={menu.item.title} style={{left: menu.x, top: menu.y}} onPointerDown={e => e.stopPropagation()}>
+      <button type="button" role="menuitem" onClick={() => { setMenu(undefined); props.onOpen(menu.item); }}>열기</button>
+      <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(undefined); props.onDelete(menu.item); }}>
+        <Icon name="trash" size={14} />삭제</button>
+    </div>, document.body)}
   </aside>;
 }
