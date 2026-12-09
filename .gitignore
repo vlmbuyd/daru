@@ -17,3 +17,6 @@ chatgpt-session.enc*
 
 # Generated from src/core.ts by npm run core
 electron/core.mjs
+
+# Built by npm run helper
+native/build/

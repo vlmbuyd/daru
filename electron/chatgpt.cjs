@@ -211,6 +211,37 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
     if (!completed || !reply.trim()) throw Error('ChatGPT 응답이 완료되지 않았어요.');
     return reply;
   }
+  /**
+   * Transcribes a short recording with ChatGPT's speech model. Returns '' when the
+   * account cannot use it, so dictation keeps the Mac's own text.
+   */
+  let transcribeOff = false;
+  async function transcribe(file) {
+    if (transcribeOff) return '';
+    const stat = await fs.stat(file);
+    if (!stat.size || stat.size > 24 * 1024 * 1024) return '';
+    const access = await accessToken();
+    const audio = new Blob([await fs.readFile(file)], { type: 'audio/wav' });
+    for (const model of ['gpt-4o-transcribe', 'whisper-1']) {
+      const form = new FormData();
+      form.append('file', audio, 'dictation.wav');
+      form.append('model', model);
+      form.append('language', 'ko');
+      form.append('response_format', 'json');
+      const response = await request(resource + '/audio/transcriptions', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+        headers: { Authorization: 'Bearer ' + access }, body: form,
+      });
+      if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        return typeof data.text === 'string' ? data.text.slice(0, 8000) : '';
+      }
+      // This sign-in may not cover speech; stop asking for the rest of the session.
+      if (response.status === 401 || response.status === 403) { transcribeOff = true; return ''; }
+      if (response.status !== 400 && response.status !== 404) return '';
+    }
+    return '';
+  }
   async function signOut({ forget = false } = {}) {
     await initialized;
     if (pending || renewal) throw Error('이미 계정 연결을 처리 중이에요.');
@@ -243,6 +274,6 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
     } finally { pending = false; }
     return { ...await status(), remoteRevoked };
   }
-  return { status, signIn, ask, listModels, signOut };
+  return { status, signIn, ask, listModels, signOut, transcribe };
 }
 module.exports = { createChatGPT };

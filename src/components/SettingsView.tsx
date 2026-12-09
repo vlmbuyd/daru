@@ -6,6 +6,7 @@ import {Mascot} from './Mascot';
 import {Icon} from './Icon';
 import {resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
 import {DEFAULT_KEYS, KEY_ACTIONS, letterOf, resetKeys, setKey, useKeys, type KeyAction} from '../keys';
+import {loadDictationPrefs, saveDictationPrefs} from '../useDictation';
 import {playDone} from '../sound';
 import type {ClaudeStatus, McpInfo, ModelStatus, Reminders, ShortcutName, ShortcutStatus, UpdateStatus} from '../storage';
 
@@ -22,7 +23,7 @@ export type SettingsTab = 'general' | 'account' | 'model' | 'shortcuts' | 'memor
 export const SETTINGS_TABS: {id: SettingsTab; label: string; icon: 'sliders' | 'user' | 'spark' | 'keyboard' | 'heart' | 'database' | 'update'}[] = [
   {id: 'general', label: '일반', icon: 'sliders'},
   {id: 'account', label: '계정', icon: 'user'},
-  {id: 'model', label: '모델', icon: 'spark'},
+  {id: 'model', label: '모델·받아쓰기', icon: 'spark'},
   {id: 'shortcuts', label: '단축키', icon: 'keyboard'},
   {id: 'memory', label: '기억', icon: 'heart'},
   {id: 'data', label: '데이터·연결', icon: 'database'},
@@ -234,6 +235,34 @@ function DefaultModel() {
   );
 }
 
+function DictationSettings({connected}: {connected: boolean}) {
+  const [prefs, setPrefs] = useState(loadDictationPrefs);
+  const [status, setStatus] = useState<{available: boolean; reason?: string}>();
+  useEffect(() => { void window.daru?.dictationStatus?.().then(setStatus).catch(() => {}); }, []);
+  const update = (polish: boolean) => { const next = {...prefs, polish}; setPrefs(next); saveDictationPrefs(next); };
+  return (
+    <>
+      <div className="setting-row">
+        <div>
+          <strong>받아쓰기</strong>
+          <p className="muted">채팅 입력창의 마이크 버튼이나 ⌘D로 시작해요. 말하는 동안 Mac 음성 인식이 글자를 바로 보여 주고, Enter를 누르면 끝내고 보내요. Esc는 취소예요.</p>
+          {status && !status.available && <p className="error-text">{status.reason}</p>}
+        </div>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>ChatGPT로 다듬기</strong>
+          <p className="muted">{connected
+            ? '말을 끝내면 녹음을 ChatGPT 음성 모델(gpt-4o-transcribe)로 한 번 더 받아써서 더 정확한 문장으로 바꿔요. 녹음은 받아쓰기에만 쓰고 바로 지워요.'
+            : 'ChatGPT에 로그인하면 말을 끝낸 뒤 ChatGPT 음성 모델로 한 번 더 다듬어요. 지금은 Mac 음성 인식만 써요.'}</p>
+        </div>
+        <Toggle label="ChatGPT로 다듬기" on={prefs.polish} disabled={!connected} onChange={update} />
+      </div>
+      <p className="muted small-note">Claude에는 아직 음성 받아쓰기 기능이 없어서 Claude 모델을 골라도 받아쓰기는 Mac 음성 인식(과 연결돼 있으면 ChatGPT)이 맡아요. 처음 쓸 때 마이크와 음성 인식 권한을 물어요.</p>
+    </>
+  );
+}
+
 function Toggle({label, on, onChange, disabled}: {label: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean}) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`switch${on ? ' is-on' : ''}`}
@@ -320,7 +349,7 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
                 <span className={`account-dot${connected ? ' is-on' : ''}`} aria-hidden="true" />
                 <div>
                   <strong>{connected ? '로그인됨' : model.status?.pending ? '연결 중…' : '로그인 안 됨'}</strong>
-                  <p className="muted">{model.status?.account ?? 'ChatGPT 계정으로 로그인하면 채팅에서 ChatGPT 모델을 쓸 수 있어요.'}</p>
+                  <p className="muted">{model.status?.account ?? 'ChatGPT 계정으로 로그인하면 채팅과 받아쓰기에 ChatGPT를 쓸 수 있어요.'}</p>
                 </div>
                 <button type="button" className={connected ? 'ghost small' : 'primary small'} disabled={model.busy}
                   onClick={connected ? model.onDisconnect : model.onConnect}>{connected ? '로그아웃' : 'ChatGPT로 로그인'}</button>
@@ -343,6 +372,10 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
             <h3 id="set-default-model" className="sr-only">기본 모델</h3>
             <DefaultModel />
           </section>
+          <section aria-labelledby="set-dictation">
+            <h3 id="set-dictation" className="sr-only">받아쓰기</h3>
+            {desktop ? <DictationSettings connected={connected} /> : <p className="muted">받아쓰기는 Mac 앱에서 쓸 수 있어요.</p>}
+          </section>
         </>}
 
         {tab === 'shortcuts' && <>
@@ -363,11 +396,12 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
             <h3 id="set-fixed">그 밖의 단축키</h3>
             <dl className="keys">
               <dt>⌘K</dt><dd>다루 채팅 열기</dd>
+              <dt>⌘D</dt><dd>채팅에서 받아쓰기 시작·끝내기</dd>
               <dt>⌘,</dt><dd>설정 열기</dd>
               <dt>← →</dt><dd>이전, 다음 기간</dd>
               <dt>⌥ ↑ ↓</dt><dd>선택한 일정 15분 이동 (⇧ 함께 누르면 길이 조절)</dd>
               <dt>⌥ ← →</dt><dd>선택한 일정 하루 이동</dd>
-              <dt>Esc</dt><dd>창·채팅 닫기</dd>
+              <dt>Esc</dt><dd>창·채팅 닫기, 받아쓰기 취소</dd>
             </dl>
           </section>
         </>}

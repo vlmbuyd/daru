@@ -6,6 +6,7 @@ import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../
 import {resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
 import {ModelPicker} from './ModelPicker';
 import {Mascot} from './Mascot';
+import {useDictation} from '../useDictation';
 import {clearChat, pushChat, updateChat, useChat, type ChatEntry, type Chip} from '../chatStore';
 import {Icon} from './Icon';
 import {addMemory} from '../profile';
@@ -52,6 +53,11 @@ export function AgentChat(props: Props) {
 
   // The saved choice is never overwritten while the model list loads; it stays until the person picks another.
   const current = resolveChoice(choice, groups, loaded);
+  const dictation = useDictation({
+    getText: () => inputRef.current?.value ?? text,
+    setText: value => { setText(value); requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.selectionStart = el.selectionEnd = el.value.length; el.scrollTop = el.scrollHeight; } }); },
+    onSend: value => void send(value),
+  });
 
   useEffect(() => { inputRef.current?.focus({preventScroll: true}); }, [props.focusSignal]);
   useLayoutEffect(() => {
@@ -132,18 +138,21 @@ export function AgentChat(props: Props) {
    * composition ends; the echo Enter some IMEs send right after is ignored.
    */
   function keyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyD' && dictation.available) { e.preventDefault(); dictation.toggle(); return; }
     if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) {
       if (plainEnter(e)) sendAfterCompose.current = true;
       return;
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (review) setReview(null);
+      if (dictation.state !== 'off') dictation.cancel();
+      else if (review) setReview(null);
       else props.onClose();
       return;
     }
     if (plainEnter(e)) {
       e.preventDefault();
+      if (dictation.state === 'listening') { dictation.stop(true); return; }
       void send();
     }
   }
@@ -161,9 +170,13 @@ export function AgentChat(props: Props) {
 
   return (
     <section className={`agent agent-${variant}`} aria-label="다루 채팅" style={props.style}
-      onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented && e.target !== inputRef.current) { e.preventDefault(); props.onClose(); } }}>
+      onKeyDown={e => {
+        if (e.key !== 'Escape' || e.defaultPrevented || e.target === inputRef.current) return;
+        e.preventDefault();
+        if (dictation.state !== 'off') dictation.cancel(); else props.onClose();
+      }}>
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
-        <span className="agent-avatar" aria-hidden="true"><Mascot size={30} mood={thinking ? 'thinking' : 'idle'} /></span>
+        <span className="agent-avatar" aria-hidden="true"><Mascot size={30} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} /></span>
         <div className="agent-who">
           <strong>다루</strong>
           <ModelPicker groups={groups} value={current} onChange={setChoice} compact />
@@ -236,15 +249,30 @@ export function AgentChat(props: Props) {
         )}
       </ol>
 
-      <form className="agent-form" onSubmit={e => { e.preventDefault(); void send(); }}>
+      {dictation.state !== 'off' && (
+        <div className={`dictation-bar is-${dictation.state}`} role="status">
+          <span className="dictation-wave" aria-hidden="true">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{'--lv': dictation.level, '--i': i} as React.CSSProperties} />)}</span>
+          <span>{dictation.state === 'starting' ? '마이크를 켜는 중…' : dictation.state === 'polishing' ? `${dictation.polisher ?? 'ChatGPT'}로 다듬는 중…` : '듣고 있어요 · Enter 보내기 · Esc 취소'}</span>
+        </div>
+      )}
+      {dictation.error && dictation.state === 'off' && <p className="dictation-error" role="alert">{dictation.error}</p>}
+      <form className={`agent-form${dictation.state === 'listening' ? ' is-listening' : ''}`} onSubmit={e => { e.preventDefault(); if (dictation.state === 'listening') dictation.stop(true); else void send(); }}>
         <label className="sr-only" htmlFor={`agent-input-${variant}`}>다루에게 말하기</label>
         <textarea id={`agent-input-${variant}`} ref={inputRef} rows={Math.min(5, Math.max(1, text.split('\n').length))} value={text}
           placeholder={current.provider === 'local' ? '예) 내일 오후 3시 스터디 · 오늘 브리핑' : `${current.label}에게 시켜 보세요`}
           spellCheck={false} autoComplete="off"
+          readOnly={dictation.state === 'listening' || dictation.state === 'polishing'}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={compositionEnd}
           onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
-        <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || thinking}><Icon name="send" size={16} /></button>
+        {dictation.available && (
+          <button type="button" className={`mic${dictation.state !== 'off' ? ' is-on' : ''}`} aria-pressed={dictation.state !== 'off'}
+            aria-label={dictation.state === 'off' ? '받아쓰기 시작' : '받아쓰기 끝내기'} title="받아쓰기 (⌘D)"
+            disabled={thinking || dictation.state === 'polishing' || dictation.state === 'starting'} onClick={() => dictation.toggle()}>
+            <Icon name="mic" size={16} />
+          </button>
+        )}
+        <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || thinking || dictation.state === 'polishing'}><Icon name="send" size={16} /></button>
       </form>
       {props.children}
     </section>

@@ -46,6 +46,11 @@ declare global {
       checkUpdates: () => Promise<UpdateStatus>;
       installUpdate: () => Promise<boolean>;
       onUpdateStatus?: (fn: (status: UpdateStatus) => void) => () => void;
+      dictationStatus?: () => Promise<{available: boolean; reason?: string}>;
+      startDictation?: (options: {polish: boolean}) => Promise<{ok: boolean; message?: string}>;
+      stopDictation: () => Promise<void>;
+      cancelDictation: () => Promise<void>;
+      onDictation?: (fn: (event: import('./useDictation').DictationEvent) => void) => () => void;
       openSettings?: (tab?: string) => Promise<void>;
       onSettingsOpen?: (fn: (tab?: string) => void) => () => void;
     };

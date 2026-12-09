@@ -85,6 +85,7 @@ jobs:
           trap 'rm -f "$APPLE_API_KEY"' EXIT
           printf '%s' "$APPLE_KEY_CONTENT" > "$APPLE_API_KEY"
           unset APPLE_KEY_CONTENT
+          npm run helper
           npm run build
           npx electron-builder --config electron-builder.signed.cjs --publish never
           APP_BUNDLE="$(find release -name Daru.app -type d -print -quit)"

@@ -6,6 +6,7 @@ const {Store} = require('./storage.cjs');
 const {createUpdates} = require('./updates.cjs');
 const {ShortcutController} = require('./shortcut.cjs');
 const {createClaude} = require('./claude.cjs');
+const {createDictation} = require('./dictation.cjs');
 
 if (process.env.DARU_TEST_DATA) app.setPath('userData', process.env.DARU_TEST_DATA);
 
@@ -94,6 +95,22 @@ else app.whenReady().then(async () => {
   ipcMain.handle('model:disconnect', (e, forget) => { trusted(e); return model.signOut({forget: forget === true}); });
   ipcMain.handle('model:list', e => { trusted(e); return model.listModels(); });
   ipcMain.handle('claude:status', (e, refresh) => { trusted(e); return claude.status(refresh === true); });
+  // Dictation: the Mac's speech recognizer live, ChatGPT transcription to tidy up when signed in.
+  const dictation = createDictation({
+    app,
+    transcribe: file => model.transcribe(file),
+    canPolish: async () => (await model.status()).connected,
+  });
+  ipcMain.handle('dictation:status', e => { trusted(e); return dictation.status(); });
+  ipcMain.handle('dictation:start', (e, options) => {
+    trusted(e);
+    const target = e.sender;
+    const send = event => { if (!target.isDestroyed()) target.send('dictation:event', event); };
+    target.once('destroyed', () => dictation.release(send));
+    return dictation.start(send, {polish: options?.polish !== false});
+  });
+  ipcMain.handle('dictation:stop', e => { trusted(e); dictation.stop(); });
+  ipcMain.handle('dictation:cancel', e => { trusted(e); dictation.cancel(); });
   ipcMain.handle('agent:ask', async (e, provider, history, id) => {
     trusted(e);
     const {AGENT_RULES} = await import('./core.mjs');

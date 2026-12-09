@@ -874,6 +874,20 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
 .nudge-body { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px 6px 10px; }
 .nudge-body > span { display: grid; gap: 1px; }
 
+/* ============================================================ dictation */
+.agent-form { align-items: flex-end; transition: background 0.2s; }
+.agent-form.is-listening textarea { border-color: rgba(236, 122, 98, 0.55); box-shadow: 0 0 0 3px rgba(236, 122, 98, 0.12); }
+.mic { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: var(--muted); flex: none; }
+.mic:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.mic.is-on { color: #fff; border-color: transparent; background: linear-gradient(160deg, #f08a73, #d4604b); box-shadow: 0 0 0 0 rgba(236, 122, 98, 0.5); animation: mic-pulse 1.6s ease-out infinite; }
+@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(236, 122, 98, 0.45); } 100% { box-shadow: 0 0 0 10px rgba(236, 122, 98, 0); } }
+.dictation-bar { display: flex; align-items: center; gap: 10px; margin: 0 8px -2px; padding: 7px 12px; border-radius: 12px 12px 4px 4px; background: rgba(236, 122, 98, 0.1); color: #f3c3b8; font-size: 12px; animation: rise-in 0.25s var(--ease-out); }
+.dictation-bar.is-polishing { background: rgba(115, 146, 226, 0.12); color: #c3d0f4; }
+.dictation-wave { display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
+.dictation-wave i { width: 3px; border-radius: 3px; background: currentColor; height: calc(4px + var(--lv) * 12px * (0.55 + 0.45 * sin(calc(var(--i) * 1.3rad)))); transition: height 0.08s linear; }
+.dictation-bar.is-polishing .dictation-wave i, .dictation-bar.is-starting .dictation-wave i { height: 4px; animation: typing 1s infinite; animation-delay: calc(var(--i) * 0.1s); }
+.dictation-error { margin: 0 10px; padding: 6px 10px; border-radius: 10px; background: rgba(110, 42, 36, 0.4); color: #f4c7c1; font-size: 12px; }
+
 /* ============================================================ toast: glass */
 .toast { left: 50%; bottom: 22px; translate: -50% 0; gap: 10px; max-width: min(560px, calc(100vw - var(--rail) - 120px)); padding: 7px 7px 7px 9px; border-radius: 16px; overflow: hidden;
   background: linear-gradient(180deg, rgba(58, 62, 74, 0.62), rgba(38, 41, 50, 0.66));
@@ -905,5 +919,5 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
   .toast { bottom: 64px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mascot *, .mascot-body, .mascot-eye, .mascot-sprout, .toast, .toast.is-leaving, .mp-menu, .settings-panel { animation: none !important; }
+  .mascot *, .mascot-body, .mascot-eye, .mascot-sprout, .toast, .toast.is-leaving, .mic.is-on, .mp-menu, .settings-panel { animation: none !important; }
 }

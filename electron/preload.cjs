@@ -38,6 +38,11 @@ contextBridge.exposeInMainWorld('daru', {
   installUpdate: () => ipcRenderer.invoke('updates:install'),
   mcpInfo: () => ipcRenderer.invoke('mcp:info'),
   onUpdateStatus: listen('updates:changed'),
+  dictationStatus: () => ipcRenderer.invoke('dictation:status'),
+  startDictation: options => ipcRenderer.invoke('dictation:start', options),
+  stopDictation: () => ipcRenderer.invoke('dictation:stop'),
+  cancelDictation: () => ipcRenderer.invoke('dictation:cancel'),
+  onDictation: listen('dictation:event'),
   openSettings: tab => ipcRenderer.invoke('window:open-settings', tab),
   onSettingsOpen: listen('settings:open'),
 });
