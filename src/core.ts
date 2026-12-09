@@ -9,6 +9,8 @@ import {applyDrafts, needsReview, planInput, type Draft} from './commands';
 import {actionToDraft, EDITABLE_FIELDS} from './modelActions';
 
 export {validate, EDITABLE_FIELDS};
+export {AGENT_RULES, organize, plan, urgency, urgencyLabel} from './rules';
+import {organize, plan, urgency, urgencyLabel} from './rules';
 
 const SOURCE = 'Claude (MCP)';
 const MAX_LINES = 20;
@@ -20,6 +22,31 @@ const brief = (x: Item) => ({
   duration: x.time ? x.duration : null, done: x.done, category: x.category || null,
   ...(x.priority === '높음' ? {important: true} : {}), ...(x.deadline ? {deadline: x.deadline} : {}),
 });
+
+/** Today's plan and the ranked backlog, the same view the in-app agent briefs from. */
+export function briefing(items: Item[], base = today(), clock = -1) {
+  const p = plan(items, base, clock);
+  return {
+    date: base,
+    today: p.todays.map(brief),
+    now: p.current ? brief(p.current) : null,
+    next: p.next ? brief(p.next) : null,
+    backlog: p.backlog.slice(0, 15).map(x => ({...brief(x), urgency: urgencyLabel(urgency(x, base))})),
+    notes: p.notes.map(brief),
+    upcoming: p.upcoming.slice(0, 20).map(brief),
+  };
+}
+
+/** Sorts uncategorized records by the person's own history. */
+export function organizeItems(items: Item[]): Outcome {
+  const changes = organize(items);
+  if (!changes.length) return {saved: false, message: '새로 분류할 항목이 없어요.', items: []};
+  const stamp = new Date().toISOString();
+  const byId = new Map(changes.map(c => [c.item.id, c.category]));
+  const next = items.map(x => byId.has(x.id) ? {...x, category: byId.get(x.id), updatedAt: stamp} : x);
+  validate(next);
+  return {saved: true, next, message: `${changes.length}개를 분류했어요.`, items: changes.map(c => ({...brief(c.item), category: c.category}))};
+}
 const draftBrief = (d: Draft) => ({
   ...brief(d.item), line: d.line, warnings: d.warnings,
   ...(d.timeChoices?.length ? {time_choices: d.timeChoices} : {}),

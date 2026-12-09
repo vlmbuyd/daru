@@ -8,12 +8,12 @@ type Row = {title: string; date: string; time: string; duration: number; done: b
 const stored = () => JSON.parse(localStorage.getItem(KEY) || '[]') as Row[];
 const find = (title: string) => stored().find(x => x.title === title)!;
 
-test('browser preview: quick input, review, edit, keyboard move, complete, delete, views', async () => {
+test('browser preview: agent chat, review, edit, keyboard move, complete, delete, views, brain dump', async () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {url: 'https://daru-test.invalid', pretendToBeVisual: true});
   Object.assign(globalThis, {
     window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
     localStorage: dom.window.localStorage, requestAnimationFrame: dom.window.requestAnimationFrame,
-    cancelAnimationFrame: dom.window.cancelAnimationFrame,
+    cancelAnimationFrame: dom.window.cancelAnimationFrame, Event: dom.window.Event, StorageEvent: dom.window.StorageEvent,
   });
   Object.defineProperty(globalThis, 'navigator', {value: dom.window.navigator, configurable: true});
   Object.defineProperty(dom.window, 'innerWidth', {value: 1280, configurable: true});
@@ -27,33 +27,44 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   let ui = render(React.createElement(App));
   await waitFor(() => assert.ok(!(ui.getByRole('button', {name: `${shortDate(t)} 10시 추가`}) as HTMLButtonElement).disabled));
 
-  // No pager bar; 5-day view by default.
+  // 5-day view by default; only 하루, 5일, 월간, 연간.
   assert.equal(ui.queryByText(/00:00–10:00/), null);
-  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, '5day');
+  const views = ui.getByLabelText('보기') as HTMLSelectElement;
+  assert.equal(views.value, '5day');
+  assert.deepEqual([...views.options].map(o => o.value), ['day', '5day', 'month', 'year']);
 
-  // Clear input saves immediately.
-  const input = ui.container.querySelector<HTMLTextAreaElement>('#quick-input')!;
-  fireEvent.click(ui.getByRole('button', {name: '빠른 입력 열기'}));
+  // Typing a letter no longer opens anything; the chat opens from its button or ⌘K.
+  fireEvent.keyDown(document.body, {key: 'm', code: 'KeyM'});
+  assert.equal(ui.queryByRole('region', {name: '다루 채팅'}), null);
+  fireEvent.keyDown(document.body, {key: 'k', code: 'KeyK', metaKey: true});
+  const chat = ui.getByRole('region', {name: '다루 채팅'});
+  const input = within(chat).getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
+
+  // A clear request is saved directly, with an undo in the chat.
   fireEvent.change(input, {target: {value: '내일 오후 3시 샘플 회의'}});
-  fireEvent.click(ui.getByRole('button', {name: '할 일 저장'}));
+  fireEvent.keyDown(input, {key: 'Enter'});
   await waitFor(() => assert.equal(find('샘플 회의')?.time, '15:00'));
   assert.equal(find('샘플 회의').date, tomorrow);
+  await waitFor(() => assert.ok(within(chat).getByRole('button', {name: '되돌리기'})));
 
-  // Ambiguous time stops for a short review and keeps the original text.
+  // An ambiguous time stops for a short review.
   fireEvent.change(input, {target: {value: '내일 3시 샘플 운동'}});
   fireEvent.keyDown(input, {key: 'Enter'});
-  const review = await waitFor(() => ui.getByRole('region', {name: '저장 전 확인'}));
+  const review = await waitFor(() => within(chat).getByLabelText('저장 전 확인'));
   assert.equal(stored().length, 1, 'nothing is saved before review');
   fireEvent.click(within(review).getByRole('button', {name: /오전 3:00/}));
   fireEvent.click(within(review).getByRole('button', {name: /1개 저장/}));
   await waitFor(() => assert.equal(find('샘플 운동')?.time, '03:00'));
 
-  // Enter during Hangul composition never submits.
+  // Enter during Hangul composition never submits; a briefing works without a model.
   fireEvent.change(input, {target: {value: '샘플 메모'}});
   fireEvent.keyDown(input, {key: 'Enter', isComposing: true, keyCode: 229});
   assert.equal(stored().length, 2);
-  fireEvent.change(input, {target: {value: ''}});
+  fireEvent.change(input, {target: {value: '오늘 브리핑해 줘'}});
+  fireEvent.keyDown(input, {key: 'Enter'});
+  await waitFor(() => assert.ok(within(chat).getByText(/오늘은 잡힌 일정이 없어요/)));
   fireEvent.keyDown(input, {key: 'Escape'});
+  assert.equal(ui.queryByRole('region', {name: '다루 채팅'}), null);
 
   // Records survive a restart.
   cleanup();
@@ -87,11 +98,10 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   fireEvent.keyDown(card(), {key: 'ArrowRight', altKey: true});
   await waitFor(() => assert.equal(find('샘플 회의 수정됨').date, addDays(tomorrow, 1)));
 
-  // Task panel filters.
+  // The task panel shows today, the backlog and what is coming.
   const panel = ui.getByRole('complementary', {name: '할 일 패널'});
-  fireEvent.click(within(panel).getByRole('button', {name: '날짜 없음'}));
   assert.equal(within(panel).queryByRole('checkbox', {name: '샘플 운동 완료'}), null);
-  fireEvent.click(within(panel).getByRole('button', {name: '전체'}));
+  fireEvent.click(within(panel).getByRole('tab', {name: /^다가올 일/}));
   assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
 
   // Delete and undo.
@@ -101,25 +111,28 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   fireEvent.click(ui.getByRole('button', {name: '되돌리기'}));
   await waitFor(() => assert.ok(find('샘플 운동')));
 
-  // Plain letters (even t, w, m) start quick input; ⌘ + digit switches views by physical key.
-  fireEvent.keyDown(document.body, {key: 'm', code: 'KeyM'});
-  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, '5day');
-  assert.equal(ui.getByRole('button', {name: '빠른 입력 닫기'}).getAttribute('aria-expanded'), 'true');
-  fireEvent.keyDown(ui.container.querySelector('#quick-input')!, {key: 'Escape'});
-  fireEvent.keyDown(document.body, {key: '3', code: 'Digit3', metaKey: true});
-  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'week');
-  fireEvent.keyDown(document.body, {key: 'ㅡ', code: 'Digit4', metaKey: true});
+  // ⌘ + digit switches views by physical key, on Korean layout too.
+  fireEvent.keyDown(document.body, {key: 'ㅡ', code: 'Digit3', metaKey: true});
   assert.equal(ui.container.querySelectorAll('.m-day').length, 42);
-  fireEvent.keyDown(ui.container.querySelector('#quick-input')!, {key: '1', code: 'Digit1', ctrlKey: true});
+  fireEvent.keyDown(document.body, {key: '1', code: 'Digit1', ctrlKey: true});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'day');
+
+  // 하루 has a brain dump next to the timeline; a note can become a task.
+  const dump = ui.getByLabelText('브레인 덤프 입력') as HTMLTextAreaElement;
+  fireEvent.change(dump, {target: {value: '샘플 생각 하나\n샘플 생각 둘'}});
+  fireEvent.keyDown(dump, {key: 'Enter'});
+  await waitFor(() => assert.equal(stored().filter(x => x.title.startsWith('샘플 생각')).length, 2));
+  fireEvent.click(ui.getByRole('button', {name: '샘플 생각 하나 할 일로 바꾸기'}));
+  await waitFor(() => assert.equal((find('샘플 생각 하나') as Row & {kind: string}).kind, 'task'));
 
   // The corner button folds the early hours and the band unfolds them.
   fireEvent.click(ui.getByRole('button', {name: '0시–7시 접기'}));
   assert.ok(ui.getByRole('button', {name: /0시–7시 펼치기, 숨긴 일정/}));
   fireEvent.click(ui.getByRole('button', {name: '0시–7시 펼치기'}));
   assert.equal(ui.queryByRole('button', {name: /0시–7시 펼치기, 숨긴 일정/}), null);
-  fireEvent.click(ui.getByRole('button', {name: /아젠다 열기$/}));
-  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'agenda');
+  fireEvent.change(ui.getByLabelText('보기'), {target: {value: '5day'}});
+  fireEvent.click(ui.getByRole('button', {name: `${longDate(t)} 하루 보기`}));
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'day');
 
   // Zoom lives in the options popover and is remembered.
   fireEvent.change(ui.getByLabelText('보기'), {target: {value: '5day'}});
@@ -170,10 +183,8 @@ test('browser preview: quick input, review, edit, keyboard move, complete, delet
   fireEvent.keyDown(document.body, {key: 't', code: 'KeyT', metaKey: true});
   await waitFor(() => assert.equal(heading(), longDate(t)), {timeout: 2000});
 
-  // Completion rate shows in the header, day headers, month cells and the year grass.
-  fireEvent.click(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
+  // The year view shows the grass and opens months.
   fireEvent.keyDown(document.body, {key: '4', code: 'Digit4', metaKey: true});
-  fireEvent.keyDown(document.body, {key: '6', code: 'Digit6', metaKey: true});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'year');
   assert.equal(heading(), `${t.slice(0, 4)}년`);
   assert.ok(ui.container.querySelectorAll('.y-grass .y-cell').length >= 365);

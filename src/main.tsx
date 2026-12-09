@@ -1,6 +1,11 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {App} from './App';
+import {ChatWindow, TodayWindow} from './components/Popups';
 import './app.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+// The same bundle serves the main window and the two small windows the global shortcuts open.
+const kind = location.hash.slice(1);
+if (kind === 'chat' || kind === 'today') document.documentElement.classList.add('popup', `popup-${kind}`);
+const root = kind === 'chat' ? <ChatWindow /> : kind === 'today' ? <TodayWindow /> : <App />;
+createRoot(document.getElementById('root')!).render(root);

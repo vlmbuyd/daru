@@ -1,7 +1,7 @@
 const {contextBridge, ipcRenderer} = require('electron');
 
 const listen = channel => fn => {
-  const listener = () => fn();
+  const listener = (_event, ...args) => fn(...args);
   ipcRenderer.on(channel, listener);
   return () => ipcRenderer.removeListener(channel, listener);
 };
@@ -11,10 +11,19 @@ contextBridge.exposeInMainWorld('daru', {
   connectModel: () => ipcRenderer.invoke('model:connect'),
   disconnectModel: forget => ipcRenderer.invoke('model:disconnect', forget),
   listModels: () => ipcRenderer.invoke('model:list'),
-  askModel: (history, id) => ipcRenderer.invoke('model:ask', history, id),
-  getShortcut: () => ipcRenderer.invoke('shortcut:get'),
-  setShortcut: value => ipcRenderer.invoke('shortcut:set', value),
-  onQuickOpen: listen('quick:open'),
+  claudeStatus: refresh => ipcRenderer.invoke('claude:status', refresh),
+  askAgent: (provider, history, id) => ipcRenderer.invoke('agent:ask', provider, history, id),
+  getShortcut: name => ipcRenderer.invoke('shortcut:get', name),
+  setShortcut: (name, value) => ipcRenderer.invoke('shortcut:set', name, value),
+  getReminders: () => ipcRenderer.invoke('reminders:get'),
+  setReminders: value => ipcRenderer.invoke('reminders:set', value),
+  onChatOpen: listen('chat:open'),
+  onChatFocus: listen('chat:focus'),
+  onTodayFocus: listen('today:focus'),
+  onItemOpen: listen('item:open'),
+  openMain: id => ipcRenderer.invoke('window:open-main', id),
+  openChat: () => ipcRenderer.invoke('window:open-chat'),
+  hideWindow: () => ipcRenderer.invoke('window:hide'),
   onRecordsChanged: listen('records:changed'),
   read: () => ipcRenderer.invoke('records:read'),
   write: items => ipcRenderer.invoke('records:write', items),

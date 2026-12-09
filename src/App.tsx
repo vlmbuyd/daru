@@ -1,10 +1,12 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, datesTitle, endTime, mondayOf, koreanTime, modeLabels, overlaps, rangeProgress, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, datesTitle, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
-import {applyDrafts, needsReview, planInput, type Draft} from './commands';
-import {readSuggestion} from './modelActions';
+import {classify} from './rules';
+import {greeting, organizeAll} from './agent';
+import {loadChat, pushChat} from './chatStore';
+import {playDone} from './sound';
 import {storage, type ModelStatus} from './storage';
 import {loadPrefs, savePrefs, HOUR_MAX, HOUR_MIN, type Prefs} from './prefs';
 import {makeScale} from './timeline';
@@ -13,10 +15,10 @@ import {slideIn, useSwipe} from './swipe';
 import {Icon} from './components/Icon';
 import {Timeline} from './components/Timeline';
 import {MonthView} from './components/MonthView';
-import {AgendaView} from './components/AgendaView';
 import {YearView} from './components/YearView';
 import {TaskPanel} from './components/TaskPanel';
-import {QuickChat, type LogEntry} from './components/QuickChat';
+import {ChatPanel} from './components/AgentChat';
+import {DayNotes} from './components/DayNotes';
 import {Editor} from './components/Editor';
 import {StatsView} from './components/StatsView';
 import {SettingsView} from './components/SettingsView';
@@ -26,12 +28,11 @@ type Section = 'calendar' | 'stats' | 'settings';
 type Toast = {message: string; undo?: () => void; error?: boolean; id: number};
 type Editing = {item: Item; isNew: boolean; warnings: string[]; returnTo: HTMLElement | null};
 
-const MODES: CalendarMode[] = ['day', '5day', 'week', 'month', 'agenda', 'year'];
-const MODE_KEYS: Partial<Record<CalendarMode, string>> = {day: 'T', week: 'W', month: 'M'};
+const MODES: CalendarMode[] = ['day', '5day', 'month', 'year'];
 const isTimeline = (mode: CalendarMode) => mode === 'day' || mode === '5day' || mode === 'week';
-const coarsePointer = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
-const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'week', Digit4: 'month', Digit5: 'agenda', Digit6: 'year'};
+const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'month', Digit4: 'year'};
+const GREETED = 'daru.agent.greeted';
 const editable = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input,textarea,select,[contenteditable="true"]');
 const unitLabel: Record<CalendarMode, string> = {day: '날', '5day': '5일', week: '주', month: '달', agenda: '주', year: '해'};
 
@@ -39,7 +40,6 @@ export function App() {
   const [section, setSection] = useState<Section>('calendar');
   const [mode, setModeState] = useState<CalendarMode>('5day');
   const [anchor, setAnchor] = useState(today());
-  const [agendaFocus, setAgendaFocus] = useState(today());
   const [items, setItems] = useState<Item[]>([]);
   const itemsRef = useRef(items);
   const [ready, setReady] = useState(false);
@@ -51,18 +51,20 @@ export function App() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => (window.innerWidth || 1200) < 760);
 
-  const [quickOpen, setQuickOpen] = useState(false);
-  const [quickText, setQuickText] = useState('');
-  const [quickStatus, setQuickStatus] = useState('');
-  const [log, setLog] = useState<LogEntry[]>([]);
-  const [review, setReview] = useState<Draft[] | null>(null);
-  const captureRef = useRef<HTMLTextAreaElement>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatFocus, setChatFocus] = useState(0);
+  const [chatRequest, setChatRequest] = useState<{text: string; n: number}>();
+  const [nudge, setNudge] = useState<{text: string} | null>(null);
+  const openChat = useCallback((request?: string) => {
+    setChatOpen(true);
+    setNudge(null);
+    setChatFocus(n => n + 1);
+    if (request) setChatRequest(r => ({text: request, n: (r?.n ?? 0) + 1}));
+  }, []);
 
   const [connection, setConnection] = useState<ModelStatus>();
   const [models, setModels] = useState<{id: string; name: string}[]>([]);
   const [modelName, setModelName] = useState('');
-  const [modelOn, setModelOn] = useState(false);
-  const [share, setShare] = useState(false);
   const [modelBusy, setModelBusy] = useState(false);
   const [modelMessage, setModelMessage] = useState('');
 
@@ -143,7 +145,60 @@ export function App() {
 
   function toggleDone(x: Item) {
     const next = {...x, done: !x.done, updatedAt: new Date().toISOString()};
+    if (next.done) playDone(prefs.sound);
     void commit(replace(next), next.done ? `‘${x.title}’ 완료` : `‘${x.title}’ 완료 취소`, revert([x]));
+  }
+
+  // The agent's own work: sort what has no category, and say hello once a day.
+  const organized = useRef(false);
+  useEffect(() => {
+    if (!ready || organized.current) return;
+    organized.current = true;
+    const sorted = organizeAll(itemsRef.current);
+    if (sorted) void commit(sorted.next, `분류가 없던 ${sorted.previous.length}개를 자동으로 분류했어요.`, revert(sorted.previous));
+    const day = today();
+    let greeted = '';
+    try { greeted = localStorage.getItem(GREETED) ?? ''; } catch {}
+    if (greeted === day) return;
+    const hello = greeting(sorted?.next ?? itemsRef.current);
+    if (!hello) return;
+    try { localStorage.setItem(GREETED, day); } catch {}
+    pushChat({role: 'agent', by: '다루', proactive: true, text: hello.text, chips: hello.chips});
+    setNudge({text: hello.text.split('\n')[0]});
+  }, [ready]);
+
+  async function toToday(list: Item[]) {
+    const t = today(), stamp = new Date().toISOString();
+    let next = itemsRef.current;
+    const moved: Item[] = [];
+    for (const x of list) {
+      let item: Item = {...x, date: t, updatedAt: stamp};
+      if (item.time && overlaps(item, next.filter(y => y.id !== x.id))) item = {...item, time: ''};
+      next = next.map(y => y.id === x.id ? item : y);
+      moved.push(item);
+    }
+    if (!moved.length) return;
+    await commit(next, moved.length === 1 ? `‘${moved[0].title}’ 오늘로 옮겼어요.` : `${moved.length}개를 오늘로 옮겼어요.`, revert(list));
+  }
+
+  // Brain dump: each line is a note for that day, sorted into a category like everything else.
+  function addNotes(date: string, lines: string[]) {
+    const stamp = Date.now();
+    const notes = lines.map((title, i) => ({
+      ...blank(date), kind: 'note' as const, title, category: classify(title, itemsRef.current),
+      updatedAt: new Date(stamp + i).toISOString(), source: '브레인 덤프',
+    }));
+    void commit([...itemsRef.current, ...notes], lines.length === 1 ? '메모했어요.' : `메모 ${lines.length}개를 적었어요.`, revert([], notes.map(n => n.id)));
+  }
+
+  function noteToTask(note: Item) {
+    const parsed = parse(note.title, note.date || today()).item;
+    const task: Item = {
+      ...note, kind: 'task', title: parsed.title || note.title, date: parsed.date || note.date,
+      time: parsed.time && !overlaps({...note, time: parsed.time, duration: parsed.duration}, itemsRef.current) ? parsed.time : '',
+      duration: parsed.time ? parsed.duration : note.duration, updatedAt: new Date().toISOString(),
+    };
+    void commit(replace(task), `‘${task.title}’ 할 일로 바꿨어요.`, revert([note]));
   }
 
   function describeMove(next: Item, before: Item) {
@@ -166,7 +221,6 @@ export function App() {
   const [shift, setShift] = useState(0);
   const dates = visibleDates(mode, anchor).map(d => shift && isTimeline(mode) ? addDays(d, shift) : d);
   const title = shift && isTimeline(mode) ? datesTitle(dates) : rangeTitle(mode, anchor);
-  const progress = rangeProgress(items, mode === 'month' ? dates.filter(d => d.startsWith(anchor.slice(0, 7))) : dates);
 
   // Month and year views keep their anchor on the 1st or any day; leaving the
   // current month or year lands on today rather than on that arbitrary day.
@@ -177,7 +231,6 @@ export function App() {
     const base = current ? t : mode === 'year' && next !== 'month' ? anchor.slice(0, 4) + '-01-01' : anchor;
     setAnchor(base);
     setShift(0);
-    if (next === 'agenda') setAgendaFocus(base);
     setModeState(next);
     setOptionsOpen(false);
   }
@@ -192,7 +245,6 @@ export function App() {
     if (isTimeline(mode)) { swipe.animateBy(direction * PAGE_DAYS[mode]!); return; }
     const next = shiftAnchor(mode, anchor, direction);
     setAnchor(next);
-    setAgendaFocus(next);
     slideIn(paneRef.current, direction);
   }
 
@@ -204,35 +256,33 @@ export function App() {
       const days = Math.round((Date.parse(start(t)) - Date.parse(start(anchor))) / 86400000) - swipe.target();
       if (!days) return;
       if (Math.abs(days) <= 2 * dates.length) { swipe.animateBy(days); return; }
-    } else if (visibleDates(mode, anchor).includes(t)) { setAgendaFocus(t); return; }
+    } else if (mode === 'month' ? anchor.slice(0, 7) === t.slice(0, 7) : anchor.slice(0, 4) === t.slice(0, 4)) { setAnchor(t); return; }
     slideIn(paneRef.current, t > anchor ? 1 : -1);
     setAnchor(t);
     setShift(0);
-    setAgendaFocus(t);
   }
 
-  function openAgenda(date: string) {
+  function openDay(date: string) {
     setAnchor(date);
-    setAgendaFocus(date);
-    setModeState('agenda');
+    setShift(0);
+    setModeState('day');
   }
 
   // The timetable follows the fingers day by day and settles on a day (a week in 주간).
-  // 아젠다 moves by days, 월간 and 연간 by months and years, as far as the swipe went.
+  // 월간 and 연간 move by months and years, as far as the swipe went.
   const stepWord = mode === 'week' ? '주' : mode === 'month' ? '달' : mode === 'year' ? '년' : '일';
   const swipe = useSwipe({
     area: calendarRef, enabled: section === 'calendar' && !editing && !drag.view && !optionsOpen,
     continuous: isTimeline(mode), stride: mode === 'week' ? 7 : 1, shift,
     unit: () => {
-      if (!isTimeline(mode)) return mode === 'agenda' ? 110 : 200;
+      if (!isTimeline(mode)) return 200;
       const view = calendarRef.current?.querySelector<HTMLElement>('.tl-body .tl-viewport');
       return (view?.clientWidth || 700) / dates.length;
     },
     onShift: setShift,
     onCommit: steps => {
-      const move = (a: string) => isTimeline(mode) || mode === 'agenda' ? addDays(a, steps) : shiftAnchor(mode, a, steps);
+      const move = (a: string) => isTimeline(mode) ? addDays(a, steps) : shiftAnchor(mode, a, steps);
       setAnchor(move);
-      setAgendaFocus(move);
       setShift(0);
     },
     label: steps => `${Math.abs(steps)}${stepWord} ${steps > 0 ? '뒤' : '전'}`,
@@ -243,11 +293,12 @@ export function App() {
     setModeState('month');
   }
 
-  // Letters and digits without ⌘ always start quick input, so view shortcuts
-  // use ⌘ (Ctrl elsewhere), matched by physical key so the Korean layout works too.
-  // Plain arrows only act when quick input is closed and empty (idle).
+  // View shortcuts use ⌘ (Ctrl elsewhere), matched by physical key so the Korean layout works too.
+  // Plain arrows move between periods while nothing editable has focus.
   const shortcut = (e: KeyLike, idle: boolean) => {
-    if (section !== 'calendar' || e.altKey || e.shiftKey) return false;
+    if (e.altKey || e.shiftKey) return false;
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyK') { openChat(); return true; }
+    if (section !== 'calendar') return false;
     if (e.metaKey || e.ctrlKey) {
       const view = VIEW_KEYS[e.code];
       if (view) { setMode(view); return true; }
@@ -266,38 +317,19 @@ export function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // ---------------------------------------------------------------- focus
-  const focusCapture = useCallback(() => {
-    if (coarsePointer()) return;
-    captureRef.current?.focus({preventScroll: true});
-  }, []);
-
-  useEffect(() => { if (ready && !editing) focusCapture(); }, [ready]);
-
-  const latest = useRef({shortcut, editing, quickOpen, quickText, review, section});
-  latest.current = {shortcut, editing, quickOpen, quickText, review, section};
+  // ---------------------------------------------------------------- keys
+  const latest = useRef({shortcut, editing});
+  latest.current = {shortcut, editing};
 
   useEffect(() => {
-    // Typing while a button or the canvas has focus goes to quick input; ⌘ + key runs a shortcut.
     const onKey = (e: KeyboardEvent) => {
       const s = latest.current;
-      if (s.editing || e.defaultPrevented || editable(e.target)) return;
-      if ((e.target as HTMLElement)?.closest?.('[role=dialog],.settings,.options')) return;
-      if (!e.isComposing && s.shortcut(e, true)) { e.preventDefault(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const printable = (e.key.length === 1 && e.key !== ' ') || e.key === 'Process' || e.keyCode === 229;
-      if (!printable || s.section === 'settings') return;
-      setQuickOpen(true);
-      captureRef.current?.focus({preventScroll: true});
+      if (s.editing || e.defaultPrevented || e.isComposing || editable(e.target)) return;
+      if ((e.target as HTMLElement)?.closest?.('[role=dialog],.options,.agent')) return;
+      if (s.shortcut(e, true)) e.preventDefault();
     };
-    // Clicking empty canvas returns focus to quick input; it also closes an empty quick input.
     const onPointer = (e: PointerEvent) => {
-      const s = latest.current;
-      const target = e.target as HTMLElement;
-      if (s.quickOpen && !target.closest('.quick') && !s.quickText.trim() && !s.review) setQuickOpen(false);
-      if (!target.closest('.options-wrap')) setOptionsOpen(false);
-      if (s.editing || target.closest('button,input,select,textarea,a,label,[role=dialog],.quick,.options,.settings,.stats')) return;
-      window.setTimeout(() => { if (!document.querySelector('[role=dialog]')) focusCapture(); }, 0);
+      if (!(e.target as HTMLElement).closest('.options-wrap')) setOptionsOpen(false);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
@@ -305,7 +337,7 @@ export function App() {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [focusCapture]);
+  }, []);
 
   // ---------------------------------------------------------------- editor
   function openEditor(item: Item, isNew = false, warnings: string[] = []) {
@@ -317,9 +349,8 @@ export function App() {
     setEditing(null);
     window.requestAnimationFrame(() => {
       const fallback = id ? document.querySelector<HTMLElement>(`[data-item-id="${id}"] button`) : null;
-      const target = back?.isConnected && back !== document.body && back !== captureRef.current ? back : fallback;
-      if (target) target.focus({preventScroll: true});
-      else focusCapture();
+      const target = back?.isConnected && back !== document.body ? back : fallback;
+      target?.focus({preventScroll: true});
     });
   }
 
@@ -348,84 +379,6 @@ export function App() {
     void commit(replace({...item, studyLog, updatedAt: new Date().toISOString()}), `${shortDate(date)} ‘${item.title}’ ${amount}분 기록했어요.`, revert([item]));
   }
 
-  // ---------------------------------------------------------------- quick input
-  const pushLog = (input: string, reply: string, model = false) => setLog(l => [...l.slice(-7), {input, reply, model}]);
-
-  function savedText(x: Item) {
-    const when = x.kind === 'note' ? '메모' : x.date ? `${dateLabel(x.date)}${x.time ? ' ' + koreanTime(x.time) : ''}` : '날짜 없음';
-    return `‘${x.title}’ · ${when}에 저장했어요.`;
-  }
-
-  async function saveDrafts(drafts: Draft[], input: string) {
-    let next: Item[];
-    try { next = applyDrafts(itemsRef.current, drafts); }
-    catch (e) { setQuickStatus((e as Error).message); return; }
-    const added = drafts.filter(d => !d.before).map(d => d.item.id);
-    const previous = drafts.filter(d => d.before).map(d => d.before!);
-    const summary = drafts.length === 1 && !drafts[0].before ? savedText(drafts[0].item)
-      : previous.length ? `${drafts.length}건 적용했어요.` : `${drafts.length}개 저장했어요.`;
-    if (!(await commit(next, summary, revert(previous, added)))) return;
-    pushLog(input, summary, previous.length > 0);
-    setReview(null);
-    setQuickStatus('');
-    if (!previous.length) setQuickText('');
-    focusCapture();
-  }
-
-  const sharedDates = section === 'calendar' ? dates.filter(d => mode !== 'month' || d.startsWith(anchor.slice(0, 7))) : [today()];
-  const sharedItems = items.filter(x => x.date && sharedDates.includes(x.date));
-  const shareLabel = `${section === 'calendar' ? title : '오늘'} 일정 ${sharedItems.length}개`;
-
-  async function askModel(input: string) {
-    const desktop = window.daru;
-    if (!desktop) return;
-    const shared = share ? sharedItems : [];
-    const payload = JSON.stringify({
-      request: input, today: today(),
-      records: shared.map(({id, title, date, time, duration, kind, done}) => ({id, title, date, time, duration, kind, done})),
-    });
-    if (payload.length > 4000) { setQuickStatus('보낼 일정이 많아요. 일간이나 5일 보기에서 다시 보내 주세요.'); return; }
-    setModelBusy(true);
-    setQuickStatus('ChatGPT에 보내는 중…');
-    try {
-      const history = log.filter(e => e.model).slice(-4).flatMap(e => [
-        {role: 'user' as const, content: e.input}, {role: 'assistant' as const, content: e.reply},
-      ]);
-      const reply = await desktop.askModel([...history, {role: 'user', content: payload}], modelName);
-      const suggestion = readSuggestion(reply, shared, itemsRef.current);
-      pushLog(input, suggestion.text, true);
-      setQuickText(t => t.trim() === input ? '' : t);
-      setQuickStatus(suggestion.drafts?.length ? '제안한 변경을 확인한 뒤 적용하세요. 아직 저장되지 않았어요.' : '');
-      if (suggestion.drafts?.length) setReview(suggestion.drafts);
-    } catch (e) {
-      setQuickStatus((e as Error).message);
-      void desktop.modelStatus().then(setConnection).catch(() => {});
-    } finally {
-      setModelBusy(false);
-    }
-  }
-
-  async function submitQuick() {
-    const input = quickText.trim();
-    if (!input || busy || modelBusy || !ready) return;
-    if (modelOn && window.daru) return askModel(input);
-    const plan = planInput(itemsRef.current, quickText);
-    if (plan.type === 'command') {
-      const result = plan.result;
-      if (result.changed && !(await commit(result.items, result.reply))) return;
-      pushLog(input, result.reply);
-      setQuickStatus(result.changed ? '' : result.reply);
-      if (result.changed) setQuickText('');
-      return;
-    }
-    if (needsReview(plan.drafts)) {
-      setReview(plan.drafts);
-      setQuickStatus('');
-      return;
-    }
-    await saveDrafts(plan.drafts, input);
-  }
-
   // ---------------------------------------------------------------- model connection
   async function reloadModels() {
     const desktop = window.daru;
@@ -439,7 +392,6 @@ export function App() {
       setConnection(await desktop.modelStatus());
       setModels([]);
       setModelName('');
-      setModelOn(false);
       setModelMessage((error as Error).message);
     }
   }
@@ -460,11 +412,8 @@ export function App() {
     try {
       const status = action === 'connect' ? await desktop.connectModel() : await desktop.disconnectModel(action === 'forget');
       setConnection(status);
-      setShare(false);
-      setModelOn(false);
       setModels([]);
       setModelName('');
-      setLog(l => l.filter(e => !e.model));
       if (status.connected) await reloadModels();
       else if (status.remoteRevoked === false) setModelMessage('Mac에서 로그아웃했어요. ChatGPT 설정에서 다루의 접근 권한을 해제할 수 있어요.');
     } catch (error) {
@@ -475,13 +424,18 @@ export function App() {
   }
 
   useEffect(() => {
-    if (!window.daru) return;
-    return window.daru.onQuickOpen(() => {
-      if (latest.current.editing) { showToast('열린 편집을 마친 뒤 빠른 입력을 사용하세요.'); return; }
-      setQuickOpen(true);
-      captureRef.current?.focus();
+    const desktop = window.daru;
+    if (!desktop) return;
+    const offChat = desktop.onChatOpen(() => openChat());
+    const offItem = desktop.onItemOpen(id => {
+      const x = itemsRef.current.find(y => y.id === id);
+      if (!x) return;
+      setSection('calendar');
+      if (x.date) { setAnchor(x.date); setShift(0); }
+      openEditor(x);
     });
-  }, [showToast]);
+    return () => { offChat(); offItem(); };
+  }, [openChat]);
 
   // ---------------------------------------------------------------- render
   const panelVisible = section === 'calendar' && prefs.panelOpen;
@@ -490,13 +444,6 @@ export function App() {
   const header = (
     <header className="cal-head">
       <h1 className="cal-title" aria-live="polite">{title}</h1>
-      {progress.total > 0 && (
-        <span className="cal-rate" title={`이 기간 할 일 ${progress.total}개 중 ${progress.done}개 완료`}
-          aria-label={`완료율 ${progress.rate}%, 할 일 ${progress.total}개 중 ${progress.done}개 완료`}>
-          <span className="rate-ring" style={{'--rate': progress.rate} as React.CSSProperties} aria-hidden="true" />
-          {progress.rate}%
-        </span>
-      )}
       <div className="cal-nav">
         <button type="button" className="icon-button" aria-label={`이전 ${unitLabel[mode]}`} onClick={() => navigate(-1)}><Icon name="left" /></button>
         <button type="button" className="ghost small" onClick={goToday}>오늘</button>
@@ -537,8 +484,8 @@ export function App() {
           </div>
         )}
         <label className="sr-only" htmlFor="view-mode">보기</label>
-        <select id="view-mode" className="view-select" title="보기 바꾸기 (⌘1 일간, ⌘2 5일, ⌘3 주간, ⌘4 월간, ⌘5 아젠다, ⌘6 연간)" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
-          {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{MODE_KEYS[m] ? ` (${MODE_KEYS[m]})` : ''}</option>)}
+        <select id="view-mode" className="view-select" title="보기 바꾸기 (⌘1 하루, ⌘2 5일, ⌘3 월간, ⌘4 연간)" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
+          {MODES.map((m, i) => <option key={m} value={m}>{modeLabels[m]} (⌘{i + 1})</option>)}
         </select>
         {!prefs.panelOpen && (
           <button type="button" className="ghost small panel-open" aria-label="할 일 열기" onClick={() => setPref({panelOpen: true})}>
@@ -591,33 +538,38 @@ export function App() {
             <div className="swipe-hint swipe-next" aria-hidden="true"><span /><Icon name="right" size={16} /></div>
             <div className="cal-pane" ref={paneRef} data-swipe-pane="">
             {isTimeline(mode) && (
+              <div className={mode === 'day' ? 'day-split' : 'timeline-wrap'}>
               <Timeline dates={dates} buffer={2} items={items} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
-                onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openAgenda}
+                onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openDay}
                 onNudge={(next, before) => {
                   moveCommit(next, before);
                   window.requestAnimationFrame(() => window.requestAnimationFrame(() =>
                     document.querySelector<HTMLElement>(`[data-item-id="${next.id}"] .ev-body`)?.focus({preventScroll: true})));
                 }}
                 onToggleFold={toggleFold} onZoom={h => setPref({hourHeight: h})} />
+              {mode === 'day' && (
+                <DayNotes date={anchor} items={items} palette={prefs.palette} busy={busy}
+                  onAdd={lines => addNotes(anchor, lines)} onToTask={noteToTask} onOpen={x => openEditor(x)}
+                  onRemove={x => void commit(itemsRef.current.filter(y => y.id !== x.id), '메모를 지웠어요.', revert([x]))}
+                  onAsk={() => openChat(`${anchor} 브레인 덤프 메모를 할 일로 정리하고, 그날 비어 있는 시간에 알맞게 배치해 줘`)} />
+              )}
+              </div>
             )}
-            {mode === 'month' && <MonthView month={anchor.slice(0, 7)} items={items} palette={prefs.palette} onAgenda={openAgenda} onOpen={x => openEditor(x)} />}
-            {mode === 'agenda' && <AgendaView dates={dates} focus={agendaFocus} items={items} palette={prefs.palette} busy={busy} ready={ready}
-              onOpen={x => openEditor(x)} onToggleDone={toggleDone} onCreate={createAt} />}
-            {mode === 'year' && <YearView year={anchor.slice(0, 4)} items={items} onDay={openAgenda} onMonth={openMonth} />}
+            {mode === 'month' && <MonthView month={anchor.slice(0, 7)} items={items} palette={prefs.palette} onAgenda={openDay} onOpen={x => openEditor(x)} />}
+            {mode === 'year' && <YearView year={anchor.slice(0, 4)} items={items} onDay={openDay} onMonth={openMonth} />}
             </div>
             </div>
           </section>
           {panelVisible && (
-            <TaskPanel items={items} palette={prefs.palette} filter={prefs.filter} groupBy={prefs.groupBy} busy={busy} drag={drag}
-              onFilter={filter => setPref({filter})} onGroup={groupBy => setPref({groupBy})} onClose={() => setPref({panelOpen: false})}
-              onOpen={x => openEditor(x)} onToggleDone={toggleDone}
-              onCompose={() => { setQuickOpen(true); captureRef.current?.focus(); }} />
+            <TaskPanel items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
+              onView={panelView => setPref({panelView})} onCategory={panelCategory => setPref({panelCategory})} onClose={() => setPref({panelOpen: false})}
+              onOpen={x => openEditor(x)} onToggleDone={toggleDone} onToToday={list => void toToday(list)} onAsk={text => openChat(text)} />
           )}
         </>}
         {section === 'stats' && <StatsView items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
         {section === 'settings' && (
           <SettingsView items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
-            onPalette={palette => setPref({palette})}
+            onPalette={palette => setPref({palette})} sound={prefs.sound} onSound={sound => setPref({sound})}
             model={{
               status: connection, busy: modelBusy, models, modelName, message: modelMessage,
               onConnect: () => void changeConnection('connect'), onDisconnect: () => void changeConnection('disconnect'),
@@ -627,17 +579,25 @@ export function App() {
         )}
       </main>
 
-      <QuickChat open={quickOpen} text={quickText} status={quickStatus} log={log} review={review} items={items}
-        busy={busy || modelBusy} ready={ready} inputRef={captureRef}
-        model={{connected: connection?.connected === true && !!modelName, on: modelOn, name: models.find(m => m.id === modelName)?.name ?? '', share, shareLabel}}
-        onOpen={open => { setQuickOpen(open); if (!open) focusCapture(); }}
-        onText={text => { setQuickText(text); setQuickStatus(''); }}
-        onSubmit={() => void submitQuick()}
-        onReview={drafts => { setReview(drafts); if (!drafts) focusCapture(); }}
-        onSaveReview={() => { if (review) void saveDrafts(review, quickText.trim() || '확인 후 저장'); }}
-        onToggleModel={() => { setModelOn(x => !x); captureRef.current?.focus(); }}
-        onToggleShare={() => setShare(x => !x)}
-        onShortcut={shortcut} />
+      {chatOpen ? (
+        <ChatPanel items={items} focusSignal={chatFocus} request={chatRequest}
+          save={next => commit(next)} onClose={() => setChatOpen(false)} />
+      ) : (
+        <div className="agent-launcher">
+          {nudge && (
+            <div className="agent-nudge" role="status">
+              <button type="button" className="nudge-body" onClick={() => openChat()}>
+                <strong>다루</strong><span>{nudge.text}</span>
+              </button>
+              <button type="button" className="icon-button" aria-label="알림 닫기" onClick={() => setNudge(null)}><Icon name="close" size={13} /></button>
+            </div>
+          )}
+          <button type="button" className="agent-toggle" aria-label="다루와 채팅 열기" title="다루와 채팅 (⌘K · 어디서든 ⌥Space)" onClick={() => openChat()}>
+            <Icon name="chat" size={19} />
+            {loadChat().some(e => e.proactive) && nudge && <span className="agent-badge" aria-hidden="true" />}
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div className={`toast${toast.error ? ' is-error' : ''}`} role={toast.error ? 'alert' : 'status'}>

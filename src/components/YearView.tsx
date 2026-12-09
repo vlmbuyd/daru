@@ -1,6 +1,6 @@
 import React, {useMemo} from 'react';
 import {
-  addDays, longDate, monthDates, progressByDate, progressLevel, rangeProgress, streaks, today, weekday, yearDates,
+  addDays, longDate, monthDates, progressByDate, streaks, today, weekday, yearDates,
   type Item, type Progress,
 } from '../domain';
 
@@ -13,15 +13,16 @@ type Props = {
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
-const describe = (date: string, p: Progress) =>
-  p.total ? `${longDate(date)} · 할 일 ${p.total}개 중 ${p.done}개 완료 (${p.rate}%)` : `${longDate(date)} · 할 일 없음`;
+const describe = (date: string, p: Progress) => `${longDate(date)} · ${p.done ? `완료 ${p.done}개` : '완료한 일 없음'}`;
+/** Grass by how much got done, not by a percentage. */
+const doneLevel = (p: Progress) => !p.done ? 0 : p.done === 1 ? 2 : p.done <= 3 ? 3 : p.done <= 5 ? 4 : 5;
 
-/** A year of completion at a glance: a contribution grass on top, twelve small months below. */
+/** A year of finished work at a glance: a contribution grass on top, twelve small months below. */
 export function YearView({year, items, onDay, onMonth}: Props) {
   const t = today();
   const dates = useMemo(() => yearDates(year), [year]);
   const progressOf = useMemo(() => progressByDate(items), [items]);
-  const total = rangeProgress(items, dates);
+  const finished = dates.reduce((n, d) => n + progressOf(d).done, 0);
   const active = dates.filter(d => progressOf(d).done > 0).length;
   const run = streaks(dates, progressOf, t);
 
@@ -39,8 +40,8 @@ export function YearView({year, items, onDay, onMonth}: Props) {
     if (outside) return <span key={date} className="y-cell is-blank" aria-hidden="true" />;
     return (
       <button type="button" key={date} tabIndex={small ? 0 : -1}
-        className={`y-cell lv-${progressLevel(p)}${date === t ? ' is-today' : ''}${date > t ? ' is-future' : ''}`}
-        title={describe(date, p)} aria-label={`${describe(date, p)}, 아젠다 열기`} onClick={() => onDay(date)}>
+        className={`y-cell lv-${doneLevel(p)}${date === t ? ' is-today' : ''}${date > t ? ' is-future' : ''}`}
+        title={describe(date, p)} aria-label={`${describe(date, p)}, 하루 보기`} onClick={() => onDay(date)}>
         {small && <span>{Number(date.slice(8))}</span>}
       </button>
     );
@@ -50,7 +51,7 @@ export function YearView({year, items, onDay, onMonth}: Props) {
     <div className="year">
       <section className="y-card" aria-label={`${year}년 기록`}>
         <div className="y-summary">
-          <div><span>완료율</span><strong>{total.total ? `${total.rate}%` : '—'}</strong><em>{total.done}/{total.total}</em></div>
+          <div><span>완료한 일</span><strong>{finished}개</strong></div>
           <div><span>실천한 날</span><strong>{active}일</strong></div>
           <div><span>연속 달성</span><strong>{run.current}일</strong><em>최고 {run.best}일</em></div>
         </div>
@@ -68,8 +69,8 @@ export function YearView({year, items, onDay, onMonth}: Props) {
             </div>
           </div>
           <div className="y-legend" aria-hidden="true">
-            <span>할 일 없음</span><i className="y-cell lv-0" /><span>0%</span>
-            {[1, 2, 3, 4, 5].map(l => <i key={l} className={`y-cell lv-${l}`} />)}<span>100%</span>
+            <span>적게</span><i className="y-cell lv-0" />
+            {[2, 3, 4, 5].map(l => <i key={l} className={`y-cell lv-${l}`} />)}<span>많이</span>
           </div>
         </div>
       </section>
@@ -79,12 +80,12 @@ export function YearView({year, items, onDay, onMonth}: Props) {
           const month = `${year}-${String(i + 1).padStart(2, '0')}`;
           const days = monthDates(month);
           const rows = Math.ceil((weekday(`${month}-01`) + days.filter(d => d.startsWith(month)).length) / 7);
-          const p = rangeProgress(items, days.filter(d => d.startsWith(month)));
+          const count = days.filter(d => d.startsWith(month)).reduce((n, d) => n + progressOf(d).done, 0);
           return (
             <section key={month} className={`y-month${month === t.slice(0, 7) ? ' is-current' : ''}`} aria-label={`${i + 1}월`}>
-              <button type="button" className="y-month-head" onClick={() => onMonth(month)} aria-label={`${i + 1}월 월간 보기${p.total ? `, 완료율 ${p.rate}%` : ''}`}>
+              <button type="button" className="y-month-head" onClick={() => onMonth(month)} aria-label={`${i + 1}월 월간 보기${count ? `, 완료 ${count}개` : ''}`}>
                 <strong>{i + 1}월</strong>
-                {p.total > 0 && <span className={`lv-${progressLevel(p)}`}>{p.rate}%</span>}
+                {count > 0 && <span>완료 {count}</span>}
               </button>
               <div className="y-month-grid">
                 {WEEK.map(d => <span key={d} className="y-wd" aria-hidden="true">{d}</span>)}

@@ -15,6 +15,11 @@ const paths = {
   plus: 'M12 6v12 M6 12h12',
   fold: 'M8 4.5l4 4 4-4 M8 19.5l4-4 4 4 M5 12h14',
   unfold: 'M8 8l4-4 4 4 M8 16l4 4 4-4',
+  refresh: 'M19 12a7 7 0 1 1-2.05-4.95 M19 4.5v4h-4',
+  check: 'M5.5 12.5l4 4 9-9',
+  trash: 'M5 7h14 M10 7V5h4v2 M7 7l1 12h8l1-12',
+  spark: 'M12 4v4 M12 16v4 M4 12h4 M16 12h4 M7 7l2 2 M15 15l2 2 M17 7l-2 2 M9 15l-2 2',
+  arrow: 'M6 12h12 M13 7l5 5-5 5',
 };
 
 export type IconName = keyof typeof paths;

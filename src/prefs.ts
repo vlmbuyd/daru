@@ -1,15 +1,18 @@
-import {categories, previousDefaults, taskFilters, type CategoryColors, type TaskFilter} from './domain';
+import {categories, previousDefaults, type CategoryColors} from './domain';
 
 /** Per-viewer view preferences. Records never live here. */
-export type GroupBy = '목록' | '태그' | '우선순위';
+export type PanelView = 'today' | 'backlog' | 'upcoming';
+export const PANEL_VIEWS: PanelView[] = ['today', 'backlog', 'upcoming'];
 export type Prefs = {
   hourHeight: number;
   foldStart: number;
   foldEnd: number;
   folded: boolean;
   panelOpen: boolean;
-  groupBy: GroupBy;
-  filter: TaskFilter;
+  panelView: PanelView;
+  /** A category name, or '' for all. */
+  panelCategory: string;
+  sound: boolean;
   palette: CategoryColors;
 };
 
@@ -19,7 +22,7 @@ export const HOUR_MAX = 160;
 
 export function defaultPrefs(): Prefs {
   const wide = typeof window === 'undefined' || (window.innerWidth || 1200) > 900;
-  return {hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, panelOpen: wide, groupBy: '목록', filter: '전체', palette: {...categories}};
+  return {hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, palette: {...categories}};
 }
 
 export function loadPrefs(): Prefs {
@@ -34,11 +37,12 @@ export function loadPrefs(): Prefs {
     }
     if (typeof saved.folded === 'boolean') next.folded = saved.folded;
     if (typeof saved.panelOpen === 'boolean' && base.panelOpen) next.panelOpen = saved.panelOpen;
-    if (['목록', '태그', '우선순위'].includes(saved.groupBy)) next.groupBy = saved.groupBy;
-    if (taskFilters.includes(saved.filter)) next.filter = saved.filter;
+    if (PANEL_VIEWS.includes(saved.panelView)) next.panelView = saved.panelView;
+    if (typeof saved.panelCategory === 'string' && (!saved.panelCategory || saved.panelCategory in categories)) next.panelCategory = saved.panelCategory;
+    if (typeof saved.sound === 'boolean') next.sound = saved.sound;
     if (saved.palette && typeof saved.palette === 'object') {
       for (const [name, color] of Object.entries(saved.palette)) {
-        if (name in categories && typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) && color.toUpperCase() !== previousDefaults[name]) next.palette[name] = color;
+        if (name in categories && typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) && !previousDefaults[name]?.includes(color.toUpperCase())) next.palette[name] = color;
       }
     }
     return next;

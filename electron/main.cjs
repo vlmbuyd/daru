@@ -1,21 +1,50 @@
-const {app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage} = require('electron');
+const {app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage, screen, Notification} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const {Store} = require('./storage.cjs');
 const {createUpdates} = require('./updates.cjs');
 const {ShortcutController} = require('./shortcut.cjs');
+const {createClaude} = require('./claude.cjs');
 
 if (process.env.DARU_TEST_DATA) app.setPath('userData', process.env.DARU_TEST_DATA);
+
+const INDEX = path.join(__dirname, '../dist/index.html');
+const PRELOAD = path.join(__dirname, 'preload.cjs');
+const DEFAULT_SHORTCUTS = {chat: 'Alt+Space', today: 'Alt+Shift+Space'};
+
+/** Reads a small JSON file from userData, or undefined. */
+async function readJson(file) {
+  try { return JSON.parse(await fsp.readFile(file, 'utf8')); } catch { return undefined; }
+}
+async function writeJson(file, value) {
+  await fsp.mkdir(path.dirname(file), {recursive: true});
+  await fsp.writeFile(file + '.tmp', JSON.stringify(value), {mode: 0o600});
+  await fsp.rename(file + '.tmp', file);
+}
+
+/** Local date and minutes of the day in Seoul, like the renderer's today(). */
+function seoulNow() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date()).map(p => [p.type, p.value]));
+  return {date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute)};
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
   const store = new Store(app.getPath('userData'));
-  let win;
+  const dataFile = name => path.join(app.getPath('userData'), name);
+  let win, chatWin, todayWin, quitting = false;
+  app.on('before-quit', () => { quitting = true; });
+
+  const windows = () => [win, chatWin, todayWin].filter(w => w && !w.isDestroyed());
   const trusted = e => {
-    if (!win || e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame) throw Error('허용되지 않은 호출');
+    if (!windows().some(w => e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame)) throw Error('허용되지 않은 호출');
   };
-  const notifyChanged = () => { if (win && !win.isDestroyed()) win.webContents.send('records:changed'); };
+  const notifyChanged = except => {
+    for (const w of windows()) if (w.webContents !== except) w.webContents.send('records:changed');
+  };
 
   // Records. Writes are checked against the shared rules and refuse to
   // overwrite changes made elsewhere (for example by the local MCP server).
@@ -26,6 +55,7 @@ else app.whenReady().then(async () => {
     validate(items);
     try { await store.write(items); }
     catch (error) { if (error.code === 'CONFLICT') notifyChanged(); throw error; }
+    notifyChanged(e.sender);
   });
   ipcMain.handle('records:location', e => { trusted(e); return store.file; });
   fs.watchFile(store.file, {interval: 1000}, async () => {
@@ -50,67 +80,195 @@ else app.whenReady().then(async () => {
     };
   });
 
-  // ChatGPT.
+  // Models: ChatGPT through its own sign-in, Claude through the local Claude Code CLI.
   const model = require('./chatgpt.cjs').createChatGPT(app, shell, safeStorage);
+  const claude = createClaude();
   ipcMain.handle('model:status', e => { trusted(e); return model.status(); });
   ipcMain.handle('model:connect', async e => { trusted(e); await model.signIn(); return model.status(); });
   ipcMain.handle('model:disconnect', (e, forget) => { trusted(e); return model.signOut({forget: forget === true}); });
   ipcMain.handle('model:list', e => { trusted(e); return model.listModels(); });
-  ipcMain.handle('model:ask', (e, history, id) => { trusted(e); return model.ask(history, id); });
-
-  // Global quick-input shortcut.
-  const shortcuts = new ShortcutController(globalShortcut, () => {
-    if (!win || win.isDestroyed()) {
-      create();
-      win.webContents.once('did-finish-load', () => win.webContents.send('quick:open'));
-    } else {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-      win.webContents.send('quick:open');
-    }
-  });
-  const prefsFile = path.join(app.getPath('userData'), 'shortcut.json');
-  let shortcutStatus;
-  try {
-    const pref = JSON.parse(await fsp.readFile(prefsFile, 'utf8'));
-    shortcutStatus = shortcuts.set(pref.accelerator);
-  } catch (e) {
-    shortcutStatus = e.code === 'ENOENT'
-      ? shortcuts.set('CommandOrControl+Alt+Shift+D')
-      : {accelerator: '', ok: false, message: '단축키 설정 파일을 읽지 못했습니다. 변경 전 파일을 확인하세요.'};
-  }
-  ipcMain.handle('shortcut:get', e => { trusted(e); return shortcutStatus; });
-  ipcMain.handle('shortcut:set', async (e, value) => {
+  ipcMain.handle('claude:status', (e, refresh) => { trusted(e); return claude.status(refresh === true); });
+  ipcMain.handle('agent:ask', async (e, provider, history, id) => {
     trusted(e);
-    const previous = shortcuts.current;
-    const result = shortcuts.set(value);
-    if (!result.ok) return result;
-    try {
-      await fsp.mkdir(path.dirname(prefsFile), {recursive: true});
-      await fsp.writeFile(prefsFile + '.tmp', JSON.stringify({accelerator: value}), {mode: 0o600});
-      await fsp.rename(prefsFile + '.tmp', prefsFile);
-      shortcutStatus = result;
-      return result;
-    } catch {
-      shortcuts.set(previous);
-      return {accelerator: shortcuts.current, ok: false, message: '설정 저장 실패. 이전 단축키로 복구했습니다.'};
-    }
+    const {AGENT_RULES} = await import('./core.mjs');
+    if (provider === 'claude') return claude.ask(history, id, AGENT_RULES);
+    if (provider === 'chatgpt') return model.ask(history, id, AGENT_RULES);
+    throw Error('모델을 골라 주세요.');
   });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); fs.unwatchFile(store.file); });
+
+  // ---------------------------------------------------------------- windows
+  function harden(w) {
+    w.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+    w.webContents.on('will-navigate', e => e.preventDefault());
+    w.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  }
 
   function create() {
     win = new BrowserWindow({
       width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '다루', backgroundColor: '#121317',
-      webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true},
+      webPreferences: {preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true},
     });
-    win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
-    win.webContents.on('will-navigate', e => e.preventDefault());
-    win.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
-    win.loadFile(path.join(__dirname, '../dist/index.html'));
+    harden(win);
+    win.loadFile(INDEX);
+    return win;
   }
+
+  /** Shows the main window, creating it if it was closed, then runs `then` once it can receive messages. */
+  function showMain(then) {
+    const fresh = !win || win.isDestroyed();
+    if (fresh) create();
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (then) {
+      if (fresh || win.webContents.isLoading()) win.webContents.once('did-finish-load', then);
+      else then();
+    }
+  }
+
+  // Small floating windows: they stay alive while hidden so a chat can continue.
+  function popup(kind, options) {
+    const w = new BrowserWindow({
+      show: false, frame: false, transparent: true, backgroundColor: '#00000000', vibrancy: 'hud', visualEffectState: 'active',
+      type: 'panel', alwaysOnTop: true, fullscreenable: false, minimizable: false, maximizable: false, skipTaskbar: true,
+      hasShadow: true, roundedCorners: true, title: kind === 'chat' ? '다루 채팅' : '오늘 할 일', ...options,
+      webPreferences: {preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true},
+    });
+    w.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true, skipTransformProcessType: true});
+    harden(w);
+    w.loadFile(INDEX, {hash: kind});
+    w.on('close', e => { if (!quitting) { e.preventDefault(); w.hide(); } });
+    return w;
+  }
+
+  function reveal(w, after) {
+    const go = () => { w.show(); w.focus(); after?.(); };
+    if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go);
+    else go();
+  }
+
+  const workArea = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const chatBoundsFile = dataFile('chat-window.json');
+  let chatSave;
+
+  async function toggleChat() {
+    // In front of the main window, the chat opens inside it.
+    if (win && !win.isDestroyed() && win.isFocused()) { win.webContents.send('chat:open'); return; }
+    if (!chatWin || chatWin.isDestroyed()) {
+      const saved = await readJson(chatBoundsFile);
+      const area = workArea();
+      const fits = saved && [saved.x, saved.y, saved.width, saved.height].every(Number.isFinite) && screen.getAllDisplays().some(d => {
+        const a = d.workArea;
+        return saved.x >= a.x - 40 && saved.y >= a.y - 40 && saved.x + 120 <= a.x + a.width && saved.y + 80 <= a.y + a.height;
+      });
+      const size = {width: 400, height: 580};
+      const bounds = fits ? saved : {...size, x: area.x + area.width - size.width - 20, y: area.y + area.height - size.height - 20};
+      chatWin = popup('chat', {...bounds, minWidth: 320, minHeight: 380, resizable: true});
+      const remember = () => {
+        clearTimeout(chatSave);
+        chatSave = setTimeout(() => { if (!chatWin.isDestroyed()) void writeJson(chatBoundsFile, chatWin.getBounds()).catch(() => {}); }, 400);
+      };
+      chatWin.on('moved', remember);
+      chatWin.on('resized', remember);
+    }
+    if (chatWin.isVisible() && chatWin.isFocused()) { chatWin.hide(); return; }
+    reveal(chatWin, () => chatWin.webContents.send('chat:focus'));
+  }
+
+  function toggleToday() {
+    if (!todayWin || todayWin.isDestroyed()) {
+      todayWin = popup('today', {width: 360, height: 500, resizable: false});
+      todayWin.on('blur', () => { if (!todayWin.webContents.isDevToolsOpened()) todayWin.hide(); });
+    }
+    if (todayWin.isVisible()) { todayWin.hide(); return; }
+    const area = workArea();
+    todayWin.setPosition(area.x + area.width - 360 - 16, area.y + 12);
+    reveal(todayWin, () => todayWin.webContents.send('today:focus'));
+  }
+
+  ipcMain.handle('window:hide', e => {
+    trusted(e);
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (w && w !== win) w.hide();
+  });
+  ipcMain.handle('window:open-main', (e, id) => {
+    trusted(e);
+    if (todayWin && !todayWin.isDestroyed()) todayWin.hide();
+    showMain(() => { if (typeof id === 'string') win.webContents.send('item:open', id); });
+  });
+  ipcMain.handle('window:open-chat', e => {
+    trusted(e);
+    if (todayWin && !todayWin.isDestroyed()) todayWin.hide();
+    void toggleChat();
+  });
+
+  // ---------------------------------------------------------------- global shortcuts
+  const shortcutFile = dataFile('shortcuts.json');
+  const savedShortcuts = await readJson(shortcutFile);
+  const shortcuts = {
+    chat: new ShortcutController(globalShortcut, () => void toggleChat()),
+    today: new ShortcutController(globalShortcut, toggleToday),
+  };
+  const shortcutStatus = {};
+  for (const name of Object.keys(shortcuts)) {
+    const value = typeof savedShortcuts?.[name] === 'string' ? savedShortcuts[name] : DEFAULT_SHORTCUTS[name];
+    shortcutStatus[name] = shortcuts[name].set(value);
+  }
+  ipcMain.handle('shortcut:get', (e, name) => { trusted(e); return shortcutStatus[name] ?? shortcutStatus.chat; });
+  ipcMain.handle('shortcut:set', async (e, name, value) => {
+    trusted(e);
+    const controller = shortcuts[name];
+    if (!controller) throw Error('알 수 없는 단축키');
+    const others = Object.entries(shortcuts).filter(([n]) => n !== name).map(([, c]) => c.current);
+    if (value && others.includes(value)) return {accelerator: controller.current, ok: false, message: '다른 다루 단축키와 같아요.'};
+    const previous = controller.current;
+    const result = controller.set(value);
+    if (!result.ok) return result;
+    try {
+      await writeJson(shortcutFile, Object.fromEntries(Object.entries(shortcuts).map(([n, c]) => [n, c.current])));
+      shortcutStatus[name] = result;
+      return result;
+    } catch {
+      controller.set(previous);
+      return {accelerator: controller.current, ok: false, message: '설정 저장 실패. 이전 단축키로 복구했어요.'};
+    }
+  });
+
+  // ---------------------------------------------------------------- reminders
+  // A system notification a few minutes before a timed item starts, even while Daru is hidden.
+  const reminderFile = dataFile('reminders.json');
+  let reminders = {on: true, lead: 10, ...(await readJson(reminderFile))};
+  const reminded = new Set();
+  ipcMain.handle('reminders:get', e => { trusted(e); return reminders; });
+  ipcMain.handle('reminders:set', async (e, next) => {
+    trusted(e);
+    const lead = [5, 10, 15, 30].includes(next?.lead) ? next.lead : reminders.lead;
+    reminders = {on: next?.on !== false, lead};
+    await writeJson(reminderFile, reminders).catch(() => {});
+    return reminders;
+  });
+  async function remind() {
+    if (!reminders.on || !Notification.isSupported()) return;
+    let items;
+    try { items = await store.read(); } catch { return; }
+    const now = seoulNow();
+    for (const x of items) {
+      if (x.done || x.kind === 'note' || x.date !== now.date || !/^\d\d:\d\d$/.test(x.time)) continue;
+      const left = Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) - now.minutes;
+      const key = `${x.id}@${x.date} ${x.time}`;
+      if (left <= 0 || left > reminders.lead || reminded.has(key)) continue;
+      reminded.add(key);
+      const note = new Notification({title: `${left}분 뒤 시작해요`, body: x.title});
+      note.on('click', () => showMain(() => win.webContents.send('item:open', x.id)));
+      note.show();
+    }
+  }
+  const reminderTimer = setInterval(() => void remind(), 30000);
+
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); fs.unwatchFile(store.file); clearInterval(reminderTimer); });
+
   create();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) create(); });
+  app.on('activate', () => { if (!win || win.isDestroyed()) create(); else if (!win.isVisible()) win.show(); });
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

@@ -34,21 +34,34 @@ const TOOLS = [
       items: {type: 'array', maxItems: 20, items: {type: 'object', additionalProperties: false, properties: {
         title: {type: 'string'}, kind: {enum: ['task', 'event', 'note']}, date, time: {type: 'string', pattern: '^\\d{2}:\\d{2}$'},
         duration: {type: 'integer', minimum: 15, maximum: 1440}, done: {type: 'boolean'},
+        category: {enum: ['공부', '취업', '프로젝트', '생활·식사', '미분류'], description: '생략하면 사용자의 기존 분류 패턴으로 자동 분류'}, priority: {enum: ['보통', '높음']},
       }, required: ['title']}},
       confirm: {type: 'boolean', description: '사용자가 경고를 보고 그대로 저장하기로 했을 때만 true'},
     }},
   },
   {
     name: 'daru_update',
-    description: 'id로 항목 하나를 바꿉니다. 바꿀 수 있는 값은 title, kind, date, time, duration, done입니다. 다른 일정과 겹치면 저장하지 않고 알려 주며, 사용자가 원할 때만 confirm: true로 다시 호출하세요.',
+    description: 'id로 항목 하나를 바꿉니다. 바꿀 수 있는 값은 title, kind, date, time, duration, done, category, priority입니다. 다른 일정과 겹치면 저장하지 않고 알려 주며, 사용자가 원할 때만 confirm: true로 다시 호출하세요.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['id', 'fields'], properties: {
       id: {type: 'string'},
       fields: {type: 'object', additionalProperties: false, properties: {
         title: {type: 'string'}, kind: {enum: ['task', 'event', 'note']}, date, time: {type: 'string'},
         duration: {type: 'integer', minimum: 15, maximum: 1440}, done: {type: 'boolean'},
+        category: {enum: ['공부', '취업', '프로젝트', '생활·식사', '미분류'], description: '생략하면 사용자의 기존 분류 패턴으로 자동 분류'}, priority: {enum: ['보통', '높음']},
       }},
       confirm: {type: 'boolean'},
     }},
+  },
+  {
+    name: 'daru_brief',
+    description: '오늘 계획, 지금 하는 일과 다음 일, 우선순위 순으로 정렬한 미완료(지난 날짜에 못 끝낸) 할 일, 오늘 브레인 덤프 메모, 7일 안의 일정을 돌려줍니다. 브리핑이나 하루 계획을 세울 때 먼저 호출하세요.',
+    inputSchema: {type: 'object', additionalProperties: false, properties: {date}},
+    annotations: {readOnlyHint: true},
+  },
+  {
+    name: 'daru_organize',
+    description: '분류가 없는 항목을 사용자의 기존 분류 패턴(같은 [태그]나 첫 단어)과 키워드로 자동 분류합니다. 확실하지 않은 항목은 그대로 둡니다.',
+    inputSchema: {type: 'object', additionalProperties: false, properties: {}},
   },
   {
     name: 'daru_complete',
@@ -74,6 +87,11 @@ async function callTool(name, args = {}) {
   switch (name) {
     case 'daru_list': return text(c.listItems(await store.read(), args));
     case 'daru_add': return write(items => c.addItems(items, args));
+    case 'daru_brief': {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).map(p => [p.type, p.value]));
+      return text(c.briefing(await store.read(), args.date, args.date ? -1 : Number(parts.hour) * 60 + Number(parts.minute)));
+    }
+    case 'daru_organize': return write(items => c.organizeItems(items));
     case 'daru_update':
       if (typeof args.id !== 'string' || !args.fields) return text('id와 fields가 필요해요.', true);
       return write(items => c.updateItem(items, args.id, args.fields, args.confirm === true));
@@ -88,12 +106,13 @@ async function handle(msg) {
   const {id, method, params} = msg;
   switch (method) {
     case 'initialize': {
+      const c = await core;
       const asked = params?.protocolVersion;
       return {
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: {tools: {}},
         serverInfo: {name: 'daru', version: require('../package.json').version},
-        instructions: '다루 일정 도구입니다. 저장 전 확인이 필요하다는 결과가 오면 사용자에게 보여 주고 답을 받은 뒤 다시 호출하세요.',
+        instructions: '다루 일정 도구입니다. 저장 전 확인이 필요하다는 결과가 오면 사용자에게 보여 주고 답을 받은 뒤 다시 호출하세요. 브리핑이나 계획은 daru_brief로 시작하세요. 다음 규칙은 다루 앱 안의 에이전트와 같아요: ' + c.AGENT_RULES.replace(/Reply ONLY with JSON[^.]*\./, '').replace(/Actions are applied immediately and the user can undo them, so /, ''),
       };
     }
     case 'ping': return {};

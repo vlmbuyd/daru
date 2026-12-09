@@ -1,8 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  categories, categoryName, clock, colorOf, inMonthView, longDate, minutes, timeRange, validDate, overlaps, today, validate,
+  categories, categoryName, clock, colorOf, inMonthView, minutes, overlaps, today, validate,
   type CategoryColors, type Item,
 } from '../domain';
+import {Icon} from './Icon';
 
 type Props = {
   draft: Item;
@@ -16,11 +17,11 @@ type Props = {
   onClose: () => void;
 };
 
-/** Edit dialog. Title first; everything else is one click away. */
+/** Edit dialog: title, when, category and importance up front; the rest behind 더보기. */
 export function Editor({draft: initial, isNew, items, palette, warnings: initialWarnings, busy, onSave, onDelete, onClose}: Props) {
   const [draft, setDraft] = useState(initial);
   const [warnings, setWarnings] = useState(initialWarnings);
-  const [details, setDetails] = useState(initialWarnings.length > 0 || !isNew);
+  const [details, setDetails] = useState(false);
   const [error, setError] = useState('');
   const [logDate, setLogDate] = useState(today());
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -63,12 +64,6 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
   }
 
   function trapFocus(e: React.KeyboardEvent) {
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !composing.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-      return;
-    }
     if (e.key !== 'Tab' || !dialogRef.current) return;
     const nodes = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])')];
     const first = nodes[0], last = nodes[nodes.length - 1];
@@ -76,61 +71,87 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 
-  const summary = draft.date
-    ? `${validDate(draft.date) ? longDate(draft.date) : draft.date} ${draft.time && end ? timeRange(draft.time, end) : '시간 미정'}`
-    : draft.kind === 'note' ? '메모' : '날짜 없음';
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => {
+    if (leaving) return;
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setLeaving(true);
+    window.setTimeout(onClose, reduced ? 0 : 150);
+  };
+  const category = categoryName(draft.category);
 
   return (
-    <div className="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title" ref={dialogRef} onKeyDown={trapFocus}>
+    <div className={`backdrop${leaving ? ' is-leaving' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) leave(); }}>
+      <div className="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title" ref={dialogRef}
+        onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && !composing.current) { e.preventDefault(); e.stopPropagation(); leave(); return; } trapFocus(e); }}>
         <h2 id="editor-title" className="sr-only">{isNew ? '새 항목' : '항목 수정'}</h2>
         <form onSubmit={submit}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; composedAt.current = Date.now(); }}>
-          <label className="title-field">
-            <span className="sr-only">제목</span>
-            <input ref={titleRef} required maxLength={2000} value={draft.title} placeholder="제목"
-              onChange={e => set('title', e.target.value)} />
-          </label>
-          <div className="when-row">
-            <span className="swatch" style={{background: color}} aria-hidden="true" />
-            <span>{summary}</span>
-            <button type="button" className="link" aria-expanded={details} onClick={() => setDetails(x => !x)}>
-              {details ? '간단히' : '날짜·세부 설정'}
-            </button>
+          <div className="ed-top">
+            {draft.kind === 'task'
+              ? <button type="button" className={`round-check${draft.done ? ' is-on' : ''}`} aria-pressed={draft.done} aria-label="완료로 표시"
+                  onClick={() => set('done', !draft.done)}><Icon name="check" size={14} /></button>
+              : <span className="ed-dot" style={{background: color}} aria-hidden="true" />}
+            <label className="title-field">
+              <span className="sr-only">제목</span>
+              <input ref={titleRef} required maxLength={2000} value={draft.title} placeholder="무엇을 할까요?"
+                onChange={e => set('title', e.target.value)} />
+            </label>
+            <button type="button" className="icon-button" aria-label="닫기" onClick={leave}><Icon name="close" size={16} /></button>
+          </div>
+
+          <div className="ed-kind" role="radiogroup" aria-label="종류">
+            {([['task', '할 일'], ['event', '일정'], ['note', '메모']] as const).map(([k, label]) => (
+              <button type="button" role="radio" key={k} aria-checked={draft.kind === k} onClick={() => set('kind', k)}>{label}</button>
+            ))}
+          </div>
+
+          <div className="ed-when">
+            <label className="ed-pill"><span className="sr-only">날짜</span>
+              <input type="date" aria-label="날짜" value={draft.date} onChange={e => set('date', e.target.value)} />
+            </label>
+            {draft.date && (draft.time ? <>
+              <label className="ed-pill"><span className="sr-only">시작</span>
+                <input type="time" step={900} aria-label="시작" value={draft.time} onChange={e => set('time', e.target.value)} /></label>
+              <span className="muted" aria-hidden="true">–</span>
+              <label className="ed-pill"><span className="sr-only">종료</span>
+                <input type="time" step={900} aria-label="종료" value={end} onChange={e => setEnd(e.target.value)} /></label>
+              <button type="button" className="link" onClick={() => set('time', '')}>시간 빼기</button>
+            </> : <button type="button" className="ghost small" onClick={() => set('time', '09:00')}>+ 시간 정하기</button>)}
+            {!draft.date && <span className="muted">날짜 없이 언제든</span>}
+          </div>
+
+          <div className="ed-cats" role="radiogroup" aria-label="분류">
+            {Object.keys(categories).map(c => (
+              <button type="button" role="radio" key={c} aria-checked={category === c} style={{'--c': palette[c] ?? (categories as CategoryColors)[c]} as React.CSSProperties}
+                onClick={() => setDraft(d => ({...d, category: c === '미분류' ? undefined : c, color: undefined}))}>
+                <i aria-hidden="true" />{c}
+              </button>
+            ))}
+          </div>
+
+          <div className="ed-flags">
+            <button type="button" aria-pressed={draft.priority === '높음'} onClick={() => set('priority', draft.priority === '높음' ? '보통' : '높음')}>중요</button>
+            <button type="button" aria-pressed={!!draft.deadline} onClick={() => set('deadline', !draft.deadline)}>마감</button>
+            <button type="button" className="link ed-more-toggle" aria-expanded={details} onClick={() => setDetails(x => !x)}>{details ? '접기' : '더보기'}</button>
           </div>
 
           {details && (
             <div className="fields">
-              <label>종류
-                <select value={draft.kind} onChange={e => set('kind', e.target.value as Item['kind'])}>
-                  <option value="task">할 일</option><option value="event">일정</option><option value="note">메모</option>
-                </select>
-              </label>
-              <label>날짜<input type="date" value={draft.date} onChange={e => set('date', e.target.value)} /></label>
-              <label>시작<input type="time" step={900} value={draft.time} disabled={!draft.date}
-                onChange={e => set('time', e.target.value)} /></label>
-              <label>종료<input type="time" step={900} value={end} disabled={!draft.time} onChange={e => setEnd(e.target.value)} /></label>
-              <label>분류
-                <select value={categoryName(draft.category)} onChange={e => setDraft(d => ({...d, category: e.target.value === '미분류' ? undefined : e.target.value, color: undefined}))}>
-                  {Object.keys(categories).map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </label>
+              <label>목록<input value={draft.list} onChange={e => set('list', e.target.value)} /></label>
+              <label>태그<input value={draft.tags} placeholder="쉼표로 구분" onChange={e => set('tags', e.target.value)} /></label>
+              <fieldset className="checks">
+                <legend className="sr-only">표시</legend>
+                <label><input type="checkbox" checked={!!draft.routine} onChange={e => set('routine', e.target.checked)} />루틴·반복</label>
+                <label><input type="checkbox" checked={inMonthView(draft)} onChange={e => set('monthly', e.target.checked)} />월간에 표시</label>
+              </fieldset>
               <label>이 항목 색
                 <span className="color-row">
                   <input type="color" value={color} onChange={e => set('color', e.target.value)} />
                   {draft.color && <button type="button" className="link" onClick={() => set('color', undefined)}>분류 색으로</button>}
                 </span>
               </label>
-              <label>목록<input value={draft.list} onChange={e => set('list', e.target.value)} /></label>
-              <label>태그<input value={draft.tags} placeholder="쉼표로 구분" onChange={e => set('tags', e.target.value)} /></label>
-              <fieldset className="checks">
-                <legend className="sr-only">표시</legend>
-                <label><input type="checkbox" checked={draft.priority === '높음'} onChange={e => set('priority', e.target.checked ? '높음' : '보통')} />중요</label>
-                <label><input type="checkbox" checked={!!draft.deadline} onChange={e => set('deadline', e.target.checked)} />마감</label>
-                <label><input type="checkbox" checked={!!draft.routine} onChange={e => set('routine', e.target.checked)} />루틴·반복</label>
-                <label><input type="checkbox" checked={inMonthView(draft)} onChange={e => set('monthly', e.target.checked)} />월간에 표시</label>
-              </fieldset>
               <div className="study">
                 <span>공부 기록</span>
                 <label><span className="sr-only">공부한 날짜</span><input type="date" aria-label="공부한 날짜" value={logDate} onChange={e => setLogDate(e.target.value)} /></label>
@@ -159,7 +180,7 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
 
           <footer>
             {!isNew && <button type="button" className="danger ghost" disabled={busy} onClick={() => onDelete(draft)}>삭제</button>}
-            <button type="button" className="ghost" onClick={onClose}>취소</button>
+            <button type="button" className="ghost" onClick={leave}>취소</button>
             <button type="submit" className="primary" disabled={busy || !draft.title.trim()}>
               {conflict || warnings.length ? '확인하고 저장' : '저장'}
             </button>

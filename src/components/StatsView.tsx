@@ -109,7 +109,7 @@ export function StatsView({items, palette, busy, onLog}: Props) {
         <div><span>기록한 날</span><strong>{cur.activeDays}일</strong><small>연속 {streak.current}일 · 최장 {streak.best}일</small></div>
         {cur.sleep.nights > 0
           ? <div><span>평균 수면</span><strong>{hm(cur.sleep.average)}</strong><small>{cur.sleep.bedtime !== null ? `보통 ${clockWord(cur.sleep.bedtime)} 취침` : `${cur.sleep.nights}일 기록`}</small></div>
-          : <div><span>할 일 완료율</span><strong>{done.total ? `${done.rate}%` : '—'}</strong><small>{done.done}/{done.total}</small></div>}
+          : <div><span>완료한 일</span><strong>{done.done}개</strong><small>{period.label}</small></div>}
       </div>
 
       <section className="st-card" aria-label="집중 시간 흐름">

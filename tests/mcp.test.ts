@@ -76,7 +76,7 @@ test('MCP server speaks JSON-RPC over stdio and saves through the shared store',
     assert.equal(init.result.protocolVersion, '2025-06-18');
     child.stdin.write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}) + '\n');
     const tools = (await call('tools/list')).result.tools.map((t: {name: string}) => t.name);
-    assert.deepEqual(tools, ['daru_list', 'daru_add', 'daru_update', 'daru_complete']);
+    assert.deepEqual(tools, ['daru_list', 'daru_add', 'daru_update', 'daru_brief', 'daru_organize', 'daru_complete']);
 
     const tomorrow = addDays(today(), 1);
     const add = await call('tools/call', {name: 'daru_add', arguments: {text: '내일 오전 9시 가짜 MCP 회의'}});

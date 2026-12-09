@@ -6,6 +6,10 @@ export type ChatMessage = {role: 'user' | 'assistant'; content: string};
 export type ShortcutStatus = {accelerator: string; ok: boolean; message: string};
 export type McpInfo = {command: string; args: string[]; env: Record<string, string>; packaged: boolean};
 
+export type ClaudeStatus = {available: boolean; models: {id: string; name: string}[]};
+export type Reminders = {on: boolean; lead: number};
+export type ShortcutName = 'chat' | 'today';
+
 declare global {
   interface Window {
     daru?: {
@@ -13,10 +17,19 @@ declare global {
       connectModel: () => Promise<ModelStatus>;
       disconnectModel: (forget?: boolean) => Promise<ModelStatus>;
       listModels: () => Promise<{id: string; name: string}[]>;
-      askModel: (history: ChatMessage[], id: string) => Promise<string>;
-      getShortcut: () => Promise<ShortcutStatus>;
-      setShortcut: (value: string) => Promise<ShortcutStatus>;
-      onQuickOpen: (fn: () => void) => () => void;
+      claudeStatus: (refresh?: boolean) => Promise<ClaudeStatus>;
+      askAgent: (provider: 'chatgpt' | 'claude', history: ChatMessage[], id: string) => Promise<string>;
+      getShortcut: (name: ShortcutName) => Promise<ShortcutStatus>;
+      setShortcut: (name: ShortcutName, value: string) => Promise<ShortcutStatus>;
+      getReminders: () => Promise<Reminders>;
+      setReminders: (value: Reminders) => Promise<Reminders>;
+      onChatOpen: (fn: () => void) => () => void;
+      onChatFocus: (fn: () => void) => () => void;
+      onTodayFocus: (fn: () => void) => () => void;
+      onItemOpen: (fn: (id: string) => void) => () => void;
+      openMain: (id?: string) => Promise<void>;
+      openChat: () => Promise<void>;
+      hideWindow: () => Promise<void>;
       onRecordsChanged: (fn: () => void) => () => void;
       mcpInfo: () => Promise<McpInfo>;
       read: () => Promise<unknown>;

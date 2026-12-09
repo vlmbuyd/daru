@@ -1,4 +1,5 @@
 import {parse, overlaps, validate, today, type Item} from './domain';
+import {classify} from './rules';
 
 export type QuickResult = {items: Item[]; reply: string; changed: boolean};
 
@@ -63,6 +64,7 @@ export function planInput(items: Item[], text: string, base = today()): Plan {
   for (const [index, line] of lines.entries()) {
     const {item, warnings, timeChoices} = parse(line, base);
     item.source = line;
+    if (!item.category) item.category = classify(item.title, items);
     const draft: Draft = {key: `${index}-${item.id}`, line, item, warnings: [...warnings], timeChoices};
     if (overlaps(item, [...items, ...drafts.map(d => d.item)])) draft.warnings.push(OVERLAP);
     drafts.push(draft);

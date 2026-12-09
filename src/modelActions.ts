@@ -1,4 +1,5 @@
-import {blank, overlaps, validate, type Item} from './domain';
+import {blank, categories, overlaps, validate, type Item} from './domain';
+import {classify} from './rules';
 import type {Draft} from './commands';
 import {OVERLAP} from './commands';
 
@@ -7,8 +8,8 @@ import {OVERLAP} from './commands';
  * A proposal never writes by itself: it becomes drafts that the person reviews
  * and that are saved through the same validated path as typed input.
  */
-export const EDITABLE_FIELDS = ['title', 'kind', 'date', 'time', 'duration', 'done'] as const;
-export const MAX_ACTIONS = 5;
+export const EDITABLE_FIELDS = ['title', 'kind', 'date', 'time', 'duration', 'done', 'category', 'priority'] as const;
+export const MAX_ACTIONS = 8;
 
 type RawAction = {op?: unknown; id?: unknown; fields?: unknown};
 
@@ -18,14 +19,18 @@ export function actionToDraft(action: RawAction, shared: Item[], all: Item[], in
   const fields = action.fields as Record<string, unknown> | undefined;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length
     || Object.keys(fields).some(key => !(EDITABLE_FIELDS as readonly string[]).includes(key))) return undefined;
+  if ('category' in fields && (typeof fields.category !== 'string' || !(fields.category in categories))) return undefined;
+  if ('priority' in fields && fields.priority !== '보통' && fields.priority !== '높음') return undefined;
   const base = action.op === 'create' ? {...blank(), source} : target!;
   const item = {...base, ...fields, source: base.source} as Item;
+  if (item.category === '미분류') item.category = undefined;
+  if (action.op === 'create' && !item.category && typeof item.title === 'string') item.category = classify(item.title, all);
   try { validate([item]); } catch { return undefined; }
   const warnings = overlaps(item, all) ? [OVERLAP] : [];
   return {key: `model-${index}-${item.id}`, line: action.op === 'create' ? '추가' : '수정', item, warnings, before: target};
 }
 
-export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared): {text: string; draft?: Item; drafts?: Draft[]} {
+export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안'): {text: string; draft?: Item; drafts?: Draft[]} {
   let value;
   try { value = JSON.parse(reply.trim().replace(/^\x60\x60\x60(?:json)?\s*/, '').replace(/\s*\x60\x60\x60$/, '')); }
   catch { return {text: reply}; }
@@ -34,7 +39,7 @@ export function readSuggestion(reply: string, shared: Item[], all: Item[] = shar
   if (!actions.length) return {text: value.message};
   const fail = {text: '변경할 항목을 확인할 수 없어요. 원하는 날짜와 제목을 알려 주세요.'};
   if (actions.length > MAX_ACTIONS) return fail;
-  const drafts = actions.map((action, i) => actionToDraft(action, shared, all, i));
+  const drafts = actions.map((action, i) => actionToDraft(action, shared, all, i, source));
   if (drafts.some(d => !d)) return fail;
   return {text: value.message, draft: drafts[0]!.item, drafts: drafts as Draft[]};
 }
@@ -48,6 +53,8 @@ export function describeDraft(draft: Draft) {
   if (before.date !== x.date || before.time !== x.time) changes.push(`시간 → ${when}`);
   if (before.duration !== x.duration) changes.push(`길이 → ${x.duration}분`);
   if (before.done !== x.done) changes.push(x.done ? '완료' : '완료 취소');
-  if (before.kind !== x.kind) changes.push('종류 변경');
+  if (before.kind !== x.kind) changes.push(x.kind === 'task' ? '할 일로' : '종류 변경');
+  if (before.category !== x.category) changes.push(`분류 → ${x.category ?? '미분류'}`);
+  if (before.priority !== x.priority) changes.push(x.priority === '높음' ? '중요' : '중요 해제');
   return `수정 · ${before.title} · ${changes.join(', ') || '변경 없음'}`;
 }

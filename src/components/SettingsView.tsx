@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {categories, today, type CategoryColors, type Item} from '../domain';
-import type {McpInfo, ModelStatus, ShortcutStatus, UpdateStatus} from '../storage';
+import type {ClaudeStatus, McpInfo, ModelStatus, Reminders, ShortcutName, ShortcutStatus, UpdateStatus} from '../storage';
 
 type ModelProps = {
   status?: ModelStatus;
@@ -23,41 +23,79 @@ type Props = {
   onPalette: (palette: CategoryColors) => void;
   model: ModelProps;
   busy: boolean;
+  sound: boolean;
+  onSound: (on: boolean) => void;
 };
 
 const MODIFIERS: ['metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', string][] =[['metaKey', 'Command'], ['ctrlKey', 'Control'], ['altKey', 'Alt'], ['shiftKey', 'Shift']];
 const pretty = (accelerator: string) => accelerator
   .replace('CommandOrControl', '⌘').replace('Command', '⌘').replace('Control', '⌃').replace('Alt', '⌥').replace('Shift', '⇧').replaceAll('+', ' ');
 
-/** Records a shortcut by pressing it, instead of typing an accelerator string. */
-function ShortcutField() {
+const SHORTCUT_DEFAULTS: Record<ShortcutName, string> = {chat: 'Alt+Space', today: 'Alt+Shift+Space'};
+
+/** Records a global shortcut by pressing it, instead of typing an accelerator string. */
+function ShortcutField({name, label}: {name: ShortcutName; label: string}) {
   const desktop = window.daru;
   const [status, setStatus] = useState<ShortcutStatus>({accelerator: '', ok: true, message: ''});
   const [recording, setRecording] = useState(false);
-  useEffect(() => { void desktop?.getShortcut().then(setStatus).catch(() => {}); }, []);
-  if (!desktop) return <p className="muted">Mac 앱에서만 쓸 수 있어요. 브라우저 미리보기의 단축키는 이 탭 안에서만 동작해요.</p>;
-  const apply = async (value: string) => setStatus(await desktop.setShortcut(value));
+  useEffect(() => { void desktop?.getShortcut(name).then(setStatus).catch(() => {}); }, []);
+  if (!desktop) return null;
+  const apply = async (value: string) => setStatus(await desktop.setShortcut(name, value));
   return (
     <div className="shortcut">
-      <button type="button" className={`key-capture${recording ? ' is-recording' : ''}`} aria-label="빠른 입력 전역 단축키"
+      <span className="shortcut-label">{label}</span>
+      <button type="button" className={`key-capture${recording ? ' is-recording' : ''}`} aria-label={`${label} 전역 단축키`}
         onClick={() => setRecording(true)} onBlur={() => setRecording(false)}
         onKeyDown={e => {
           if (!recording) return;
           e.preventDefault();
           if (e.key === 'Escape') { setRecording(false); return; }
-          const key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : '';
-          const mods = MODIFIERS.filter(([flag]) => e[flag]).map(([, name]) => name);
+          const key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : e.code === 'Space' ? 'Space' : '';
+          const mods = MODIFIERS.filter(([flag]) => e[flag]).map(([, n]) => n);
           if (!key) return;
           setRecording(false);
           void apply([...mods, key].join('+'));
         }}>
         {recording ? '새 단축키를 누르세요' : status.accelerator ? pretty(status.accelerator) : '해제됨'}
       </button>
-      <button type="button" className="ghost small" onClick={() => void apply('CommandOrControl+Alt+Shift+D')}>기본값</button>
+      <button type="button" className="ghost small" onClick={() => void apply(SHORTCUT_DEFAULTS[name])}>기본값</button>
       <button type="button" className="ghost small" disabled={!status.accelerator} onClick={() => void apply('')}>해제</button>
-      <p className={status.ok ? 'muted' : 'error-text'} role="status">{status.message}</p>
-      <p className="muted">수정키 두 개 이상과 영문자나 숫자 하나를 조합해요. 다루가 실행 중일 때만 동작하고, 다른 앱에 입력한 내용은 읽지 않아요.</p>
+      {status.message && <p className={status.ok ? 'muted' : 'error-text'} role="status">{status.message}</p>}
     </div>
+  );
+}
+
+function RemindersField() {
+  const desktop = window.daru;
+  const [value, setValue] = useState<Reminders>();
+  useEffect(() => { void desktop?.getReminders().then(setValue).catch(() => {}); }, []);
+  if (!desktop || !value) return null;
+  const apply = async (next: Reminders) => setValue(await desktop.setReminders(next));
+  return (
+    <div className="row">
+      <label className="inline"><input type="checkbox" checked={value.on} onChange={e => void apply({...value, on: e.target.checked})} />시작 전에 알림</label>
+      <label className="inline">
+        <select aria-label="알림 시점" value={value.lead} disabled={!value.on} onChange={e => void apply({...value, lead: Number(e.target.value)})}>
+          {[5, 10, 15, 30].map(m => <option key={m} value={m}>{m}분 전</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function ClaudeField() {
+  const desktop = window.daru;
+  const [status, setStatus] = useState<ClaudeStatus>();
+  const [checking, setChecking] = useState(false);
+  useEffect(() => { void desktop?.claudeStatus().then(setStatus).catch(() => {}); }, []);
+  if (!desktop) return <p className="muted">Mac 앱에서 연결할 수 있어요.</p>;
+  return (
+    <>
+      <p>{!status ? '확인하는 중…' : status.available ? '이 Mac의 Claude Code를 찾았어요' : 'Claude Code를 찾지 못했어요'}</p>
+      <p className="muted">채팅에서 Claude(Sonnet, Opus, Haiku)를 고르면 이 Mac에 설치된 Claude Code로 대화해요. 로그인은 Claude Code가 직접 관리하고, 다루는 Claude 계정 정보를 받거나 저장하지 않아요. 처음이라면 터미널에서 claude 를 한 번 실행해 로그인하세요.</p>
+      <button type="button" className="ghost small" disabled={checking}
+        onClick={() => { setChecking(true); void desktop.claudeStatus(true).then(setStatus).finally(() => setChecking(false)); }}>다시 찾기</button>
+    </>
   );
 }
 
@@ -113,7 +151,7 @@ function McpField() {
   const copy = (label: string, value: string) => void navigator.clipboard.writeText(value).then(() => setCopied(label)).catch(() => setCopied(''));
   return (
     <div className="mcp">
-      <p className="muted">Claude Desktop과 Claude Code가 이 Mac에서 다루 기록을 읽고, 빠른 입력과 같은 규칙으로 추가, 수정, 완료할 수 있어요. 모호하거나 겹치는 입력은 저장하지 않고 Claude가 먼저 물어요. 삭제는 할 수 없어요. 기록은 이 Mac 밖으로 나가지 않아요.</p>
+      <p className="muted">Claude Desktop과 Claude Code가 이 Mac에서 다루 기록을 읽고, 앱 안 다루와 같은 규칙(분류, 우선순위, 브리핑)으로 추가, 수정, 완료할 수 있어요. GPT·Gemini 등 MCP를 지원하는 다른 AI도 같은 설정으로 연결해요. 모호하거나 겹치는 입력은 저장하지 않고 Claude가 먼저 물어요. 삭제는 할 수 없어요. 기록은 이 Mac 밖으로 나가지 않아요.</p>
       {!info.packaged && <p className="muted">지금은 개발 실행본이라 경로가 저장소를 가리켜요. 설치한 앱에서 다시 복사하세요.</p>}
       <h3>Claude Code</h3>
       <pre className="code">{codeCommand}</pre>
@@ -126,7 +164,7 @@ function McpField() {
   );
 }
 
-export function SettingsView({items, ready, location, palette, onPalette, model, busy}: Props) {
+export function SettingsView({items, ready, location, palette, onPalette, model, busy, sound, onSound}: Props) {
   const desktop = !!window.daru;
   const connected = model.status?.connected === true;
   function exportFile() {
@@ -167,21 +205,31 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
       </section>
 
       <section aria-labelledby="set-shortcut">
-        <h2 id="set-shortcut">빠른 입력 전역 단축키</h2>
-        <ShortcutField />
+        <h2 id="set-shortcut">어디서든 부르기</h2>
+        {desktop ? <>
+          <ShortcutField name="chat" label="다루 채팅" />
+          <ShortcutField name="today" label="오늘 할 일" />
+          <p className="muted">다루 창을 닫아 두어도 동작해요(완전히 종료하면 꺼져요). 스페이스는 수정키 하나 이상, 영문자·숫자는 수정키 둘 이상과 조합해요. 다른 앱에 입력한 내용은 읽지 않아요.</p>
+        </> : <p className="muted">Mac 앱에서만 쓸 수 있어요.</p>}
+      </section>
+
+      <section aria-labelledby="set-notify">
+        <h2 id="set-notify">알림과 소리</h2>
+        <RemindersField />
+        <label className="inline"><input type="checkbox" checked={sound} onChange={e => onSound(e.target.checked)} />할 일을 끝내면 소리 내기</label>
       </section>
 
       <section aria-labelledby="set-keys">
         <h2 id="set-keys">앱 안 단축키</h2>
         <dl className="keys">
-          <dt>아무 글자</dt><dd>빠른 입력을 열고 그대로 이어서 입력</dd>
-          <dt>⌘1 ~ ⌘5</dt><dd>일간, 5일, 주간, 월간, 아젠다</dd>
+          <dt>⌘K</dt><dd>다루 채팅 열기</dd>
+          <dt>⌘1 ~ ⌘4</dt><dd>하루, 5일, 월간, 연간</dd>
           <dt>⌘T</dt><dd>오늘로 이동</dd>
-          <dt>← →</dt><dd>이전, 다음 기간 (입력 칸이 비어 있을 때)</dd>
+          <dt>← →</dt><dd>이전, 다음 기간</dd>
           <dt>⌥ ↑ ↓</dt><dd>선택한 일정 15분 이동 (⇧ 함께 누르면 길이 조절)</dd>
           <dt>⌥ ← →</dt><dd>선택한 일정 하루 이동</dd>
         </dl>
-        <p className="muted">글자 키는 모두 입력에 쓰여요. 한글 자판에서도 ⌘ 단축키는 그대로 동작해요. 새벽 시간은 시간표 왼쪽 위 버튼으로 접어요.</p>
+        <p className="muted">한글 자판에서도 ⌘ 단축키는 그대로 동작해요.</p>
       </section>
 
       <section aria-labelledby="set-model">
@@ -207,11 +255,11 @@ export function SettingsView({items, ready, location, palette, onPalette, model,
             </div>
           )}
           {model.status?.persistent === false && <p className="muted">이 기기에서는 앱이 실행 중일 때만 연결을 유지해요.</p>}
-          <p className="muted">보내는 정보는 입력한 요청 문장이고, 빠른 입력에서 ‘화면 일정 포함’을 켠 경우에만 지금 보는 기간의 일정 제목, 날짜, 시간, 완료 여부를 함께 보내요. 모델이 제안한 변경은 확인 후에만 저장돼요.</p>
+          <p className="muted">채팅에서 ChatGPT 모델을 고르면 요청 문장과 오늘 앞뒤 기간·미완료 기록(제목, 날짜, 시간, 분류, 완료 여부)을 함께 보내요. 모델이 정한 변경은 바로 저장되고 채팅에서 되돌릴 수 있어요.</p>
         </> : <p className="muted">Mac 앱에서 연결할 수 있어요.</p>}
         {model.message && <p role="status">{model.message}</p>}
-        <h3>Claude 개인 구독</h3>
-        <p className="muted">앱 안 대화에는 연결하지 않아요. Anthropic 문서는 앱이 Claude 로그인이나 세션 토큰을 직접 받거나 저장하는 것을 허용하지 않아요. 대신 Claude가 아래 MCP로 다루를 쓰는 방식은 Claude 앱의 로그인을 그대로 써요.</p>
+        <h3>Claude (Claude Code)</h3>
+        <ClaudeField />
       </section>
 
       <section aria-labelledby="set-mcp">

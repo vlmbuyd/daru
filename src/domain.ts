@@ -315,15 +315,18 @@ export function changeTime(item: Item, mode: DragMode, date: string, minute: num
 // Categories and colors
 // ---------------------------------------------------------------------------
 
+/** Five calm colors for a dark screen: soft but far apart in hue, so each reads at a glance. */
 export const categories = {
-  공부: '#5B7FDB',
-  취업: '#9468D2',
-  프로젝트: '#3E9E78',
-  '생활·식사': '#DC8546',
-  미분류: '#8C939C',
+  공부: '#7392E2',
+  취업: '#AC8BDB',
+  프로젝트: '#55B38F',
+  '생활·식사': '#D59C66',
+  미분류: '#8E949D',
 } as const;
 /** Earlier default colors; a saved palette still holding one follows the new default. */
-export const previousDefaults: Record<string, string> = {공부: '#70879D', 취업: '#887998', 프로젝트: '#708D7C', '생활·식사': '#9B876E', 미분류: '#899098'};
+export const previousDefaults: Record<string, string[]> = {
+  공부: ['#70879D', '#5B7FDB'], 취업: ['#887998', '#9468D2'], 프로젝트: ['#708D7C', '#3E9E78'], '생활·식사': ['#9B876E', '#DC8546'], 미분류: ['#899098', '#8C939C'],
+};
 export type CategoryColors = Record<string, string>;
 
 /** Older records used 생활 for 생활·식사. */
@@ -378,7 +381,7 @@ export function inMonthView(x: Item) {
 export type CalendarMode = 'day' | '5day' | 'week' | 'month' | 'agenda' | 'year';
 
 export const modeLabels: Record<CalendarMode, string> = {
-  day: '일간', '5day': '5일', week: '주간', month: '월간', agenda: '아젠다', year: '연간',
+  day: '하루', '5day': '5일', week: '주간', month: '월간', agenda: '아젠다', year: '연간',
 };
 
 /** Every date of one year, January 1st first. */
