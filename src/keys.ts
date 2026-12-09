@@ -1,4 +1,5 @@
 import {useSyncExternalStore} from 'react';
+import {rememberUndo} from './undo';
 
 /**
  * In-app keys, one letter each, pressed without a modifier while nothing editable
@@ -18,43 +19,77 @@ export const KEY_ACTIONS: {id: KeyAction; label: string}[] = [
 export const DEFAULT_KEYS: Record<KeyAction, string> = {day: 'D', '5day': 'X', week: 'W', month: 'M', year: 'Y', today: 'T', newItem: 'N', panel: 'L'};
 
 const KEY = 'daru.keys.v1';
-const EVENT = 'daru-keys';
+export const KEYS_CHANGED = 'daru-keys';
 let cache: Record<KeyAction, string> | null = null;
+
+function readStored(): Record<KeyAction, string> {
+  const next = {...DEFAULT_KEYS};
+  const raw = localStorage.getItem(KEY);
+  let saved;
+  try { saved = JSON.parse(raw || '{}') ?? {}; }
+  catch { return next; }
+  for (const {id} of KEY_ACTIONS) if (typeof saved[id] === 'string' && /^[A-Z0-9]?$/.test(saved[id])) next[id] = saved[id];
+  return next;
+}
 
 function read(): Record<KeyAction, string> {
   if (cache) return cache;
-  const next = {...DEFAULT_KEYS};
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-    for (const {id} of KEY_ACTIONS) if (typeof saved[id] === 'string' && /^[A-Z0-9]?$/.test(saved[id])) next[id] = saved[id];
-  } catch {}
-  return (cache = next);
+  try { return (cache = readStored()); }
+  catch { return (cache = {...DEFAULT_KEYS}); }
+}
+
+function publish(next: typeof DEFAULT_KEYS) {
+  cache = next;
+  window.dispatchEvent(new Event(KEYS_CHANGED));
+}
+
+function write(next: typeof DEFAULT_KEYS) {
+  if (KEY_ACTIONS.every(({id}) => next[id] === DEFAULT_KEYS[id])) localStorage.removeItem(KEY);
+  else localStorage.setItem(KEY, JSON.stringify(next));
+  publish(next);
+}
+
+/** Reassigning a letter can change two actions. Undo both together, leaving unrelated edits intact. */
+function change(before: typeof DEFAULT_KEYS, after: typeof DEFAULT_KEYS) {
+  const touched = KEY_ACTIONS.filter(({id}) => before[id] !== after[id]);
+  write(after);
+  if (!touched.length) return;
+  rememberUndo(() => {
+    try {
+      const live = readStored();
+      const restored = {...live};
+      for (const {id} of touched) restored[id] = before[id];
+      const letters = Object.values(restored).filter(Boolean);
+      if (touched.some(({id}) => live[id] !== after[id]) || new Set(letters).size !== letters.length) {
+        publish(live);
+        return 'stale';
+      }
+      write(restored);
+      return true;
+    } catch { return false; }
+  });
 }
 
 /** Sets one key; a letter used by another action is taken from it. Returns the action that lost it. */
 export function setKey(action: KeyAction, letter: string): KeyAction | undefined {
-  const current = read();
+  const current = readStored();
   const value = letter.toUpperCase();
   if (value && !/^[A-Z0-9]$/.test(value)) return undefined;
   const taken = value ? KEY_ACTIONS.find(a => a.id !== action && current[a.id] === value)?.id : undefined;
   const next = {...current, [action]: value, ...(taken ? {[taken]: ''} : {})};
-  localStorage.setItem(KEY, JSON.stringify(next));
-  cache = next;
-  window.dispatchEvent(new Event(EVENT));
+  change(current, next);
   return taken;
 }
 
 export function resetKeys() {
-  localStorage.removeItem(KEY);
-  cache = {...DEFAULT_KEYS};
-  window.dispatchEvent(new Event(EVENT));
+  change(readStored(), {...DEFAULT_KEYS});
 }
 
 function subscribe(fn: () => void) {
   const onStorage = (e: StorageEvent) => { if (e.key === KEY) { cache = null; fn(); } };
-  window.addEventListener(EVENT, fn);
+  window.addEventListener(KEYS_CHANGED, fn);
   window.addEventListener('storage', onStorage);
-  return () => { window.removeEventListener(EVENT, fn); window.removeEventListener('storage', onStorage); };
+  return () => { window.removeEventListener(KEYS_CHANGED, fn); window.removeEventListener('storage', onStorage); };
 }
 
 export const useKeys = () => useSyncExternalStore(subscribe, read, read);

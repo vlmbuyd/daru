@@ -1,12 +1,12 @@
 import React, {useMemo, useState} from 'react';
-import {addDays, categories, categoryName, longDate, mondayOf, rangeProgress, shortDate, today, type CategoryColors, type Item} from '../domain';
+import {addDays, categories, categoryKey, categoryLabel, categoryName, isCustomCategory, longDate, mondayOf, rangeProgress, shortDate, today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {
   clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, peakWindow,
   periodOf, shiftPeriod, summarize, topTopics, weekdayPattern, type Scope,
 } from '../insights';
 import {Icon} from './Icon';
 
-type Props = {items: Item[]; palette: CategoryColors; busy: boolean; onLog: (item: Item, date: string, minutes: number) => void};
+type Props = {items: Item[]; palette: CategoryColors; categoryLabels: CategoryLabels; busy: boolean; onLog: (item: Item, date: string, minutes: number) => void};
 
 const SCOPES: [Scope, string][] = [['week', '주'], ['month', '월'], ['year', '년']];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -15,12 +15,12 @@ const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
  * Where the time went, from what was actually done: focus time by category, its flow
  * over the period, a year of grass, and the habits the whole history shows.
  */
-export function StatsView({items, palette, busy, onLog}: Props) {
+export function StatsView({items, palette, categoryLabels, busy, onLog}: Props) {
   const now = today();
   const [scope, setScope] = useState<Scope>('month');
   const [anchor, setAnchor] = useState(now);
   const period = periodOf(scope, anchor, now);
-  const entries = useMemo(() => entriesOf(items), [items]);
+  const entries = useMemo(() => entriesOf(items).map(entry => ({...entry, category: categoryKey(entry.category, palette)})), [items, palette]);
   const cur = summarize(entries, period.dates, now);
   const prev = summarize(entries, period.prev, now);
   const byDate = useMemo(() => focusByDate(entries), [entries]);
@@ -33,7 +33,8 @@ export function StatsView({items, palette, busy, onLog}: Props) {
   const topics = topTopics(entries, period.dates);
   const done = rangeProgress(items, period.dates.filter(d => d <= now));
   const color = (name: string) => palette[name] ?? (categories as CategoryColors)[name] ?? categories.미분류;
-  const cats = FOCUS.filter(c => cur.byCategory[c] || prev.byCategory[c]);
+  const name = (key: string) => categoryLabel(key, categoryLabels);
+  const cats = [...FOCUS, ...Object.keys(palette).filter(isCustomCategory)].filter(c => cur.byCategory[c] || prev.byCategory[c]);
 
   const title = scope === 'week' ? `${shortDate(period.dates[0])} – ${shortDate(period.dates[6])}`
     : scope === 'month' ? `${anchor.slice(0, 4)}년 ${Number(anchor.slice(5, 7))}월` : `${anchor.slice(0, 4)}년`;
@@ -100,7 +101,7 @@ export function StatsView({items, palette, busy, onLog}: Props) {
         <div><span>하루 평균 집중 시간</span><strong>{hm(cur.focus / cur.days)}</strong><small>{period.current ? `지난 ${cur.days}일 기준` : `${cur.days}일 기준`}</small></div>
         <div><span>집중한 날</span><strong>{cur.activeDays}일</strong><small>{period.current ? '현재 ' + streak.current + '일 연속' : '전체 ' + cur.days + '일 중'}</small></div>
         {cur.sleep.nights > 0
-          ? <div><span>평균 수면 시간</span><strong>{hm(cur.sleep.average)}</strong><small>{cur.sleep.bedtime !== null ? `보통 ${clockWord(cur.sleep.bedtime)} 취침` : `${cur.sleep.nights}일 기록`}</small></div>
+          ? <div><span>취침부터 기상까지 평균</span><strong>{hm(cur.sleep.average)}</strong><small>{cur.sleep.bedtime !== null ? `보통 ${clockWord(cur.sleep.bedtime)} 취침` : `${cur.sleep.nights}일 기록`}</small></div>
           : <div><span>완료한 일</span><strong>{done.done}개</strong><small>{period.label}</small></div>}
       </div>
 
@@ -110,15 +111,15 @@ export function StatsView({items, palette, busy, onLog}: Props) {
           role="img" aria-label={columns.map(c => `${c.label} ${hm(c.total)}`).join(', ')}>
           {columns.map(c => (
             <div key={c.key} className={`flow-col${c.today ? ' is-today' : ''}`}
-              title={`${scope === 'year' ? c.label : longDate(c.key)} · ${hm(c.total)}${Object.entries(c.byCategory).map(([k, v]) => `\n${k} ${hm(v)}`).join('')}`}>
+              title={`${scope === 'year' ? c.label : longDate(c.key)} · ${hm(c.total)}${Object.entries(c.byCategory).map(([k, v]) => `\n${name(k)} ${hm(v)}`).join('')}`}>
               <div className="flow-stack" style={{height: `${c.total / peakColumn * 100}%`}}>
-                {FOCUS.filter(k => c.byCategory[k]).map(k => <i key={k} style={{flexGrow: c.byCategory[k], background: color(k)}} />)}
+                {cats.filter(k => c.byCategory[k]).map(k => <i key={k} style={{flexGrow: c.byCategory[k], background: color(k)}} />)}
               </div>
               <small>{c.tick ? c.label : ''}</small>
             </div>
           ))}
         </div>
-        <div className="st-legend">{cats.map(k => <span key={k}><i style={{background: color(k)}} />{k}</span>)}</div>
+        <div className="st-legend">{cats.map(k => <span key={k}><i style={{background: color(k)}} />{name(k)}</span>)}</div>
       </section>
 
       <section className="st-card" aria-label="1년간 집중 기록">
@@ -157,7 +158,7 @@ export function StatsView({items, palette, busy, onLog}: Props) {
               const a = cur.byCategory[k] ?? 0, b = prev.byCategory[k] ?? 0, d = a - b;
               return (
                 <li key={k}>
-                  <i style={{background: color(k)}} /><span>{k}</span>
+                  <i style={{background: color(k)}} /><span>{name(k)}</span>
                   <b>{hm(a)}</b><em>{cur.focus ? Math.round(a / cur.focus * 100) : 0}%</em>
                   <small className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${hours(Math.abs(d))}` : '—'}</small>
                 </li>
@@ -232,7 +233,7 @@ export function StatsView({items, palette, busy, onLog}: Props) {
             <input type="number" aria-label="공부한 시간(분)" min={1} max={1440} placeholder="분" value={amount} onChange={e => setAmount(e.target.value)} />
             <button type="submit" className="primary small" disabled={busy || !amount}>더하기</button>
           </form>
-        ) : <p className="muted">분류를 ‘공부’로 지정한 항목이 생기면 여기서 바로 기록할 수 있어요.</p>}
+        ) : <p className="muted">‘{name('공부')}’ 분류에 일정을 추가하면 여기에서 공부 시간을 기록할 수 있어요.</p>}
       </details>
     </div>
   );

@@ -1,4 +1,5 @@
-import {blank, categories, overlaps, validate, type Item} from './domain';
+import {blank, categories, categoryLabel, categoryName, isCustomCategory, overlaps, validate, type CategoryLabels, type Item} from './domain';
+import {inputCategoryLabels} from './prefs';
 import {classify} from './rules';
 import type {Draft} from './commands';
 import {OVERLAP} from './commands';
@@ -13,7 +14,14 @@ export const MAX_ACTIONS = 8;
 
 type RawAction = {op?: unknown; id?: unknown; fields?: unknown};
 
-export function actionToDraft(action: RawAction, shared: Item[], all: Item[], index = 0, source = 'ChatGPT 제안'): Draft | undefined {
+/** Only display names leave the app. Map a reply to the exact keys offered in this turn. */
+export function modelCategories(labels: CategoryLabels) {
+  const keys = [...Object.keys(categories), ...Object.keys(labels).filter(isCustomCategory)];
+  return new Map(keys.map(key => [categoryLabel(key, labels), key]));
+}
+const defaults = modelCategories({});
+
+export function actionToDraft(action: RawAction, shared: Item[], all: Item[], index = 0, source = 'ChatGPT 제안', allowed: ReadonlyMap<string, string> = defaults): Draft | undefined {
   if (!action || typeof action !== 'object') return undefined;
   const target = action.op !== 'create' && typeof action.id === 'string' ? shared.find(item => item.id === action.id) : undefined;
   if (action.op === 'delete' && target) return {
@@ -23,18 +31,19 @@ export function actionToDraft(action: RawAction, shared: Item[], all: Item[], in
   const fields = action.fields as Record<string, unknown> | undefined;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length
     || Object.keys(fields).some(key => !(EDITABLE_FIELDS as readonly string[]).includes(key))) return undefined;
-  if ('category' in fields && (typeof fields.category !== 'string' || !(fields.category in categories))) return undefined;
+  const category = typeof fields.category === 'string' ? allowed.get(fields.category) : undefined;
+  if ('category' in fields && !category) return undefined;
   if ('priority' in fields && fields.priority !== '보통' && fields.priority !== '높음') return undefined;
   const base = action.op === 'create' ? {...blank(), source} : target!;
   const item = {...base, ...fields, source: base.source} as Item;
-  if (item.category === '미분류') item.category = undefined;
+  if (category) item.category = category;
   if (action.op === 'create' && !item.category && typeof item.title === 'string') item.category = classify(item.title, all);
   try { validate([item]); } catch { return undefined; }
   const warnings = overlaps(item, all) ? [OVERLAP] : [];
   return {key: `model-${index}-${item.id}`, line: action.op === 'create' ? '추가' : '수정', item, warnings, before: target};
 }
 
-export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안'): {text: string; draft?: Item; drafts?: Draft[]} {
+export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안', allowed: ReadonlyMap<string, string> = defaults): {text: string; draft?: Item; drafts?: Draft[]} {
   let value;
   try { value = JSON.parse(reply.trim().replace(/^\x60\x60\x60(?:json)?\s*/, '').replace(/\s*\x60\x60\x60$/, '')); }
   catch { return {text: reply}; }
@@ -43,7 +52,7 @@ export function readSuggestion(reply: string, shared: Item[], all: Item[] = shar
   if (!actions.length) return {text: value.message};
   const fail = {text: '변경할 항목을 확인할 수 없어요. 원하는 날짜와 제목을 알려 주세요.'};
   if (actions.length > MAX_ACTIONS) return fail;
-  const drafts = actions.map((action, i) => actionToDraft(action, shared, all, i, source));
+  const drafts = actions.map((action, i) => actionToDraft(action, shared, all, i, source, allowed));
   if (drafts.some(d => !d) || new Set(drafts.map(d => d?.item.id)).size !== drafts.length) return fail;
   return {text: value.message, draft: drafts[0]!.item, drafts: drafts as Draft[]};
 }
@@ -59,7 +68,7 @@ export function describeDraft(draft: Draft) {
   if (before.duration !== x.duration) changes.push(`길이 → ${x.duration}분`);
   if (before.done !== x.done) changes.push(x.done ? '완료' : '완료 취소');
   if (before.kind !== x.kind) changes.push(x.kind === 'task' ? '할 일로' : '종류 변경');
-  if (before.category !== x.category) changes.push(`분류 → ${x.category ?? '미분류'}`);
+  if (before.category !== x.category) changes.push(`분류 → ${categoryLabel(categoryName(x.category), inputCategoryLabels())}`);
   if (before.monthly !== x.monthly) changes.push(x.monthly ? '월간에 표시' : '월간에서 숨김');
   if (before.deadline !== x.deadline) changes.push(x.deadline ? '마감 설정' : '마감 해제');
   if (before.routine !== x.routine) changes.push(x.routine ? '일상 루틴' : '루틴 해제');

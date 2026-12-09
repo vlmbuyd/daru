@@ -346,6 +346,7 @@ else app.whenReady().then(async () => {
     if (!reminders.on || !Notification.isSupported()) return;
     let items;
     try { items = await store.read(); } catch { return; }
+    const {displayDailyItem} = await import('./core.mjs');
     const now = seoulNow();
     for (const x of items) {
       if (x.done || x.kind === 'note' || x.date !== now.date || !/^\d\d:\d\d$/.test(x.time)) continue;
@@ -353,7 +354,7 @@ else app.whenReady().then(async () => {
       const key = `${x.id}@${x.date} ${x.time}`;
       if (left <= 0 || left > reminders.lead || reminded.has(key)) continue;
       reminded.add(key);
-      const note = new Notification({title: `${left}분 뒤 시작해요`, body: x.title});
+      const note = new Notification({title: `${left}분 뒤 시작해요`, body: displayDailyItem(x).title});
       note.on('click', () => showMain(() => win.webContents.send('item:open', x.id)));
       note.show();
     }

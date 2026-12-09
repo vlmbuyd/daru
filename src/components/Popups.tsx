@@ -1,10 +1,11 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {colorOf, endTime, koreanTime, longDate, nowMinutes, today, type Item} from '../domain';
-import {loadPrefs} from '../prefs';
+import {loadPrefs, PREFS_KEY} from '../prefs';
 import {plan} from '../rules';
 import {playDone} from '../sound';
-import {storage, profileStore} from '../storage';
-import {useRecords} from '../useRecords';
+import {profileStore} from '../storage';
+import {useRecords, type SaveOptions} from '../useRecords';
+import {useUndoKeys} from '../undo';
 import {AgentChat} from './AgentChat';
 import {routineMessage} from '../agent';
 import {allChatEntries, pushChat} from '../chatStore';
@@ -15,18 +16,12 @@ import {displayName} from '../profile';
 import {Icon} from './Icon';
 
 function usePopupRecords() {
-  const {items, ref, loaded, ready, status, replaceRecords, reload} = useRecords();
-  const save = useCallback(async (next: Item[]) => {
-    if (!loaded.current) return false;
-    replaceRecords(next);
-    try {
-      await storage.write(next);
-      return true;
-    } catch {
-      await reload();
-      return false;
-    }
-  }, [loaded, replaceRecords, reload]);
+  const {items, ref, ready, status, change, reload} = useRecords();
+  useUndoKeys();
+  async function save(next: Item[], options?: SaveOptions) {
+    try { return await change(next, options).saved; }
+    catch { return false; }
+  }
   return {items, ref, ready, status, save, reload};
 }
 
@@ -63,10 +58,16 @@ export function ChatWindow() {
 
 /** Just today's list, opened by the global today shortcut. Clicking an item opens it in Daru. */
 export function TodayWindow() {
+  const [palette, setPalette] = useState(() => loadPrefs().palette);
+  useEffect(() => {
+    const refresh = (e: StorageEvent) => { if (e.key === PREFS_KEY || !e.key) setPalette(loadPrefs().palette); };
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
   const {items, ref, save, reload, status} = usePopupRecords();
   const [pulse, setPulse] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
-  useEffect(() => window.daru?.onTodayFocus(() => { void reload(); setPulse(n => n + 1); }), [reload]);
+  useEffect(() => window.daru?.onTodayFocus(() => { void reload(); setPalette(loadPrefs().palette); setPulse(n => n + 1); }), [reload]);
   useEffect(() => { listRef.current?.querySelector<HTMLElement>('button')?.focus({preventScroll: true}); }, [pulse, items.length > 0]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
@@ -100,7 +101,7 @@ export function TodayWindow() {
         {list.map((x, i) => {
           const live = p.current?.id === x.id;
           return (
-            <li key={x.id} className={`today-row${x.done ? ' is-done' : ''}${live ? ' is-live' : ''}`} style={{'--i': i, '--c': colorOf(x)} as React.CSSProperties}>
+            <li key={x.id} className={`today-row${x.done ? ' is-done' : ''}${live ? ' is-live' : ''}`} style={{'--i': i, '--c': colorOf(x, palette)} as React.CSSProperties}>
               {x.kind !== 'note'
                 ? <button type="button" className={`round-check${x.done ? ' is-on' : ''}`} aria-pressed={x.done} aria-label={`${x.title} ${x.done ? '완료 취소' : '완료'}`}
                     onClick={() => void toggle(x)}><Icon name="check" size={13} /></button>

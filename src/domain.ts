@@ -116,7 +116,7 @@ function nextWeekday(base: string, target: number) {
   return addDays(base, (target - weekday(base) + 7) % 7);
 }
 
-export function parse(line: string, base = today()): ParseResult {
+export function parse(line: string, base = today(), labels: CategoryLabels = {}): ParseResult {
   const source = line.trim();
   const item = blank();
   item.source = line;
@@ -140,7 +140,7 @@ export function parse(line: string, base = today()): ParseResult {
   // #공부 → category, other #words → tags
   const tags: string[] = [];
   for (const m of source.matchAll(/#([^\s#]+)/g)) {
-    const category = categoryFromWord(m[1]);
+    const category = categoryFromWord(m[1], labels);
     if (category && !item.category) item.category = category;
     else tags.push(m[1]);
     cut(m[0]);
@@ -290,6 +290,17 @@ export function matches(x: Item, filter: string, base = today()) {
     || (filter === '시간 미정' && !!x.date && !x.time);
 }
 
+/** Keep each stored record on its actual calendar day. Only for new, local items. */
+export function splitAtMidnight(item: Item, continuationId: string): Item[] {
+  const remaining = item.time ? 1440 - minutes(item.time) : 1440;
+  if (!item.date || item.duration <= remaining) return [item];
+  if (remaining < 15 || item.duration - remaining < 15) throw Error('자정 앞뒤로 각각 15분 이상이 되도록 시간을 조정해 주세요.');
+  return [
+    {...item, duration: remaining, deadline: undefined},
+    {...item, id: continuationId, date: addDays(item.date, 1), time: '00:00', duration: item.duration - remaining, studyLog: undefined},
+  ];
+}
+
 export function overlaps(item: Item, items: Item[]) {
   return !!item.time && items.some(x => x.id !== item.id && !x.done && x.date === item.date && x.time
     && minutes(item.time) < minutes(x.time) + x.duration && minutes(x.time) < minutes(item.time) + item.duration);
@@ -330,27 +341,44 @@ export const categories = {
   공부: '#7392E2',
   취업: '#AC8BDB',
   프로젝트: '#55B38F',
-  '생활·식사': '#D59C66',
+  '생활·식사': '#AA9886',
   미분류: '#8E949D',
 } as const;
 /** Earlier default colors; a saved palette still holding one follows the new default. */
 export const previousDefaults: Record<string, string[]> = {
-  공부: ['#70879D', '#5B7FDB'], 취업: ['#887998', '#9468D2'], 프로젝트: ['#708D7C', '#3E9E78'], '생활·식사': ['#9B876E', '#DC8546'], 미분류: ['#899098', '#8C939C'],
+  공부: ['#70879D', '#5B7FDB'], 취업: ['#887998', '#9468D2'], 프로젝트: ['#708D7C', '#3E9E78'], '생활·식사': ['#9B876E', '#DC8546', '#D59C66'], 미분류: ['#899098', '#8C939C'],
 };
 export type CategoryColors = Record<string, string>;
+export type CategoryLabels = Record<string, string>;
+export const isCustomCategory = (key: string) => /^custom:[0-9a-f-]{36}$/.test(key);
 
 /** Older records used 생활 for 생활·식사. */
 export const categoryName = (category?: string) => !category ? '미분류' : category === '생활' ? '생활·식사' : category;
 
-export function categoryFromWord(word: string) {
+/** Keys stay stable through renames. A removed category looks unassigned until undo. */
+export function categoryKey(category: string | undefined, palette: CategoryColors) {
+  const key = categoryName(category);
+  return Object.hasOwn(palette, key) || Object.hasOwn(categories, key) ? key : '미분류';
+}
+
+export function categoryLabel(key: string, labels: CategoryLabels = {}) {
+  return Object.hasOwn(labels, key) ? labels[key] : isCustomCategory(key) ? labels.미분류 ?? '미분류' : key;
+}
+
+export const compactCategory = (label: string) => label.normalize('NFC').replace(/\s/g, '').toLowerCase();
+
+export function categoryFromWord(word: string, labels: CategoryLabels = {}) {
+  const wanted = compactCategory(word);
+  const custom = Object.keys(labels).find(key => compactCategory(labels[key]) === wanted);
+  if (custom) return custom;
   const name = categoryName(word);
-  if (name in categories) return name;
+  if (Object.hasOwn(categories, name)) return name;
   if (word === '식사') return '생활·식사';
   return undefined;
 }
 
 export function colorOf(item: Item, palette: CategoryColors = categories) {
-  const name = categoryName(item.category);
+  const name = categoryKey(item.category, palette);
   return item.color || palette[name] || (categories as CategoryColors)[name] || categories.미분류;
 }
 
@@ -360,7 +388,8 @@ function mix(hex: string, target: number[], amount: number) {
 }
 
 /** On the dark glass: a deep tinted background, light tinted text and the color as border. */
-export function toneDark(hex: string) {
+export function toneDark(hex: string, quiet = false) {
+  if (quiet) return {bg: mix(hex, [30, 32, 38], 0.82), text: mix(hex, [191, 195, 201], 0.8), border: hex};
   return {bg: mix(hex, [30, 32, 38], 0.6), text: mix(hex, [255, 255, 255], 0.62), border: hex};
 }
 

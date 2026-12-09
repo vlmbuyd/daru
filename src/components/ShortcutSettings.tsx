@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {KEY_ACTIONS, letterOf, resetKeys, setKey, useKeys, type KeyAction} from '../keys';
+import {KEY_ACTIONS, KEYS_CHANGED, letterOf, resetKeys, setKey, useKeys, type KeyAction} from '../keys';
 import type {ShortcutName, ShortcutStatus} from '../storage';
+import {rememberUndo} from '../undo';
 import {Mascot} from './Mascot';
 import {Icon} from './Icon';
 
@@ -63,16 +64,51 @@ function WindowPreview({name}: {name: ShortcutName}) {
 
 type Recording = {kind: 'global'; name: ShortcutName} | {kind: 'local'; name: KeyAction};
 type Feedback = {for: string; text: string; error?: boolean};
+const RESTORE_EVENT = 'daru-shortcut-restore';
+let restoring: ShortcutName | undefined;
+
+// The settings tab might have been closed and reopened since the original edit.
+async function restoreGlobal(name: ShortcutName, expected: string, previous: string) {
+  const desktop = window.daru;
+  if (!desktop || restoring) return false;
+  restoring = name;
+  window.dispatchEvent(new Event(RESTORE_EVENT));
+  try {
+    const live = await desktop.getShortcut(name);
+    if (live.accelerator !== expected) return 'stale' as const;
+    const restored = await desktop.setShortcut(name, previous);
+    return restored.ok && restored.accelerator === previous;
+  } catch { return false; }
+  finally {
+    restoring = undefined;
+    window.dispatchEvent(new Event(RESTORE_EVENT));
+  }
+}
+
 export function ShortcutSettings() {
   const desktop = window.daru;
   const keys = useKeys();
   const [binding, setBinding] = useState<Partial<Record<ShortcutName, ShortcutStatus>>>({});
   const [record, setRecord] = useState<Recording>();
-  const [saving, setSaving] = useState<ShortcutName>();
+  const [saving, setSaving] = useState<ShortcutName | undefined>(restoring);
   const [notice, setNotice] = useState<Feedback>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const busy = useRef(false);
   const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const refresh = () => {
+      setSaving(restoring);
+      setNotice(undefined);
+      if (!restoring) setRetry(n => n + 1);
+    };
+    const clearLocal = () => setNotice(previous => previous?.for === 'local' ? undefined : previous);
+    window.addEventListener(RESTORE_EVENT, refresh);
+    window.addEventListener(KEYS_CHANGED, clearLocal);
+    return () => {
+      window.removeEventListener(RESTORE_EVENT, refresh);
+      window.removeEventListener(KEYS_CHANGED, clearLocal);
+    };
+  }, []);
   useEffect(() => {
     if (!desktop) return;
     let live = true;
@@ -94,13 +130,23 @@ export function ShortcutSettings() {
   }
 
   async function apply(name: ShortcutName, value: string) {
-    if (!desktop || busy.current) return;
+    if (!desktop || busy.current || restoring) return;
+    if (value === 'Command+Z' || value === 'Control+Z') {
+      setNotice({for: name, error: true, text: '실행 취소에 쓰는 단축키예요. 다른 조합을 눌러 주세요.'});
+      return;
+    }
     busy.current = true;
     setSaving(name);
     setRecord(undefined);
     setNotice(undefined);
     try {
-      const status = await desktop.setShortcut(name, value);
+      const previous = binding[name]?.accelerator;
+      const pending = desktop.setShortcut(name, value);
+      if (previous !== undefined && previous !== value) {
+        rememberUndo(() => restoreGlobal(name, value, previous),
+          pending.then(status => status.ok && status.accelerator === value, () => false));
+      }
+      const status = await pending;
       setBinding(prev => ({...prev, [name]: status}));
       setNotice({for: name, error: !status.ok, text: status.ok
         ? value ? '새 단축키를 저장했어요.' : '단축키를 해제했어요.'
@@ -236,8 +282,9 @@ export function ShortcutSettings() {
     <section aria-labelledby="set-fixed">
       <h3 id="set-fixed">기본 조작</h3>
       <dl className="keys">
-        <dt>⌘ K</dt><dd>다루에서 채팅 열기</dd>
-        <dt>⌘ ⇧ O</dt><dd>채팅에서 새 대화 시작</dd>
+        <dt>⌘ Z / Ctrl Z</dt><dd>최근 변경 실행 취소</dd>
+        <dt>⌘ K</dt><dd>다루와 대화 열기</dd>
+        <dt>⌘ F</dt><dd>대화에서 메시지 찾기</dd>
         <dt>⌘ D</dt><dd>채팅에서 받아쓰기 시작 또는 종료</dd>
         <dt>⌘ ,</dt><dd>설정 열기</dd>
         <dt>← →</dt><dd>이전 기간 또는 다음 기간 보기</dd>

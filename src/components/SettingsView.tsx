@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {categories, today, type CategoryColors, type Item} from '../domain';
+import {today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
+import {CategorySettings} from './CategorySettings';
 import {MemoryField} from './MemoryField';
+import {ChatHistory} from './ChatHistory';
 import {ModelPicker} from './ModelPicker';
 import {Mascot} from './Mascot';
 import {Icon} from './Icon';
@@ -11,6 +13,7 @@ import {RemoteCalendar} from './RemoteCalendar';
 import {NameField} from './NameField';
 import {loadDictationPrefs, saveDictationPrefs} from '../useDictation';
 import {playDone} from '../sound';
+import {rememberUndo} from '../undo';
 import type {ClaudeStatus, McpInfo, ModelStatus, Reminders, UpdateStatus} from '../storage';
 
 type ModelProps = {
@@ -40,7 +43,8 @@ type Props = {
   ready: boolean;
   location: string;
   palette: CategoryColors;
-  onPalette: (palette: CategoryColors) => void;
+  categoryLabels: CategoryLabels;
+  onPalette: (palette: CategoryColors, categoryLabels: CategoryLabels) => void;
   model: ModelProps;
   busy: boolean;
   sound: boolean;
@@ -54,7 +58,15 @@ function RemindersField() {
   const [value, setValue] = useState<Reminders>();
   useEffect(() => { void desktop?.getReminders().then(setValue).catch(() => {}); }, []);
   if (!desktop || !value) return null;
-  const apply = async (next: Reminders) => setValue(await desktop.setReminders(next));
+  const apply = async (next: Reminders) => {
+    const saved = await desktop.setReminders(next);
+    setValue(saved);
+    rememberUndo(async () => {
+      const now = await desktop.getReminders();
+      if (now.on !== saved.on || now.lead !== saved.lead) return 'stale';
+      setValue(await desktop.setReminders(value));
+    });
+  };
   return (
     <div className="setting-row">
       <div className="row">
@@ -81,7 +93,7 @@ function ClaudeField() {
   return (
     <>
       <p>{!status ? '확인하는 중…' : status.available ? '이 Mac의 Claude Code를 찾았어요' : 'Claude Code를 찾지 못했어요'}</p>
-      <p className="muted">터미널에서 <code>claude</code>를 실행해 구독 계정으로 로그인한 뒤 채팅에서 Claude를 선택하세요. 다루는 메시지를 보내기 전에 로그인 방식을 확인하고 계정 정보는 저장하지 않아요.</p>
+      <p className="muted">터미널에서 <code>claude</code>를 실행해 구독 계정으로 로그인한 뒤 ‘대화와 받아쓰기’에서 Claude를 선택하세요. 다루는 메시지를 보내기 전에 로그인 방식을 확인하고 계정 정보는 저장하지 않아요.</p>
       <button type="button" className="ghost small" disabled={checking}
         onClick={() => { setChecking(true); void desktop.claudeStatus(true).then(setStatus).finally(() => setChecking(false)); }}>다시 찾기</button>
     </>
@@ -162,7 +174,7 @@ function DefaultModel() {
     <div className="setting-row">
       <div>
         <strong>기본 대화 모델</strong>
-        <p className="muted">새 대화에서도 마지막으로 고른 모델을 사용해요.</p>
+        <p className="muted">다루와 대화할 때 사용할 모델을 선택하세요.</p>
       </div>
       <ModelPicker groups={groups} value={current} onChange={setChoice} label="기본 대화 모델" align="right" />
     </div>
@@ -173,7 +185,16 @@ function DictationSettings({connected}: {connected: boolean}) {
   const [prefs, setPrefs] = useState(loadDictationPrefs);
   const [status, setStatus] = useState<{available: boolean; reason?: string}>();
   useEffect(() => { void window.daru?.dictationStatus?.().then(setStatus).catch(() => {}); }, []);
-  const update = (polish: boolean) => { const next = {...prefs, polish}; setPrefs(next); saveDictationPrefs(next); };
+  const update = (polish: boolean) => {
+    const next = {...prefs, polish};
+    setPrefs(next);
+    saveDictationPrefs(next);
+    rememberUndo(() => {
+      if (loadDictationPrefs().polish !== polish) return 'stale';
+      setPrefs(prefs);
+      saveDictationPrefs(prefs);
+    });
+  };
   return (
     <>
       <div className="setting-row">
@@ -207,8 +228,9 @@ function Toggle({label, on, onChange, disabled}: {label: string; on: boolean; on
   );
 }
 
-export function SettingsView({items, onSave, ready, location, palette, onPalette, model, busy, sound, onSound, tab, onTab}: Props) {
+export function SettingsView({items, onSave, ready, location, palette, categoryLabels, onPalette, model, busy, sound, onSound, tab, onTab}: Props) {
   const desktop = !!window.daru;
+  const [manageHistory, setManageHistory] = useState(false);
   const connected = model.status?.connected === true;
   const panelRef = useRef<HTMLDivElement>(null);
   function exportFile() {
@@ -262,20 +284,7 @@ export function SettingsView({items, onSave, ready, location, palette, onPalette
               </div>
             </div>
           </section>
-          <section aria-labelledby="set-colors">
-            <h3 id="set-colors">분류 색</h3>
-            <p className="muted">색을 누르면 시간표와 달력의 일정 색이 함께 바뀌어요.</p>
-            <ul className="palette">
-              {Object.keys(categories).map(name => (
-                <li key={name}>
-                  <input type="color" aria-label={`${name} 색`} value={palette[name]} onChange={e => onPalette({...palette, [name]: e.target.value})} />
-                  <span>{name}</span>
-                  {palette[name].toLowerCase() !== (categories as CategoryColors)[name].toLowerCase() &&
-                    <button type="button" className="link" onClick={() => onPalette({...palette, [name]: (categories as CategoryColors)[name]})}>기본색</button>}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <CategorySettings items={items} palette={palette} labels={categoryLabels} onSave={onPalette} busy={busy} />
         </>}
 
         {tab === 'account' && <>
@@ -326,6 +335,12 @@ export function SettingsView({items, onSave, ready, location, palette, onPalette
         )}
 
         {tab === 'data' && <>
+          <section aria-labelledby="set-transcript">
+            <h3 id="set-transcript">대화 기록</h3>
+            <p className="muted">이전에 쓰던 대화의 초안을 불러오거나 대화 기록을 삭제할 수 있어요. 일정은 그대로 남아요.</p>
+            <button type="button" className="ghost small" onClick={() => setManageHistory(true)}>대화 기록 관리</button>
+            {manageHistory && <ChatHistory onClose={() => setManageHistory(false)} />}
+          </section>
           <section aria-labelledby="set-data">
             <h3 id="set-data">저장 위치</h3>
             <p>{desktop ? 'Mac 앱 데이터 파일에 저장해요. 저장할 때마다 직전 기록을 백업해요.' : '이 브라우저에만 저장하는 피드백용 미리보기예요. Mac 앱과 데이터가 섞이지 않아요.'}</p>

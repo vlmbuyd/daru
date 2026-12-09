@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {chatTitle, deleteChat, readDraft, renameChat, selectChat, useChats} from '../chatStore';
 import {Icon} from './Icon';
 
@@ -22,9 +23,9 @@ export function ChatHistory({onClose}: {onClose: () => void}) {
   useEffect(() => {
     if (!edit && !confirm) searchRef.current?.focus();
   }, [edit, confirm]);
-  return (
+  return createPortal(
     <div className="chat-history-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-label="대화 목록" className="chat-history"
+      <section role="dialog" aria-modal="true" aria-label="대화 기록 관리" className="chat-history"
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') {
@@ -39,8 +40,8 @@ export function ChatHistory({onClose}: {onClose: () => void}) {
           }
         }}>
         <header>
-          <h2>대화 목록</h2>
-          <button type="button" className="icon-button" aria-label="대화 목록 닫기" onClick={onClose}><Icon name="close" /></button>
+          <h2>대화 기록 관리</h2>
+          <button type="button" className="icon-button" aria-label="대화 기록 관리 닫기" onClick={onClose}><Icon name="close" /></button>
         </header>
         <input ref={searchRef} type="search" aria-label="대화 검색" placeholder="제목이나 대화 내용 검색" value={search}
           onChange={e => { setSearch(e.target.value); setEdit(undefined); setConfirm(''); }} />
@@ -78,6 +79,6 @@ export function ChatHistory({onClose}: {onClose: () => void}) {
           {!rows.length && <li className="muted">일치하는 대화가 없어요.</li>}
         </ul>
       </section>
-    </div>
+    </div>, document.body
   );
 }

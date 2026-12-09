@@ -1,6 +1,14 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import type {Item} from './domain';
+import {validate, type Item} from './domain';
+import {forgetUndo, rememberUndo, reverseRecords} from './undo';
 import {storage} from './storage';
+
+export type SaveOptions = {
+  undoKey?: string;
+  onUndo?: () => void;
+  reversing?: boolean;
+  skipHistory?: boolean;
+};
 
 /** Only a successful read can authorize edits, including the first save of a planned routine. */
 export function useRecords() {
@@ -34,6 +42,39 @@ export function useRecords() {
     return () => { generation.current++; off?.(); };
   }, [reload]);
 
+  const write = useCallback(async (next: Item[]) => {
+    if (!loaded.current) return false;
+    validate(next);
+    const before = ref.current;
+    replaceRecords(next);
+    try {
+      await storage.write(next);
+      return true;
+    } catch (error) {
+      if (ref.current === next) {
+        replaceRecords(before);
+        await reload();
+      }
+      throw error;
+    }
+  }, [replaceRecords, reload]);
+
+  function change(next: Item[], options: SaveOptions = {}) {
+    const reverse = options.skipHistory || options.reversing ? undefined : reverseRecords(ref.current, next);
+    const saved = write(next);
+    if (options.reversing && options.undoKey) {
+      const key = options.undoKey;
+      void saved.then(ok => { if (ok) forgetUndo(key); }, () => {});
+    }
+    const undo = reverse && rememberUndo(async () => {
+      const restored = reverse(ref.current);
+      if (!restored) return 'stale';
+      if (!await write(restored)) return false;
+      options.onUndo?.();
+    }, saved, options.undoKey);
+    return {saved, undo};
+  }
+
   const status = state === 'ready' ? null : (
     <div className="record-status" role={state === 'failed' ? 'alert' : 'status'}>
       {state === 'failed'
@@ -41,5 +82,5 @@ export function useRecords() {
         : <p>일정을 불러오고 있어요.</p>}
     </div>
   );
-  return {items, ref, loaded, ready: state === 'ready', status, replaceRecords, reload};
+  return {items, ref, loaded, ready: state === 'ready', status, change, reload};
 }

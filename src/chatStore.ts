@@ -1,4 +1,5 @@
 import {useSyncExternalStore} from 'react';
+import {rememberUndo} from './undo';
 import type {Item} from './domain';
 import type {Draft} from './commands';
 
@@ -13,6 +14,7 @@ export type ChatEntry = {
   by?: string;
   changes?: string[];
   undo?: Undo;
+  undoKey?: string;
   /** Record versions immediately after saving. Undo must not erase subsequent edits. */
   applied?: {id: string; updatedAt?: string}[];
   undone?: boolean;
@@ -36,7 +38,7 @@ const LEGACY = 'daru.chat.v1';
 const KEY = 'daru.chat.v2';
 const DRAFT = 'daru.chat.input.';
 const EVENT = 'daru-chat';
-const MAX = 80;
+const MAX = 800;
 const makeId = () => crypto.randomUUID();
 const empty = (id: string): Conversation => ({id, entries: [], updated: Date.now()});
 let cache: Chats | undefined;
@@ -108,14 +110,35 @@ export function selectChat(id: string) {
 
 export function deleteChat(id: string) {
   const chats = loadChats();
+  const at = chats.threads.findIndex(t => t.id === id);
+  if (at < 0) return;
+  const deleted = chats.threads[at];
+  const draft = readDraft(id);
   const threads = chats.threads.filter(t => t.id !== id);
-  if (!threads.length) threads.push(empty(makeId()));
+  const placeholder = threads.length ? undefined : empty(makeId());
+  if (placeholder) threads.push(placeholder);
   save({active: chats.active === id ? threads[0].id : chats.active, threads});
   writeDraft(id, '');
+  rememberUndo(() => {
+    const now = loadChats();
+    if (now.threads.some(t => t.id === id)) return 'stale';
+    const restored = now.threads.filter(t => t.id !== placeholder?.id || t.entries.length || t.title || t.review || readDraft(t.id));
+    restored.splice(at, 0, deleted);
+    const active = now.active === placeholder?.id || (chats.active === id && now.active === threads[0].id) ? id : now.active;
+    save({active, threads: restored});
+    if (draft) writeDraft(id, draft);
+  });
 }
 
 export function renameChat(id: string, title: string) {
-  modify(id, t => ({...t, title: title.trim().slice(0, 80)}));
+  const previous = loadChats().threads.find(t => t.id === id)?.title;
+  const next = title.trim().slice(0, 80);
+  if (previous === next) return;
+  modify(id, t => ({...t, title: next}));
+  rememberUndo(() => {
+    if (loadChats().threads.find(t => t.id === id)?.title !== next) return 'stale';
+    modify(id, t => ({...t, title: previous}));
+  });
 }
 
 export function pushChat(entry: Omit<ChatEntry, 'id' | 'at'>, thread = loadChats().active) {

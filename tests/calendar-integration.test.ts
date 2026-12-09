@@ -106,3 +106,97 @@ test('App keeps monthly edits, completion, undo and visibility in sync with the 
     assert.equal(read().length, 3, 'visiting other weeks never persists projected plans');
   } finally { cleanup(); dom.window.close(); }
 });
+
+test('mini calendar remembers the wide layout and opens temporarily when the timetable becomes narrow', async () => {
+  const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://mini.invalid', pretendToBeVisual: true});
+  const {window} = dom;
+  let width = 1050;
+  let resizeCalendar = () => {};
+  class Observer {
+    constructor(private measure: () => void) {}
+    observe(target: HTMLElement) {
+      if (!target.classList.contains('calendar')) return;
+      Object.defineProperty(target, 'clientWidth', {configurable: true, get: () => width});
+      resizeCalendar = this.measure;
+      this.measure();
+    }
+    disconnect() {}
+  }
+  Object.assign(globalThis, {
+    window, document: window.document, HTMLElement: window.HTMLElement, localStorage: window.localStorage,
+    requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame,
+    Event: window.Event, StorageEvent: window.StorageEvent, ResizeObserver: Observer,
+  });
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+  Object.defineProperty(window, 'innerWidth', {value: 1300});
+  const React = await import('react');
+  const {render, act, fireEvent, waitFor, cleanup} = await import('@testing-library/react');
+  const {App} = await import('../src/App');
+  const key = 'daru.preview.prefs.v1';
+  localStorage.setItem(key, JSON.stringify({panelOpen: false, sound: false}));
+  const prefs = () => JSON.parse(localStorage.getItem(key)!);
+  let ui = render(React.createElement(App));
+  const click = (label: string) => fireEvent.click(ui.getByLabelText(label));
+  const press = (code: string) => fireEvent.keyDown(document.body, {code, key: code.slice(-1).toLowerCase()});
+  const visible = () => !!ui.queryByLabelText('날짜와 주요 일정');
+  const resize = (next: number) => act(() => { width = next; resizeCalendar(); });
+  const ready = () => waitFor(() => assert.equal((ui.getByTestId(`slot-${today()}-15`) as HTMLButtonElement).disabled, false));
+  try {
+    await ready();
+    assert.equal(visible(), true, 'existing preferences default to a visible calendar');
+    click('작은 달력 접기');
+    assert.equal(visible(), false);
+    assert.equal(prefs().miniOpen, false);
+    assert.equal(prefs().panelOpen, false);
+    cleanup();
+    ui = render(React.createElement(App));
+    await ready();
+    assert.equal(visible(), false, 'a restart restores the collapsed state');
+    press('KeyW');
+    assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'week');
+    assert.equal(visible(), false);
+    click('작은 달력 열기');
+    assert.equal(prefs().miniOpen, true);
+    fireEvent.pointerDown(ui.container.querySelector('.timeline')!);
+    assert.equal(visible(), true, 'a click in the timetable keeps the docked calendar open');
+
+    press('KeyL');
+    assert.equal(prefs().panelOpen, true);
+    resize(855);
+    assert.equal(visible(), false, 'the task panel can shrink the calendar without resizing the window');
+    click('작은 달력 열기');
+    assert.ok(ui.getByLabelText('날짜와 주요 일정').classList.contains('mini-overlay'));
+    click('작은 달력 닫기');
+    assert.equal(visible(), false);
+    assert.equal(prefs().miniOpen, true, 'overlay dismissal does not change the wide layout');
+    click('작은 달력 열기');
+    fireEvent.keyDown(ui.getByLabelText('작은 달력 닫기'), {key: 'Escape'});
+    assert.equal(visible(), false);
+    click('작은 달력 열기');
+    fireEvent.pointerDown(ui.container.querySelector('.timeline')!);
+    assert.equal(visible(), false);
+    click('작은 달력 열기');
+    click(`${longDate(today())} 선택`);
+    assert.equal(visible(), false, 'choosing a day dismisses the overlay');
+    press('KeyL');
+    resize(856);
+    assert.equal(visible(), true);
+    click('작은 달력 접기');
+    resize(700);
+    click('작은 달력 열기');
+    resize(1050);
+    assert.equal(visible(), false, 'opening an overlay never changes a collapsed wide preference');
+    press('KeyX');
+    const calendar = ui.container.querySelector('.calendar')!;
+    const firstDate = () => calendar.querySelector<HTMLElement>('[data-col-date]')?.dataset.colDate;
+    assert.equal(firstDate(), today());
+    fireEvent.wheel(calendar, {deltaX: 60, deltaY: 0});
+    await waitFor(() => assert.equal(firstDate(), addDays(today(), 1)), {timeout: 2000});
+    assert.equal(prefs().miniOpen, false);
+    assert.equal(prefs().panelOpen, false);
+  } finally {
+    cleanup();
+    Reflect.deleteProperty(globalThis, 'ResizeObserver');
+    window.close();
+  }
+});

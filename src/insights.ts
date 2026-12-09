@@ -1,4 +1,4 @@
-import {addDays, categoryName, minutes, mondayOf, monthDates, today, weekday, yearDates, type Item} from './domain';
+import {addDays, categoryName, isCustomCategory, minutes, mondayOf, monthDates, today, weekday, yearDates, type Item} from './domain';
 import {isNightSleep, wokeAtMidnight} from './daily';
 
 /**
@@ -47,7 +47,7 @@ export function entriesOf(items: Item[]): Entry[] {
   return list;
 }
 
-export const isFocus = (e: Entry) => !e.sleep && (FOCUS as readonly string[]).includes(e.category);
+export const isFocus = (e: Entry) => !e.sleep && ((FOCUS as readonly string[]).includes(e.category) || isCustomCategory(e.category));
 
 // ---------------------------------------------------------------------------
 // Periods

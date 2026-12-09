@@ -3,11 +3,12 @@
  * Stored next to the records (profile.json) so the app, the small windows and every
  * AI connected over MCP read the same memory and follow the same routines.
  */
-import {addDays, categoryName, koreanTime, minutes, today, type Item} from './domain';
+import {addDays, categoryLabel, categoryName, koreanTime, minutes, today, type Item} from './domain';
+import {inputCategoryLabels} from './prefs';
 import {entriesOf, hm, hours, hourPattern, isFocus, isSleep, peakWindow, topTopics, weekdayPattern, clockWord} from './insights';
 import {reminder} from './reminders';
 import {backlog, plan} from './rules';
-import {cleanDaily, dailyKeys, dailyLabels, defaultDaily, SLEEP_CHECK, SLEEP_QUESTION, type DailySettings} from './daily';
+import {cleanDaily, dailyKeys, dailyLabels, defaultDaily, displayDailyItem, SLEEP_CHECK, SLEEP_QUESTION, type DailySettings} from './daily';
 
 export type Memory = {id: string; text: string; source: 'auto' | 'me'; at: string};
 
@@ -39,7 +40,7 @@ export type Profile = {name?: string; daily: DailySettings; memory: Memory[]; hi
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const sleepCheck: Routine = {
-  id: SLEEP_CHECK, title: '수면 시간 묻기', on: true, repeat: 'daily', time: '07:30',
+  id: SLEEP_CHECK, title: '취침 시간 묻기', on: true, repeat: 'daily', time: '07:30',
   action: 'remind', text: SLEEP_QUESTION, notify: true,
 };
 
@@ -73,7 +74,9 @@ export function cleanProfile(raw: unknown): Profile {
     .filter(r => r && typeof r.title === 'string' && r.title.trim() && TIME.test(r.time) && ['daily', 'weekly', 'interval'].includes(r.repeat) && r.action in ACTIONS)
     .map(r => r.id === SLEEP_CHECK && r.repeat === 'interval' ? {...r, repeat: 'daily' as const} : r)
     .map(r => ({
-      id: String(r.id || uid()), title: r.title.trim().slice(0, 80), on: r.on !== false, repeat: r.repeat, time: r.time,
+      id: String(r.id || uid()),
+      title: r.id === SLEEP_CHECK && r.title.trim() === '수면 시간 묻기' ? sleepCheck.title : r.title.trim().slice(0, 80),
+      on: r.on !== false, repeat: r.repeat, time: r.time,
       ...(r.repeat === 'weekly' ? {days: [...new Set((r.days ?? []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort()} : {}),
       ...(r.repeat === 'interval' ? {every: Math.min(12, Math.max(1, Math.round(Number(r.every) || 3))), until: TIME.test(r.until ?? '') ? r.until : '22:00'} : {}),
       action: r.action, ...(typeof r.text === 'string' && r.text.trim() ? {text: r.text.trim().slice(0, 500)} : {}),
@@ -150,6 +153,8 @@ export function nextRun(r: Routine, date: string, clock: number) {
 
 /** One line for a system notification when a routine runs. */
 export function routineNotice(r: Routine, items: Item[], date = today(), clock = -1) {
+  // Scheduled desktop notifications read the file directly, outside the renderer.
+  items = items.map(displayDailyItem);
   if (r.action === 'upcoming') return {title: r.title, body: reminder(items, date, clock)?.text ?? ''};
   if (r.action === 'brief') {
     const p = plan(items, date, clock);
@@ -230,7 +235,7 @@ export function learnFacts(items: Item[], now = today()): {key: string; text: st
       byCat.set(c, row);
     }
     const slip = [...byCat.entries()].filter(([, r]) => r.all >= 4).sort((a, b) => a[1].done / a[1].all - b[1].done / b[1].all)[0];
-    facts.push({key: 'follow-through', text: `계획한 할 일 ${planned.length}개 중 ${done}개를 끝냈어요.${slip && slip[1].done / slip[1].all < done / planned.length ? ` ${slip[0]} 일이 가장 자주 밀려요.` : ''}`});
+    facts.push({key: 'follow-through', text: `계획한 할 일 ${planned.length}개 중 ${done}개를 끝냈어요.${slip && slip[1].done / slip[1].all < done / planned.length ? ` ${categoryLabel(slip[0], inputCategoryLabels())} 일이 가장 자주 밀려요.` : ''}`});
   }
   const late = backlog(items, now);
   if (late.length >= 3) facts.push({key: 'backlog', text: `지금 못 끝낸 일이 ${late.length}개 쌓여 있어요.`});

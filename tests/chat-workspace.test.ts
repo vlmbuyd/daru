@@ -17,36 +17,29 @@ const {ChatPanel} = await import('../src/components/AgentChat');
 const store = await import('../src/chatStore');
 const {setChoice} = await import('../src/modelChoice');
 
-test('legacy chat, searchable conversations, title, separate draft, popup and routine deduplication', async () => {
+test('one searchable conversation includes previous messages, keeps the composer draft and hides model details', async () => {
   localStorage.setItem('daru.chat.v1', JSON.stringify([{id: 'old', role: 'user', at: 1, text: '예전 대화'}]));
   const props = {items: [], save: async () => true, onClose() {}};
+  store.newChat();
+  store.pushChat({role: 'agent', by: 'ChatGPT · 테스트', text: '**새 메시지**를 확인했어요.'});
   let ui = render(React.createElement(ChatPanel, {...props, fullPage: true}));
-  const button = (name: string) => ui.getByRole('button', {name});
   const input = () => ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
-  assert.ok(ui.getAllByText('예전 대화').length);
+  assert.ok(ui.getByText('예전 대화'));
+  assert.equal(ui.getByText('새 메시지').tagName, 'STRONG');
+  assert.ok(!ui.queryByText(/ChatGPT/));
+  for (const name of ['새 대화', '대화 목록', /대화 모델/]) assert.ok(!ui.queryByRole('button', {name}));
   fireEvent.change(input(), {target: {value: '이어서 보낼 초안'}});
-  fireEvent.click(button('새 대화'));
-  assert.equal(input().value, '');
-  assert.equal(store.loadChat().length, 0);
-  fireEvent.change(input(), {target: {value: '내일 일정 알려 줘'}});
-  fireEvent.keyDown(input(), {key: 'Enter'});
-  await waitFor(() => assert.equal(store.loadChat().length, 2));
-  fireEvent.click(button('대화 목록'));
-  fireEvent.change(ui.getByLabelText('대화 검색'), {target: {value: '예전'}});
-  assert.ok(!ui.queryByRole('button', {name: '내일 일정 알려 줘'}));
-  fireEvent.click(button('예전 대화 제목 변경'));
-  fireEvent.change(ui.getByLabelText('대화 제목'), {target: {value: '겨울 계획'}});
-  fireEvent.click(button('저장'));
-  fireEvent.click(button('겨울 계획'));
+  fireEvent.keyDown(input(), {key: 'f', code: 'KeyF', metaKey: true});
+  const search = ui.getByLabelText('메시지 내용');
+  fireEvent.change(search, {target: {value: '예전'}});
+  assert.ok(ui.getByText('예전 대화').closest('[data-found]'));
+  fireEvent.keyDown(search, {key: 'Escape'});
   assert.equal(input().value, '이어서 보낼 초안');
   assert.equal(localStorage.getItem('daru.chat.v1'), null);
   cleanup();
   ui = render(React.createElement(ChatPanel, props));
   assert.equal(input().value, '이어서 보낼 초안');
-  fireEvent.click(button('대화 목록'));
-  fireEvent.click(button('내일 일정 알려 줘 삭제'));
-  fireEvent.click(button('대화 삭제'));
-  assert.equal(store.loadChats().threads.length, 1);
+  assert.ok(ui.getByText('예전 대화'));
   cleanup();
   const message = {text: '기상 시간', role: 'agent' as const, routine: 'wake@2026-12-09'};
   store.pushChat(message);
@@ -56,7 +49,7 @@ test('legacy chat, searchable conversations, title, separate draft, popup and ro
 });
 
 test('edited messages require review, which survives closing and reopening the panel', async () => {
-  store.newChat();
+  localStorage.clear();
   let saved: Item[] = [];
   function Harness() {
     const [items, setItems] = React.useState(saved);
@@ -103,7 +96,7 @@ test('undo and review refuse to overwrite records edited in the schedule panel',
 });
 
 test('cancellation discards late model actions, and replying to a changed schedule does not overwrite it', async () => {
-  store.newChat();
+  localStorage.clear();
   const calls: ((reply: string) => void)[] = [];
   let sentId: string | undefined;
   let stoppedId: string | undefined;
@@ -122,7 +115,8 @@ test('cancellation discards late model actions, and replying to a changed schedu
   const props = {fullPage: true, onClose() {}, save: async () => { writes++; return true; }};
   const ui = render(React.createElement(ChatPanel, {...props, items: []}));
   const input = ui.getByLabelText('다루에게 말하기');
-  await waitFor(() => assert.ok(ui.getByRole('button', {name: '대화 모델: 테스트'})));
+  await waitFor(() => assert.ok(!ui.queryByText('연결을 확인하고 있어요.')));
+  assert.ok(!ui.queryByRole('button', {name: /대화 모델/}));
   fireEvent.change(input, {target: {value: '오후 3시 강의 등록해 줘'}});
   fireEvent.keyDown(input, {key: 'Enter'});
   await waitFor(() => assert.equal(calls.length, 1));
@@ -143,7 +137,7 @@ test('cancellation discards late model actions, and replying to a changed schedu
 });
 
 test('a failed catalog lookup keeps the draft and the selected model until the user sends again', async () => {
-  store.newChat();
+  localStorage.clear();
   let connected = false;
   let writes = 0;
   const calls: string[] = [];
@@ -176,7 +170,8 @@ test('a failed catalog lookup keeps the draft and the selected model until the u
     assert.equal(writes, 0);
     connected = true;
     fireEvent.click(retry);
-    await ui.findByRole('button', {name: '대화 모델: 테스트 모델'});
+    await waitFor(() => assert.equal((ui.getByRole('button', {name: '보내기'}) as HTMLButtonElement).disabled, false));
+    assert.ok(!ui.queryByText(/테스트 모델/));
     assert.deepEqual(calls, []);
     fireEvent.keyDown(input, {key: 'Enter'});
     await ui.findByText('확인했어요.');

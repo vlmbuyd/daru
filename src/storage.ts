@@ -1,4 +1,5 @@
 import {validate, type Item} from './domain';
+import {displayDailyItem} from './daily';
 
 export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'installing' | 'error'; version: string; nextVersion?: string; message?: string};
 export type ModelStatus = {connected: boolean; pending: boolean; account?: string; persistent: boolean; remoteRevoked?: boolean};
@@ -77,7 +78,7 @@ export const storage = {
   async read(): Promise<Item[]> {
     const data = window.daru ? await window.daru.read() : JSON.parse(localStorage.getItem(KEY) || '[]');
     validate(data);
-    return data;
+    return data.map(displayDailyItem);
   },
   async write(items: Item[]) {
     // The Mac app checks the rules again in the main process before writing.

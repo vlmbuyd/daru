@@ -132,7 +132,7 @@ export function RoutinesView({onRun}: {onRun: (r: Routine) => void}) {
               })}
             </ul>
             {times && <div className="daily-actions">
-              {invalid && <small role="alert">{invalid === 'sleep' ? '수면 시간은 15분에서 18시간 사이로 설정하세요.' : `${dailyLabels[invalid]} 시간을 15분 이상으로 설정하세요.`}</small>}
+              {invalid && <small role="alert">{invalid === 'sleep' ? '취침부터 기상까지 15분에서 18시간 사이로 설정해 주세요.' : `${dailyLabels[invalid]} 시간을 15분 이상으로 설정하세요.`}</small>}
               <button type="button" className="ghost small" onClick={() => setTimes(null)}>취소</button>
               <button type="button" className="primary small" disabled={saving || !!invalid} onClick={() => void saveTimes()}>시간 저장</button>
             </div>}
@@ -200,7 +200,7 @@ export function RoutinesView({onRun}: {onRun: (r: Routine) => void}) {
           </div>
 
           {draft.repeat === 'interval' && draft.time > (draft.until ?? '22:00') && <p className="error-text" role="alert">종료 시각을 시작 시각보다 늦게 정해 주세요.</p>}
-          {draft.id === SLEEP_CHECK ? <p className="muted">수면 기록이 없으면 채팅에서 어제 잠든 시간과 오늘 일어난 시간을 물어봐요.</p> : <>
+          {draft.id === SLEEP_CHECK ? <p className="muted">취침 기록이 없는 날에는 채팅에서 어제 잠든 시간과 오늘 일어난 시간을 물어봐요.</p> : <>
           <div className="re-field">하는 일
             <div className="action-cards" role="radiogroup" aria-label="하는 일">
               {(Object.keys(ACTIONS) as RoutineAction[]).map(a => (

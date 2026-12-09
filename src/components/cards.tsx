@@ -1,8 +1,9 @@
 import React from 'react';
-import {addDays, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type Item} from '../domain';
+import {addDays, categoryLabel, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 
 export function toneStyle(item: Item, palette: CategoryColors) {
-  const t = toneDark(colorOf(item, palette));
+  const quiet = !item.color && (item.routine || categoryName(item.category) === '생활·식사');
+  const t = toneDark(colorOf(item, palette), quiet);
   return {'--c-bg': t.bg, '--c-fg': t.text, '--c-bd': t.border} as React.CSSProperties;
 }
 
@@ -18,9 +19,9 @@ export function dateLabel(date: string) {
 }
 
 /** On screen the category is shown by color only; screen readers still hear its name. */
-export function CategoryTag({item}: {item: Item}) {
+export function CategoryTag({item, labels}: {item: Item; labels: CategoryLabels}) {
   if (!item.category) return null;
-  return <span className="sr-only">, {categoryName(item.category)}</span>;
+  return <span className="sr-only">, {categoryLabel(categoryName(item.category), labels)}</span>;
 }
 
 /** Importance and deadline are shown apart from the category color. */

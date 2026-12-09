@@ -1,9 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {blank, inMonthView, validate} from '../src/domain';
-import {cleanProfile, dueSlot, emptyProfile, nextRun, profileForAgent} from '../src/profile';
-import {dailyItems, hasSleepRecord, isDailyPlan, skipDaily, sleepReply, SLEEP_CHECK, SLEEP_QUESTION} from '../src/daily';
+import {cleanProfile, dueSlot, emptyProfile, nextRun, profileForAgent, routineNotice} from '../src/profile';
+import {dailyItems, hasSleepRecord, isDailyPlan, routineIcon, skipDaily, sleepReply, SLEEP_CHECK, SLEEP_QUESTION} from '../src/daily';
+import {RoutineIcon} from '../src/components/RoutineIcon';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {entriesOf, summarize} from '../src/insights';
+import {routineMessage} from '../src/agent';
+import {storage} from '../src/storage';
 import type {ChatEntry} from '../src/chatStore';
 
 const day = '2026-12-09', tomorrow = '2026-12-10', yesterday = '2026-12-08';
@@ -36,10 +41,42 @@ test('manual entries suppress corresponding plans, while an unrelated morning me
   p.daily.slots.dinner.on = false;
   assert.equal(dailyItems(items, p, [day], day).filter(isDailyPlan).length, 1);
   p.daily.slots.sleep.start = '23:30';
-  const night = dailyItems([], cleanProfile(p), [day], day).filter(x => x.title === '수면' || x.title === '취침');
+  const night = dailyItems([], cleanProfile(p), [day], day).filter(x => x.title === '취침');
   assert.deepEqual(night.map(x => [x.time, x.duration]), [['23:30',30],['00:00',450]]);
   assert.equal(profileForAgent(p).daily_schedule.includes('저녁 식사 18:30–19:30'), false);
   assert.equal(cleanProfile({daily:{slots:{sleep:{start:'xx',end:'x'}},skipped:['bad']}}).daily.slots.sleep.end, '07:30');
+});
+
+test('only ordinary sleep and meals get small decorative icons', () => {
+  const plans = dailyItems([], emptyProfile(), [day], day);
+  assert.deepEqual(plans.map(routineIcon), ['sleep', 'meal', 'meal', 'meal']);
+  const item = (title: string) => ({...blank(day, '18:30'), title});
+  for (const title of ['취침', '수면', '밤잠', '잠자기', '낮잠']) assert.equal(routineIcon(item(title)), 'sleep');
+  for (const title of ['점심', '저녁 식사', '밥 먹기', '아침밥', '매일 점심 먹기']) assert.equal(routineIcon(item(title)), 'meal');
+  for (const title of ['팀 점심 약속', '저녁 식사 예약', '친구와 저녁 식사', '회식', '아침 회의', '수면 검사', '취침 전 독서']) {
+    assert.equal(routineIcon({...item(title), routine: true}), null, title);
+  }
+  assert.equal(routineIcon({...item('취침'), kind: 'note'}), null);
+  const icon = (title: string) => renderToStaticMarkup(createElement(RoutineIcon, {item: item(title)}));
+  assert.match(icon('취침'), /routine-icon-sleep/);
+  assert.match(icon('저녁 식사'), /routine-icon-meal/);
+  assert.match(icon('점심'), /aria-hidden="true"/);
+  assert.equal(icon('저녁 식사 약속'), '');
+});
+
+test('a recorded or social meal replaces exactly its own default slot without changing other days', () => {
+  const profile = emptyProfile();
+  for (const [title, time] of [['저녁 식사', '18:00'], ['저녁밥', ''], ['저녁 먹기', '15:50'], ['회식', '19:00'], ['저녁 식사 약속', '19:30'], ['식사', '18:40']]) {
+    const entry = {...blank(day, time), title, done: true};
+    const rows = dailyItems([entry], profile, [day, tomorrow], day);
+    assert.deepEqual(rows.filter(x => x.date === day && isDailyPlan(x)).map(x => x.title), ['취침', '아침 식사', '점심 식사'], title);
+    assert.equal(rows.filter(x => x.date === tomorrow && x.title === '저녁 식사').length, 1);
+    assert.equal(rows.filter(x => x.id === entry.id).length, 1);
+  }
+  const lunch = {...blank(day, '16:30'), title: '점심 식사'};
+  const note = {...blank(day, '19:00'), kind: 'note' as const, title: '저녁 식사'};
+  const plans = dailyItems([lunch, note], profile, [day], day).filter(isDailyPlan);
+  assert.deepEqual(plans.map(x => x.title), ['취침', '아침 식사', '저녁 식사']);
 });
 
 test('legacy profiles get one morning check-in, with wake catch-up and no repeat after a time change or deletion', () => {
@@ -66,7 +103,7 @@ test('sleep check-in records a night across midnight once, including a short fra
   const changed = sleepReply('새벽 1시 반에 자고 8시에 일어났어', items, [], day)!;
   assert.deepEqual(changed.next!.map(x => [x.date,x.time,x.duration]), [[day,'01:30',390]]);
   assert.deepEqual(changed.undo!.previous,items);
-  assert.equal(dailyItems(changed.next!,emptyProfile(),[day],day).filter(x=>x.title==='수면').length,1);
+  assert.equal(dailyItems(changed.next!,emptyProfile(),[day],day).filter(x=>x.title==='취침').length,1);
   const manual = {...blank(day,'00:30'),title:'수면',done:true};
   assert.equal(sleepReply('01:00–08:00',[manual],history,day)!.next,undefined);
 });
@@ -126,7 +163,7 @@ test('manual sleep slices are retained and joined exactly once on the wake date'
 test('only a confirmed midnight wake-up suppresses the check-in without a morning slice', () => {
   const profile = emptyProfile();
   profile.daily.slots.sleep.start = '23:00';
-  const bedtime = dailyItems([], profile, [yesterday], yesterday).find(x => x.title === '취침')!;
+  const bedtime = dailyItems([], profile, [yesterday], yesterday).find(x => x.id === `daily:${yesterday}:bed`)!;
   const partial = {...bedtime, done: true, updatedAt:'2026-12-08T14:00:00Z'};
   assert.equal(hasSleepRecord([partial], day), false);
   const result = sleepReply('어제 밤 11시에 자고 자정에 일어났어요', [partial], [], day)!.next!;
@@ -135,7 +172,7 @@ test('only a confirmed midnight wake-up suppresses the check-in without a mornin
   assert.equal(hasSleepRecord(result, day), true);
   assert.equal(hasSleepRecord(result, tomorrow), false);
   assert.deepEqual(summarize(entriesOf(result), [day], day).sleep, {nights: 1, average: 60, bedtime: 1380});
-  assert.equal(dailyItems(result, profile, [day], day).some(x => x.date === day && x.title === '수면'), false);
+  assert.equal(dailyItems(result, profile, [day], day).some(x => x.id === `daily:${day}:sleep`), false);
   const updated = sleepReply('어제 밤 11시에 자고 7시에 일어났어', result, [], day)!.next!;
   assert.equal(hasSleepRecord(updated.filter(x => x.date === yesterday), day), false);
   assert.deepEqual(summarize(entriesOf(updated), [day], day).sleep, {nights: 1, average: 480, bedtime: 1380});
@@ -148,4 +185,90 @@ test('the next sleep question always respects the once-a-day limit', () => {
   const old = {...changed, repeat: 'interval' as const, every: 2, until: '13:30'};
   assert.equal(nextRun(old, day, 10 * 60), tomorrow + ' 09:30');
   assert.equal(cleanProfile({routines: [old]}).routines[0].repeat, 'daily');
+});
+
+test('midnight plans move past real appointments only on that date and keep their wake time', () => {
+  const p = emptyProfile();
+  const movie = {...blank(day, '00:00'), title: '영화', duration: 60};
+  const sleep = (items: typeof movie[], date = day) =>
+    dailyItems(items, p, [day, tomorrow], day).find(x => x.id === `daily:${date}:sleep`);
+  assert.equal(sleep([movie])?.time, '01:00');
+  assert.equal(sleep([movie])?.duration, 390);
+  assert.equal(sleep([movie], tomorrow)?.time, '00:00');
+  assert.equal(p.daily.slots.sleep.start, '00:00');
+  const next = {...blank(day, '01:00'), title: '귀가', duration: 30};
+  const later = {...blank(day, '03:00'), title: '공항 이동', duration: 45};
+  assert.equal(sleep([later, next, movie])?.time, '01:30');
+  assert.equal(sleep([later])?.time, '00:00');
+  assert.equal(sleep([{...movie, done: true}])?.time, '01:00');
+  assert.equal(sleep([{...movie, kind: 'note'}])?.time, '00:00');
+  assert.equal(sleep([{...movie, time: ''}])?.time, '00:00');
+  assert.equal(sleep([{...movie, duration: 435}])?.duration, 15);
+  assert.equal(sleep([{...movie, duration: 436}]), undefined);
+  assert.equal(sleep([{...movie, duration: 550}]), undefined);
+  const spill = {...blank(yesterday, '23:45'), title: '영화', duration: 45};
+  assert.equal(sleep([spill])?.time, '00:30');
+  assert.equal(sleep([{...spill, duration: 15}])?.time, '00:00');
+  const recorded = sleepReply('자정에 잤고 아침 7시에 일어났어요', [], history, day)!.next![0];
+  assert.deepEqual(sleep([movie, recorded]), recorded);
+  assert.equal(sleep([movie, {...recorded, id: 'manual', title:'수면'}]), undefined);
+  p.daily.slots.sleep.start = '00:30';
+  assert.equal(sleep([movie])?.time, '00:30');
+});
+
+test('a midnight conflict keeps the adjacent night slices and never creates a tiny new fragment', () => {
+  const p = emptyProfile();
+  p.daily.slots.sleep = {on:true, start:'23:50', end:'07:30'};
+  const movie = {...blank(day, '00:00'), title: '영화', duration: 60};
+  const rows = dailyItems([movie], p, [yesterday, day, tomorrow], yesterday);
+  validate(rows);
+  const parts = rows.filter(x => x.title === '취침').map(x => [x.date, x.time, x.duration]);
+  assert.deepEqual(parts, [
+    [yesterday, '23:50', 10], [yesterday, '00:00', 450],
+    [day, '23:50', 10], [day, '01:00', 390],
+    [tomorrow, '23:50', 10], [tomorrow, '00:00', 450],
+  ]);
+  p.daily.slots.sleep.end = '00:10';
+  const short = dailyItems([movie], p, [day, tomorrow], day);
+  validate(short);
+  assert.equal(short.some(x => x.id === `daily:${day}:sleep`), false);
+  assert.equal(short.find(x => x.id === `daily:${tomorrow}:sleep`)?.duration, 10);
+});
+
+test('legacy labels, prompts and statistics still work without changing custom names or writing on read', async t => {
+  const p = emptyProfile();
+  const check = p.routines.find(r => r.id === SLEEP_CHECK)!;
+  assert.equal(check.title, '취침 시간 묻기');
+  const oldCheck = {...check, title: '수면 시간 묻기', on: false, time: '08:50', lastRun: day + ' 08:50'};
+  const custom = {...check, title: '여행 중 수면 시간 묻기'};
+  assert.deepEqual(cleanProfile({...p, routines: [oldCheck]}).routines[0], {...oldCheck, title: check.title});
+  assert.equal(cleanProfile({...p, routines: [custom]}).routines[0].title, custom.title);
+  assert.equal(profileForAgent(p).daily_schedule[0], '취침 00:00–07:30');
+  const prompt = routineMessage(check, [], day).chips[0].prompt!;
+  assert.equal(prompt, '오늘 취침 기록 건너뛰기');
+  for (const input of [prompt, '오늘 수면 기록 건너뛰기']) {
+    assert.equal(sleepReply(input, [], [], day)?.text, '오늘은 취침 기록을 건너뛸게요.');
+  }
+  const reply = sleepReply('수면 기록 23:00–07:00', [], [], day)!.next!;
+  assert.ok(reply.every(x => x.title === '취침' && x.source === '취침 기록'));
+  assert.equal(sleepReply('수면 23:00, 기상 07:00', [], [], day)!.next![0].time, '23:00');
+  const old = {...reply[1], title: '수면', source: '수면 기록'};
+  const morning = p.routines.find(r => r.action === 'brief')!;
+  assert.match(routineNotice(morning, [{...old, done:false}], day, 360).body, /취침/);
+  const renamed = {...reply[0], title: '수면 패턴 돌아보기'};
+  const manual = {...blank(day), title: '수면 검사 결과 상담'};
+  const data = [old, renamed, manual];
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  const write = t.mock.fn();
+  Object.defineProperty(globalThis, 'window', {configurable: true, value: {daru: {read: async () => data, write}}});
+  const read = await storage.read();
+  assert.deepEqual(read, [{...old, title: '취침', source: '취침 기록'}, renamed, manual]);
+  assert.equal(old.title, '수면');
+  assert.equal(write.mock.callCount(), 0);
+  assert.deepEqual(summarize(entriesOf([reply[0], old]), [day], day).sleep,
+    summarize(entriesOf([reply[0], read[0]]), [day], day).sleep);
 });

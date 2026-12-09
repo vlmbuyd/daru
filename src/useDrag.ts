@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {changeTime, minutes, type DragMode, type Item} from './domain';
-import {snap, type Scale} from './timeline';
+import {addDays, changeTime, minutes, type DragMode, type Item} from './domain';
+import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
 
 export type DragSource = 'timeline' | 'panel' | 'allday';
 
@@ -16,6 +16,8 @@ type Session = {
   lastX: number;
   lastY: number;
   grab: number;
+  column: HTMLElement | null;
+  offset: number;
   touch: boolean;
   started: boolean;
   preview: Item | null;
@@ -47,8 +49,6 @@ function alldayAt(x: number, y: number) {
   }
   return null;
 }
-
-const columnRect = (date: string) => document.querySelector<HTMLElement>(`[data-col-date="${date}"]`)?.getBoundingClientRect();
 
 /**
  * Pointer-based dragging shared by timeline cards, all-day chips and the task
@@ -83,15 +83,20 @@ export function useDrag(options: Options) {
         const column = allday ? null : columnAt(x, y);
         if (allday) preview = {...s.item, date: allday, time: ''};
         else if (column) {
-          const start = snap(scale.minute(y - column.rect.top) - s.grab);
-          preview = changeTime(s.item, 'move', column.date, Math.max(0, Math.min(1440 - s.item.duration, start)));
+          const point = scale.minute(y - column.rect.top);
+          const morning = scale.nextMorningOpen && point >= DAY;
+          const date = morning ? addDays(column.date, 1) : column.date;
+          const start = snap(point - (morning ? DAY : 0) - s.grab);
+          const latest = Math.min(DAY - s.item.duration, morning ? NEXT_MORNING - 15 : DAY - 15);
+          preview = changeTime(s.item, 'move', date, Math.max(0, Math.min(latest, start)));
         }
       } else {
-        const rect = columnRect(s.item.date);
+        const rect = s.column?.getBoundingClientRect();
         if (rect) {
           const begin = minutes(s.item.time), end = begin + s.item.duration;
-          const at = snap(scale.minute(y - rect.top));
-          const clamped = s.mode === 'resize-start' ? Math.max(0, Math.min(end - 15, at)) : Math.max(begin + 15, Math.min(1440, at));
+          const at = snap(scale.minute(y - rect.top) - s.offset);
+          const limit = s.offset ? NEXT_MORNING : DAY;
+          const clamped = s.mode === 'resize-start' ? Math.max(0, Math.min(end - 15, limit - 15, at)) : Math.max(begin + 15, Math.min(limit, at));
           preview = changeTime(s.item, s.mode, s.item.date, clamped);
         }
       }
@@ -178,13 +183,16 @@ export function useDrag(options: Options) {
     if (e.button !== 0 || opts.current.busy || session.current) return;
     if (mode !== 'move' && !item.time) return;
     e.stopPropagation();
+    // The same record can be visible in two columns. Measure against the one actually grabbed.
+    const column = source === 'timeline' ? e.currentTarget.closest<HTMLElement>('[data-col-date]') : null;
+    const offset = column && column.dataset.colDate !== item.date ? DAY : 0;
     let grab = 0;
-    if (source === 'timeline' && mode === 'move') {
-      const rect = columnRect(item.date);
-      if (rect) grab = Math.max(0, Math.min(item.duration, opts.current.scale.minute(e.clientY - rect.top) - minutes(item.time)));
+    if (column && mode === 'move') {
+      const rect = column.getBoundingClientRect();
+      grab = Math.max(0, Math.min(item.duration, opts.current.scale.minute(e.clientY - rect.top) - offset - minutes(item.time)));
     }
     const s: Session = {
-      item, mode, source, grab, started: false, preview: null,
+      item, mode, source, grab, column, offset, started: false, preview: null,
       startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
       touch: e.pointerType === 'touch',
     };

@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {addDays, categories, categoryName, colorOf, today, type CategoryColors, type Item} from '../domain';
+import {addDays, categoryKey, categoryLabel, colorOf, today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {backlog, byTime, urgency, urgencyLabel} from '../rules';
 import type {PanelView} from '../prefs';
 import type {Drag} from '../useDrag';
@@ -9,6 +9,7 @@ import {Icon} from './Icon';
 type Props = {
   items: Item[];
   palette: CategoryColors;
+  categoryLabels: CategoryLabels;
   view: PanelView;
   category: string;
   busy: boolean;
@@ -30,10 +31,10 @@ const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Da
  * what is coming. Categories filter by color.
  */
 export function TaskPanel(props: Props) {
-  const {items, palette, view, category, busy, drag} = props;
+  const {items, palette, categoryLabels, view, category, busy, drag} = props;
   const [showDone, setShowDone] = useState(false);
   const now = today();
-  const inCategory = (x: Item) => !category || categoryName(x.category) === category;
+  const inCategory = (x: Item) => !category || categoryKey(x.category, palette) === category;
 
   // Lists depend only on the records and the day, not on drags or other screen state.
   const {late, todayAll, anytime, upcoming, scores} = useMemo(() => {
@@ -50,7 +51,8 @@ export function TaskPanel(props: Props) {
   const pool = view === 'backlog' ? late : view === 'upcoming' ? upcoming : todayAll.filter(x => !x.done).sort(byTime);
   const shown = pool.filter(inCategory);
   const doneToday = todayAll.filter(x => x.done && inCategory(x));
-  const present = Object.keys(categories).filter(c => [...late, ...todayAll, ...upcoming, ...anytime].some(x => categoryName(x.category) === c));
+  const used = new Set([...late, ...todayAll, ...upcoming, ...anytime].map(x => categoryKey(x.category, palette)));
+  const present = Object.keys(palette).filter(c => used.has(c) || c === category);
 
   function row(x: Item) {
     const score = scores.get(x.id) ?? urgency(x, now);
@@ -64,7 +66,7 @@ export function TaskPanel(props: Props) {
         <button type="button" className="task-title" aria-label={`${x.title} 수정`} onClick={() => props.onOpen(x)}>
           <span className="task-name">{x.title}</span>
           <span className="task-meta">
-            {meta}<CategoryTag item={x} /><Flags item={x} />
+            {meta}<CategoryTag item={x} labels={categoryLabels} /><Flags item={x} />
             {view === 'backlog' && <span className={`urgency u-${urgencyLabel(score)}`}>{urgencyLabel(score)}</span>}
           </span>
         </button>
@@ -95,12 +97,12 @@ export function TaskPanel(props: Props) {
           );
         })}
       </div>
-      {present.length > 1 && (
+      {(present.length > 1 || !!category) && (
         <div className="cat-filter" role="group" aria-label="분류">
           <button type="button" aria-pressed={!category} onClick={() => props.onCategory('')}>전체</button>
           {present.map(c => (
             <button type="button" key={c} aria-pressed={category === c} onClick={() => props.onCategory(category === c ? '' : c)}>
-              <i style={{background: palette[c] ?? (categories as CategoryColors)[c]}} aria-hidden="true" />{c}
+              <i style={{background: palette[c]}} aria-hidden="true" />{categoryLabel(c, categoryLabels)}
             </button>
           ))}
         </div>

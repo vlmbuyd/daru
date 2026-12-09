@@ -1,5 +1,6 @@
 import {useEffect, useSyncExternalStore, useState} from 'react';
 import type {Choice, Option} from './agent';
+import {rememberUndo} from './undo';
 
 /**
  * The model the chat talks to. One choice for every window: picking a model in the
@@ -24,6 +25,16 @@ function read(): Choice {
 }
 
 export function setChoice(choice: Choice) {
+  const previous = read();
+  if (optionKey(previous) === optionKey(choice)) return;
+  storeChoice(choice);
+  rememberUndo(() => {
+    if (optionKey(read()) !== optionKey(choice)) return 'stale';
+    storeChoice(previous);
+  });
+}
+
+function storeChoice(choice: Choice) {
   cache = {provider: choice.provider, model: choice.model};
   try {
     const value = JSON.stringify(cache);

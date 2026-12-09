@@ -1,0 +1,199 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {blank, categories, categoryKey, colorOf, isCustomCategory, today, type Item} from '../src/domain';
+import {defaultPrefs, loadPrefs, savePrefs} from '../src/prefs';
+import {planInput} from '../src/commands';
+import {runAgent} from '../src/agent';
+import {classify} from '../src/rules';
+import {toneStyle} from '../src/components/cards';
+
+const dom = new JSDOM('<!DOCTYPE html><body></body>', {url: 'https://categories.invalid', pretendToBeVisual: true});
+Object.assign(globalThis, {
+  window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, localStorage: dom.window.localStorage,
+  requestAnimationFrame: dom.window.requestAnimationFrame, cancelAnimationFrame: dom.window.cancelAnimationFrame,
+  Event: dom.window.Event, StorageEvent: dom.window.StorageEvent,
+});
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+const React = await import('react');
+const {render, cleanup, fireEvent, waitFor, within} = await import('@testing-library/react');
+const {App} = await import('../src/App');
+const {TodayWindow} = await import('../src/components/Popups');
+const prefs = 'daru.preview.prefs.v1', records = 'daru.preview.records.v1';
+const date = today();
+
+test('migrate the old meal color once, keep deliberate custom colors and soften daily entries', () => {
+  localStorage.clear();
+  localStorage.setItem(prefs, JSON.stringify({palette: {'생활·식사': '#D59C66', 공부: '#135790'}}));
+  const migrated = loadPrefs();
+  assert.equal(migrated.palette['생활·식사'], categories['생활·식사']);
+  assert.equal(migrated.palette.공부, '#135790');
+  migrated.palette['생활·식사'] = '#D59C66';
+  assert.equal(savePrefs(migrated), true);
+  assert.equal(loadPrefs().palette['생활·식사'], '#D59C66');
+  const base = {...blank(date), category: '공부'};
+  assert.notDeepEqual(toneStyle(base, migrated.palette), toneStyle({...base, routine: true}, migrated.palette));
+  assert.equal(colorOf({...base, color: '#85aacc'}, migrated.palette), '#85aacc');
+  assert.equal(colorOf({...base, category: '생활'}, migrated.palette), '#D59C66');
+});
+
+test('failed preference writes keep the chosen hashtag usable without replacing the saved preferences', () => {
+  localStorage.clear();
+  const before = defaultPrefs();
+  savePrefs(before);
+  const storage = globalThis.localStorage;
+  try {
+    Object.assign(globalThis, {localStorage: {setItem: () => { throw new Error('quota'); }}});
+    assert.equal(savePrefs({...before, categoryLabels: {공부: '예습'}}), false);
+    const plan = planInput([], '오늘 복습 #예습');
+    assert.ok(plan.type === 'drafts');
+    assert.equal(plan.drafts[0].item.category, '공부');
+  } finally {
+    Object.assign(globalThis, {localStorage: storage});
+    assert.deepEqual(loadPrefs(), before);
+    savePrefs(before);
+  }
+});
+
+test('the separate today window follows palette changes from the main window', async () => {
+  localStorage.clear();
+  localStorage.setItem(records, JSON.stringify([{...blank(date, '14:00'), title: '원고 검토', category: '프로젝트'}]));
+  const current = defaultPrefs();
+  savePrefs(current);
+  const ui = render(React.createElement(TodayWindow));
+  try {
+    const button = await ui.findByRole('button', {name: '원고 검토 다루에서 열기'});
+    const row = button.closest('li')!;
+    assert.equal(row.style.getPropertyValue('--c'), categories.프로젝트);
+    savePrefs({...current, palette: {...current.palette, 프로젝트: '#678910'}});
+    fireEvent(window, new StorageEvent('storage', {key: prefs}));
+    assert.equal(row.style.getPropertyValue('--c'), '#678910');
+  } finally { cleanup(); }
+});
+
+test('subscription models use the exact display names offered in this turn, never a deleted or invented category', async () => {
+  localStorage.clear();
+  const key = 'custom:' + crypto.randomUUID();
+  const custom = {...defaultPrefs(), palette: {...categories, [key]: '#286788'}, categoryLabels: {공부: '개인 공부', [key]: '독서'}};
+  savePrefs(custom);
+  const item = {...blank(date), title: '가상독서모임 발표', category: key};
+  const items = [item, {...item, id: crypto.randomUUID(), title: '가상독서모임 준비'}];
+  assert.equal(classify('가상독서모임', items), key);
+  let replyCategory = '개인 공부', removeBeforeReply = false;
+  const requests: string[] = [];
+  window.daru = {askAgent: async (_provider: string, messages: {content: string}[]) => {
+    requests.push(messages.at(-1)!.content);
+    if (removeBeforeReply) savePrefs(defaultPrefs());
+    return JSON.stringify({message: '분류 변경', actions: [{op: 'update', id: item.id, fields: {category: replyCategory}}]});
+  }} as unknown as NonNullable<Window['daru']>;
+  const ask = (provider: 'chatgpt' | 'claude') => runAgent('분류 변경', items, {provider, model: 'test'}, []);
+  try {
+    const renamed = await ask('chatgpt');
+    assert.equal(renamed.next?.[0].category, '공부');
+    assert.match(renamed.changes![0], /개인 공부/);
+    const request = JSON.parse(requests[0]);
+    assert.equal(request.records[0].category, '독서');
+    assert.ok(request.category_options.includes('개인 공부'));
+    assert.ok(request.category_options.includes('독서'));
+    assert.ok(!requests[0].includes(key));
+    replyCategory = '독서';
+    assert.equal((await ask('claude')).next?.[0].category, key);
+    for (const invalid of ['공부', '없는 분류', key, 'constructor']) {
+      replyCategory = invalid;
+      assert.equal((await ask('chatgpt')).next, undefined);
+    }
+    replyCategory = '독서';
+    removeBeforeReply = true;
+    assert.equal((await ask('claude')).next, undefined);
+    assert.notEqual(classify('가상독서모임', items), key);
+  } finally {
+    delete window.daru;
+    savePrefs(defaultPrefs());
+  }
+});
+
+test('editing and deleting categories updates the schedule, month, statistics, filters and chat after restart', async () => {
+  localStorage.clear();
+  const item: Item = {...blank(date, '15:00'), kind: 'task', title: '복습', category: '공부', done: true, monthly: true};
+  const extra: Item = {...blank(date), title: '새 메모 정리', category: '프로젝트'};
+  localStorage.setItem(records, JSON.stringify([item, extra]));
+  savePrefs({...defaultPrefs(), panelOpen: true, sound: false});
+  let ui = render(React.createElement(App));
+  const click = (name: string) => fireEvent.click(ui.getByRole('button', {name}));
+  const change = (label: string, value: string) => fireEvent.change(ui.getByLabelText(label), {target: {value}});
+  const card = (selector = '.ev') => ui.container.querySelector<HTMLElement>(selector + '[data-item-id="' + item.id + '"]');
+  const ready = () => waitFor(() => assert.ok(card()));
+  const color = (selector?: string) => card(selector)?.style.getPropertyValue('--c-bd');
+  const assigned = () => (JSON.parse(localStorage.getItem(records)!) as Item[]).find(x => x.id === item.id)!;
+  const checkChat = (tag: string, key: string) => {
+    const plan = planInput([], '오늘 15시 강의 #' + tag);
+    assert.ok(plan.type === 'drafts');
+    assert.equal(plan.drafts[0].item.category, key);
+    assert.equal(plan.drafts[0].item.title, '강의');
+  };
+  try {
+    await ready();
+    click('설정');
+    click('공부 분류 수정');
+    change('분류 이름', '개인 공부');
+    change('공부 색', '#123456');
+    change('공부 색', '#654321');
+    assert.equal(loadPrefs().palette.공부, categories.공부, 'color picker previews are not history entries');
+    click('저장');
+    assert.equal(loadPrefs().palette.공부, '#654321');
+    assert.equal(assigned().category, '공부');
+    checkChat('개인공부', '공부');
+    click('분류 추가');
+    change('분류 이름', '개인공부');
+    assert.match(ui.getByRole('alert').textContent!, /이미/);
+    change('분류 이름', '독서');
+    change('새 분류 색', '#123456');
+    click('저장');
+    const key = Object.keys(loadPrefs().palette).find(isCustomCategory)!;
+    assert.ok(key);
+    checkChat('독서', key);
+    click('일정');
+    await ready();
+    assert.equal(color(), '#654321');
+    const filters = within(ui.getByRole('complementary', {name: '할 일 패널'}));
+    assert.ok(filters.getByRole('button', {name: '개인 공부'}));
+    change('보기', 'month');
+    assert.equal(color('.m-entry'), '#654321');
+    fireEvent.click(card('.m-entry')!.querySelector<HTMLButtonElement>('button[aria-label="복습 수정"]')!);
+    const editor = within(ui.getByRole('dialog'));
+    assert.equal(editor.getByRole('radio', {name: '개인 공부'}).getAttribute('aria-checked'), 'true');
+    fireEvent.click(editor.getByRole('radio', {name: '독서'}));
+    fireEvent.click(editor.getByRole('button', {name: '더보기'}));
+    fireEvent.change(editor.getByLabelText('이 항목 색'), {target: {value: '#aabbcc'}});
+    assert.ok(editor.getByText(/따로 지정한 색을 써요/));
+    fireEvent.click(editor.getByRole('button', {name: '분류 색으로'}));
+    fireEvent.click(editor.getByRole('button', {name: '저장'}));
+    await waitFor(() => assert.equal(assigned().category, key));
+    assert.equal(color('.m-entry'), '#123456');
+    cleanup();
+    ui = render(React.createElement(App));
+    await ready();
+    assert.equal(color(), '#123456');
+    click('통계');
+    const legend = () => ui.container.querySelector('.st-legend')!;
+    assert.equal(legend().textContent, '독서');
+    assert.equal(legend().querySelector('i')!.style.background, 'rgb(18, 52, 86)');
+    click('설정');
+    click('독서 분류 수정');
+    change('분류 이름', '책 읽기');
+    click('저장');
+    assert.equal(loadPrefs().categoryLabels[key], '책 읽기');
+    click('책 읽기 분류 수정');
+    click('분류 삭제');
+    assert.match(ui.getByRole('group', {name: '분류 삭제 확인'}).textContent!, /1개/);
+    click('분류 삭제');
+    assert.equal(categoryKey(assigned().category, loadPrefs().palette), '미분류');
+    assert.equal(assigned().title, item.title);
+    click('통계');
+    assert.equal(legend().textContent, '미분류');
+    fireEvent.keyDown(document.body, {key: 'z', code: 'KeyZ', ctrlKey: true});
+    await waitFor(() => assert.equal(legend().textContent, '책 읽기'));
+  } finally {
+    cleanup();
+  }
+});

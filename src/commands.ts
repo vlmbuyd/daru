@@ -1,5 +1,6 @@
 import {parse, overlaps, validate, today, type Item} from './domain';
 import {classify} from './rules';
+import {inputCategoryLabels} from './prefs';
 
 export type QuickResult = {items: Item[]; reply: string; changed: boolean};
 
@@ -26,7 +27,7 @@ export function quickCommand(items: Item[], text: string): QuickResult {
     validate(next);
     return {items: next, reply: done ? '완료 상태를 저장했어요.' : '제목을 수정했어요.', changed: true};
   }
-  const parsed = parse(input);
+  const parsed = parse(input, today(), input.includes('#') ? inputCategoryLabels() : {});
   if (parsed.warnings.length) return unchanged(parsed.warnings[0] + ' 명확한 날짜·시간으로 다시 입력해 주세요.');
   if (overlaps(parsed.item, items)) return unchanged('같은 시간의 일정이 있어요. 다른 시간으로 입력하거나 시간표에서 확인해 주세요.');
   const next = [...items, parsed.item];
@@ -61,9 +62,10 @@ export function planInput(items: Item[], text: string, base = today()): Plan {
   const input = text.trim();
   if (!input.includes('\n') && COMMAND.test(input)) return {type: 'command', result: quickCommand(items, input)};
   const lines = input.split(/\n+/).map(line => line.trim()).filter(Boolean);
+  const labels = input.includes('#') ? inputCategoryLabels() : {};
   const drafts: Draft[] = [];
   for (const [index, line] of lines.entries()) {
-    const {item, warnings, timeChoices} = parse(line, base);
+    const {item, warnings, timeChoices} = parse(line, base, labels);
     item.source = line;
     if (!item.category) item.category = classify(item.title, items);
     const draft: Draft = {key: `${index}-${item.id}`, line, item, warnings: [...warnings], timeChoices};

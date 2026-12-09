@@ -1,16 +1,18 @@
 import {useImeEnter} from '../useImeEnter';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  categories, categoryName, clock, colorOf, inMonthView, isSleepSlice, minutes, overlaps, today, validate,
-  type CategoryColors, type Item,
+  addDays, categoryKey, categoryLabel, clock, colorOf, inMonthView, isSleepSlice, minutes, overlaps, splitAtMidnight, today, validate,
+  type CategoryColors, type CategoryLabels, type Item,
 } from '../domain';
 import {Icon} from './Icon';
+import {isDailyPlan} from '../daily';
 
 type Props = {
   draft: Item;
   isNew: boolean;
   items: Item[];
   palette: CategoryColors;
+  categoryLabels: CategoryLabels;
   warnings: string[];
   busy: boolean;
   onSave: (item: Item) => void;
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** Edit dialog: title, when, category and importance up front; the rest behind 더보기. */
-export function Editor({draft: initial, isNew, items, palette, warnings: initialWarnings, busy, onSave, onDelete, onClose}: Props) {
+export function Editor({draft: initial, isNew, items, palette, categoryLabels, warnings: initialWarnings, busy, onSave, onDelete, onClose}: Props) {
   const [draft, setDraft] = useState(initial);
   const [warnings, setWarnings] = useState(initialWarnings);
   const [details, setDetails] = useState(false);
@@ -42,15 +44,21 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
     if (key === 'date' || key === 'time') setWarnings([]);
   };
 
-  const conflict = overlaps(draft, items);
   const start = draft.time ? minutes(draft.time) : 0;
-  const end = draft.time ? clock(Math.min(1440, start + draft.duration)) : '';
+  const overnight = !!draft.time && start + draft.duration > 1440;
+  const end = draft.time ? clock((start + draft.duration) % 1440) : '';
+  let conflict = overlaps(draft, items);
+  if (isNew && overnight && draft.date) {
+    const tomorrow = {...draft, date: addDays(draft.date, 1), time: '00:00', duration: start + draft.duration - 1440};
+    conflict ||= overlaps(tomorrow, items.filter(x => !isDailyPlan(x)));
+  }
   const color = colorOf(draft, palette);
 
   function setEnd(value: string) {
     if (!draft.time || !value) return;
     let span = (value === '00:00' ? 1440 : minutes(value)) - start;
     if (span <= 0) span += 1440;
+    setError('');
     setDraft(d => ({...d, duration: Math.min(1440, Math.max(isSleepSlice({...d, duration: span}) ? 1 : 15, span))}));
   }
 
@@ -58,8 +66,8 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
     e.preventDefault();
     const next = {...draft, title: draft.title.trim()};
     if (next.time && !next.date) { setError('시간이 있으면 날짜도 골라 주세요.'); setDetails(true); return; }
-    if (minutes(next.time || '00:00') + next.duration > 1440 && next.time) { setError('다음 날로 넘어가는 일정은 아직 저장할 수 없어요. 종료 시간을 조정해 주세요.'); setDetails(true); return; }
-    try { validate([next]); } catch (err) { setError((err as Error).message); return; }
+    if (!isNew && overnight) { setError('기존 일정은 자정까지만 수정할 수 있어요. 자정 이후는 새 일정으로 추가해 주세요.'); return; }
+    try { validate(isNew ? splitAtMidnight(next, next.id + '-next') : [next]); } catch (err) { setError((err as Error).message); return; }
     onSave(next);
   }
 
@@ -78,7 +86,7 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
     setLeaving(true);
     window.setTimeout(onClose, reduced ? 0 : 150);
   };
-  const category = categoryName(draft.category);
+  const category = categoryKey(draft.category, palette);
 
   return (
     <div className={`backdrop${leaving ? ' is-leaving' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) leave(); }}>
@@ -116,20 +124,26 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
                 <input type="time" step={60} aria-label="시작" value={draft.time} onChange={e => set('time', e.target.value)} /></label>
               <span className="muted" aria-hidden="true">–</span>
               <label className="ed-pill"><span className="sr-only">종료</span>
-                <input type="time" step={60} aria-label="종료" value={end === '24:00' ? '00:00' : end} onChange={e => setEnd(e.target.value)} /></label>
+                <input type="time" step={60} aria-label="종료" value={end} onChange={e => setEnd(e.target.value)} /></label>
               <button type="button" className="link" onClick={() => set('time', '')}>시간 빼기</button>
             </> : <button type="button" className="ghost small" onClick={() => set('time', '09:00')}>+ 시간 정하기</button>)}
             {!draft.date && <span className="muted">날짜 없이 언제든</span>}
           </div>
 
           <div className="ed-cats" role="radiogroup" aria-label="분류">
-            {Object.keys(categories).map(c => (
-              <button type="button" role="radio" key={c} aria-checked={category === c} style={{'--c': palette[c] ?? (categories as CategoryColors)[c]} as React.CSSProperties}
-                onClick={() => setDraft(d => ({...d, category: c === '미분류' ? undefined : c, color: undefined}))}>
-                <i aria-hidden="true" />{c}
+            {Object.keys(palette).map(c => (
+              <button type="button" role="radio" key={c} aria-checked={category === c} style={{'--c': palette[c]} as React.CSSProperties}
+                onClick={() => setDraft(d => ({...d, category: c, color: undefined}))}>
+                <i aria-hidden="true" />{categoryLabel(c, categoryLabels)}
               </button>
             ))}
           </div>
+
+          {draft.color && <div className="ed-color-override">
+            <i style={{background: draft.color}} aria-hidden="true" />
+            <span>이 항목에는 따로 지정한 색을 써요.</span>
+            <button type="button" className="link" onClick={() => set('color', undefined)}>분류 색으로</button>
+          </div>}
 
           <div className="ed-flags">
             <button type="button" aria-pressed={draft.priority === '높음'} onClick={() => set('priority', draft.priority === '높음' ? '보통' : '높음')}>중요</button>
@@ -156,7 +170,6 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
               <label>이 항목 색
                 <span className="color-row">
                   <input type="color" value={color} onChange={e => set('color', e.target.value)} />
-                  {draft.color && <button type="button" className="link" onClick={() => set('color', undefined)}>분류 색으로</button>}
                 </span>
               </label>
               <div className="study">
@@ -177,6 +190,7 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
             </div>
           )}
 
+          {overnight && isNew && <p className="notice-box">다음 날 {end}까지예요. 자정을 기준으로 두 일정으로 나눠 저장해요.</p>}
           {(warnings.length > 0 || conflict || error) && (
             <div className="notice-box" role="alert">
               {warnings.map(w => <p key={w}>{w}</p>)}

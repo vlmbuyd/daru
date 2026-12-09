@@ -1,30 +1,32 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  addDays, blank, inMonthView, datesTitle, nowMinutes, validate, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
+  addDays, blank, splitAtMidnight, inMonthView, datesTitle, nowMinutes, endTime, mondayOf, modeLabels, overlaps, parse, rangeTitle, shiftAnchor, shortDate, today, visibleDates,
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
 import {greeting, organizeAll, routineMessage} from './agent';
 import {displayName, dueSlot, refreshMemory, shouldRelearn, type Routine} from './profile';
-import {useRecords} from './useRecords';
+import {useRecords, type SaveOptions} from './useRecords';
+import {rememberUndo, useUndoKeys} from './undo';
 import {useProfile} from './useProfile';
 import {RoutinesView} from './components/RoutinesView';
 import {allChatEntries, loadChat, pushChat} from './chatStore';
-import {dailyItems, hasSleepRecord, isDaily, isDailyPlan, skipDaily, SLEEP_CHECK} from './daily';
+import {dailyItems, hasSleepRecord, isDaily, skipDaily, SLEEP_CHECK} from './daily';
 import {reminder} from './reminders';
 import {NameField} from './components/NameField';
-import {CalendarSide, ChatSchedule} from './components/CalendarTools';
+import {CalendarSide, ChatSchedule, useCompactCalendar} from './components/CalendarTools';
 import {playDone} from './sound';
 import {storage, type ModelStatus} from './storage';
-import {loadPrefs, savePrefs, HOUR_MAX, HOUR_MIN, type Prefs} from './prefs';
+import {loadPrefs, savePrefs, HOUR_MAX, type Prefs} from './prefs';
 import {makeScale} from './timeline';
 import {useDrag} from './useDrag';
 import {slideIn, useSwipe} from './swipe';
 import {Icon} from './components/Icon';
-import {Timeline} from './components/Timeline';
+import {FoldEndSelect, Timeline} from './components/Timeline';
 import {MonthView} from './components/MonthView';
 import {YearView} from './components/YearView';
 import {TaskPanel} from './components/TaskPanel';
+import {ChatBrief} from './components/ChatBrief';
 import {ChatPanel} from './components/AgentChat';
 import {DayNotes} from './components/DayNotes';
 import {Editor} from './components/Editor';
@@ -52,7 +54,7 @@ export function App() {
   const [section, setSection] = useState<Section>('calendar');
   const [mode, setModeState] = useState<CalendarMode>('5day');
   const [anchor, setAnchor] = useState(today());
-  const {items, ref: itemsRef, ready, loaded, replaceRecords, reload, status} = useRecords();
+  const {items, ref: itemsRef, ready, loaded, change, status} = useRecords();
   // Saving no longer locks the screen; kept for components that take a busy flag.
   const busy = false;
   const [toast, setToast] = useState<Toast | null>(null);
@@ -65,7 +67,7 @@ export function App() {
   const [scheduleOpen, setScheduleOpen] = useState(() => window.innerWidth >= 960);
   const [chatDate, setChatDate] = useState(today());
   const [chatWeek, setChatWeek] = useState(false);
-  const [miniOpen, setMiniOpen] = useState(false);
+  const [miniOverlayOpen, setMiniOverlayOpen] = useState(false);
   const [minute, setMinute] = useState(() => nowMinutes());
   const [day, setDay] = useState(today);
   useEffect(() => {
@@ -74,7 +76,7 @@ export function App() {
     window.addEventListener('focus', refresh);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
   }, []);
-  const headline = useMemo(() => reminder(items, day, minute), [items, day, minute]);
+
   const [chatOpen, setChatOpen] = useState(false);
   const [chatFocus, setChatFocus] = useState(0);
   const [chatRequest, setChatRequest] = useState<{text: string; n: number}>();
@@ -91,14 +93,36 @@ export function App() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelMessage, setModelMessage] = useState('');
 
-  const setPref = (patch: Partial<Prefs>) => setPrefs(p => ({...p, ...patch}));
-  const toggleFold = () => setPrefs(p => ({...p, folded: !p.folded}));
-  useEffect(() => savePrefs(prefs), [prefs]);
+  const prefsRef = useRef(prefs);
+  const lastPinch = useRef<{prefs: Prefs; time: number} | null>(null);
+  function setPref(patch: Partial<Prefs>, pinch = false) {
+    const before = prefsRef.current;
+    const keys = (Object.keys(patch) as (keyof Prefs)[]).filter(k => before[k] !== patch[k]);
+    if (!keys.length) return;
+    const previous = Object.fromEntries(keys.map(k => [k, before[k]]));
+    prefsRef.current = {...before, ...patch};
+    setPrefs(prefsRef.current);
+    // Chromium sends a stream of wheel events for one pinch. Undo it as one gesture.
+    const last = lastPinch.current, time = performance.now();
+    lastPinch.current = pinch ? {prefs: prefsRef.current, time} : null;
+    if (pinch && last?.prefs === before && time - last.time < 280) return;
+    rememberUndo(() => {
+      prefsRef.current = {...prefsRef.current, ...previous};
+      setPrefs(prefsRef.current);
+    });
+  }
+  const toggleFold = () => setPref({folded: !prefsRef.current.folded});
+  const setFoldEnd = (foldEnd: number) => setPref({foldEnd});
 
   // ---------------------------------------------------------------- records
   const showToast = useCallback((message: string, undo?: () => void, error = false) => {
     setToast({message, undo, error, id: Date.now()});
   }, []);
+
+  useUndoKeys((message, error) => showToast(message, undefined, error));
+  useEffect(() => {
+    if (savePrefs(prefs) === false) showToast('설정을 저장하지 못했어요. 앱을 닫으면 바꾼 설정이 사라져요.', undefined, true);
+  }, [prefs, showToast]);
 
   useEffect(() => {
     void storage.location().then(setLocation);
@@ -138,51 +162,26 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast, toastHeld, dismissToast]);
 
-  /**
-   * Shows the change at once and saves in the background (writes keep their order).
-   * Rules are checked first, so a rejected change never appears; if the disk write
-   * itself fails, the screen goes back to what is actually saved.
-   */
-  async function commit(next: Item[], message?: string, undo?: () => void) {
+  async function commit(next: Item[], message?: string, options?: SaveOptions) {
     if (!loaded.current) return false;
-    try { validate(next); }
-    catch (e) { showToast(`저장하지 못했어요 · ${(e as Error).message}`, undefined, true); return false; }
-    const before = itemsRef.current;
-    replaceRecords(next);
+    const {saved, undo} = change(next, options);
     if (message) showToast(message, undo);
     try {
-      await storage.write(next);
-      return true;
+      return await saved;
     } catch (e) {
-      if (itemsRef.current === next) {
-        replaceRecords(before);
-        void reload();
-      }
-      showToast(`저장하지 못했어요 · ${(e as Error).message}`, undefined, true);
+      showToast('저장하지 못했어요. ' + (e as Error).message, undefined, true);
       return false;
     }
   }
 
-  /** Undo that restores earlier versions and removes added records, keeping other later edits. */
-  const revert = (previous: Item[], added: string[] = []) => () => {
-    const current = itemsRef.current;
-    const map = new Map(previous.map(x => [x.id, x]));
-    const next = [
-      ...current.filter(x => !added.includes(x.id)).map(x => map.get(x.id) ?? x),
-      ...previous.filter(p => !current.some(x => x.id === p.id)),
-    ];
-    void commit(next, '되돌렸어요.');
-  };
-
   const replace = (next: Item) => itemsRef.current.some(x => x.id === next.id)
     ? itemsRef.current.map(x => x.id === next.id ? next : x)
     : isDaily(next) ? [...itemsRef.current, next] : itemsRef.current;
-  const undoItem = (x: Item) => isDailyPlan(x) ? revert([], [x.id]) : revert([x]);
 
   function toggleDone(x: Item) {
     const next = {...x, done: !x.done, updatedAt: new Date().toISOString()};
     if (next.done) playDone(prefs.sound);
-    void commit(replace(next), next.done ? `‘${x.title}’ 완료` : `‘${x.title}’ 완료 취소`, undoItem(x));
+    void commit(replace(next), next.done ? `‘${x.title}’ 완료` : `‘${x.title}’ 완료 취소`);
   }
 
   // The agent's own work: sort what has no category, and say hello once a day.
@@ -191,7 +190,7 @@ export function App() {
     if (!ready || !profileReady || organized.current) return;
     organized.current = true;
     const sorted = organizeAll(itemsRef.current);
-    if (sorted) void commit(sorted.next, `분류가 없던 ${sorted.previous.length}개를 자동으로 분류했어요.`, revert(sorted.previous));
+    if (sorted) void commit(sorted.next, `분류가 없던 ${sorted.previous.length}개를 자동으로 분류했어요.`);
     const day = today();
     let greeted = '';
     try { greeted = localStorage.getItem(GREETED) ?? ''; } catch {}
@@ -217,14 +216,14 @@ export function App() {
       moved.push(item);
     }
     if (!moved.length) return;
-    await commit(next, moved.length === 1 ? `‘${moved[0].title}’ 오늘로 옮겼어요.` : `${moved.length}개를 오늘로 옮겼어요.`, revert(list));
+    await commit(next, moved.length === 1 ? `‘${moved[0].title}’ 오늘로 옮겼어요.` : `${moved.length}개를 오늘로 옮겼어요.`);
   }
 
   // Memory and routines. Memory is relearned from the records once a day; routines are
   // scheduled by the Mac app (so they run while this window is closed) and by this page in the preview.
   useEffect(() => {
     if (!ready || !profileReady || !shouldRelearn(profileRef.current)) return;
-    void saveProfile(p => refreshMemory(p, itemsRef.current));
+    void saveProfile(p => refreshMemory(p, itemsRef.current), false);
   }, [ready, profileReady]);
 
   const sayRoutine = useCallback((r: Routine, key?: string) => {
@@ -254,7 +253,7 @@ export function App() {
       const due = profileRef.current.routines.map(r => ({r, at: dueSlot(r, now, clock)})).filter(x => x.at);
       if (!due.length) return;
       for (const {r, at} of due) sayRoutine(r, `${r.id}@${at}`);
-      void saveProfile(p => ({...p, routines: p.routines.map(x => { const hit = due.find(d => d.r.id === x.id); return hit ? {...x, lastRun: hit.at} : x; })}));
+      void saveProfile(p => ({...p, routines: p.routines.map(x => { const hit = due.find(d => d.r.id === x.id); return hit ? {...x, lastRun: hit.at} : x; })}), false);
     };
     tick();
     const timer = window.setInterval(tick, 30000);
@@ -268,17 +267,17 @@ export function App() {
       ...blank(date), kind: 'note' as const, title, category: classify(title, itemsRef.current),
       updatedAt: new Date(stamp + i).toISOString(), source: '하루 메모',
     }));
-    void commit([...itemsRef.current, ...notes], lines.length === 1 ? '메모했어요.' : `메모 ${lines.length}개를 적었어요.`, revert([], notes.map(n => n.id)));
+    void commit([...itemsRef.current, ...notes], lines.length === 1 ? '메모했어요.' : `메모 ${lines.length}개를 적었어요.`);
   }
 
   function noteToTask(note: Item) {
-    const parsed = parse(note.title, note.date || today()).item;
+    const parsed = parse(note.title, note.date || today(), prefs.categoryLabels).item;
     const task: Item = {
       ...note, kind: 'task', title: parsed.title || note.title, date: parsed.date || note.date,
       time: parsed.time && !overlaps({...note, time: parsed.time, duration: parsed.duration}, itemsRef.current) ? parsed.time : '',
       duration: parsed.time ? parsed.duration : note.duration, updatedAt: new Date().toISOString(),
     };
-    void commit(replace(task), `‘${task.title}’ 할 일로 바꿨어요.`, revert([note]));
+    void commit(replace(task), `‘${task.title}’ 할 일로 바꿨어요.`);
   }
 
   function describeMove(next: Item, before: Item) {
@@ -290,12 +289,14 @@ export function App() {
   }
 
   function moveCommit(next: Item, before: Item) {
-    void commit(replace(next), describeMove(next, before), undoItem(before));
+    void commit(replace(next), describeMove(next, before));
   }
 
   // ---------------------------------------------------------------- view
   const fold = useMemo(() => ({start: prefs.foldStart, end: prefs.foldEnd, folded: prefs.folded}), [prefs.foldStart, prefs.foldEnd, prefs.folded]);
-  const scale = useMemo(() => makeScale(prefs.hourHeight, fold), [prefs.hourHeight, fold]);
+  const [timelineHeight, setTimelineHeight] = useState(0);
+  const scale = useMemo(() => makeScale(prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight),
+    [prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight]);
   const drag = useDrag({scale, busy, onCommit: moveCommit});
   // While a swipe slides the timetable, `shift` days are added on top of the anchor.
   const [shift, setShift] = useState(0);
@@ -304,9 +305,9 @@ export function App() {
   const first = dates[0];
   const timelineItems = useMemo(() => {
     if (!isTimeline(mode) || !profileReady || !ready) return items;
-    const buffered = Array.from({length: dates.length + 4}, (_, i) => addDays(first, i - 2));
+    const buffered = Array.from({length: dates.length + (prefs.nextMorningOpen ? 5 : 4)}, (_, i) => addDays(first, i - 2));
     return dailyItems(items, profile, buffered, day);
-  }, [items, profile, ready, profileReady, mode, first, dates.length, day]);
+  }, [items, profile, ready, profileReady, mode, first, dates.length, day, prefs.nextMorningOpen]);
   const chatItems = useMemo(() => section === 'chat' && scheduleOpen
     ? dailyItems(items, profile, visibleDates(chatWeek ? 'week' : 'day', chatDate), day) : items,
     [items, profile, section, chatWeek, chatDate, day, scheduleOpen]);
@@ -330,7 +331,7 @@ export function App() {
     setJump(n => n + 1);
     setShift(0);
     setAnchor(date);
-    setMiniOpen(false);
+    setMiniOverlayOpen(false);
   }
 
   const paneRef = useRef<HTMLDivElement>(null);
@@ -439,7 +440,7 @@ export function App() {
       if (s.shortcut(e, true)) e.preventDefault();
     };
     const onPointer = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('.cal-side, .mini-toggle')) setMiniOpen(false);
+      if (!(e.target as HTMLElement).closest('.cal-side, .mini-toggle')) setMiniOverlayOpen(false);
       if (!(e.target as HTMLElement).closest('.options-wrap')) setOptionsOpen(false);
     };
     document.addEventListener('keydown', onKey);
@@ -469,8 +470,9 @@ export function App() {
     if (!editing) return;
     const before = itemsRef.current.find(x => x.id === next.id);
     const stamped = {...next, category: next.category ?? (editing.isNew ? classify(next.title, itemsRef.current) : undefined), updatedAt: new Date().toISOString()};
-    const list = before ? replace(stamped) : [...itemsRef.current, stamped];
-    if (await commit(list, before ? '저장했어요.' : `‘${next.title}’ 추가했어요.`, before ? revert([before]) : revert([], [next.id]))) {
+    const added = editing.isNew ? splitAtMidnight(stamped, crypto.randomUUID()) : [stamped];
+    const list = before ? replace(stamped) : [...itemsRef.current, ...added];
+    if (await commit(list, before ? '저장했어요.' : `‘${next.title}’ 추가했어요.`)) {
       closeEditor();
     }
   }
@@ -478,23 +480,35 @@ export function App() {
   async function deleteItem(x: Item) {
     const original = itemsRef.current.find(y => y.id === x.id);
     if (isDaily(x)) {
-      // Skipping is per occurrence, including the original slot of a moved item.
-      if (!await saveProfile(p => skipDaily(p, x))) { showToast('루틴을 변경하지 못했어요.', undefined, true); return; }
-      const restore = async () => {
-        if (original && !itemsRef.current.some(y => y.id === original.id) && !await commit([...itemsRef.current, original])) return;
-        if (!await saveProfile(p => skipDaily(p, x, false))) showToast('루틴을 복원하지 못했어요.', undefined, true);
-        else showToast('루틴을 복원했어요.');
-      };
-      if (original && !await commit(itemsRef.current.filter(y => y.id !== x.id))) {
-        await saveProfile(p => skipDaily(p, x, false));
+      // A materialized daily occurrence and its exception form one user action.
+      const index = itemsRef.current.findIndex(y => y.id === x.id);
+      if (!await saveProfile(p => skipDaily(p, x), false)) {
+        showToast('루틴을 변경하지 못했어요.', undefined, true);
         return;
       }
-      showToast(`‘${x.title}’ 일정을 이날만 삭제했어요.`, () => void restore());
+      if (original && !await commit(itemsRef.current.filter(y => y.id !== x.id), undefined, {skipHistory: true})) {
+        await saveProfile(p => skipDaily(p, x, false), false);
+        return;
+      }
+      const undo = rememberUndo(async () => {
+        if (!profileRef.current.daily.skipped.includes(x.id)) return 'stale';
+        if (original) {
+          const restored = [...itemsRef.current];
+          const current = restored.find(y => y.id === original.id);
+          if (current && JSON.stringify(current) !== JSON.stringify(original)) return 'stale';
+          if (!current) {
+            restored.splice(index, 0, original);
+            if (!await commit(restored, undefined, {skipHistory: true})) return false;
+          }
+        }
+        return saveProfile(p => skipDaily(p, x, false), false);
+      });
+      showToast('‘' + x.title + '’ 일정을 이날만 삭제했어요.', undo);
       closeEditor();
       return;
     }
     if (!original) return;
-    if (await commit(itemsRef.current.filter(y => y.id !== x.id), `‘${original.title}’ 삭제했어요.`, revert([original]))) closeEditor();
+    if (await commit(itemsRef.current.filter(y => y.id !== x.id), `‘${original.title}’ 삭제했어요.`)) closeEditor();
   }
 
   function createAt(date: string, time: string, duration = 60) {
@@ -503,7 +517,7 @@ export function App() {
 
   function logStudy(item: Item, date: string, amount: number) {
     const studyLog = {...item.studyLog, [date]: Math.min(1440, (item.studyLog?.[date] ?? 0) + amount)};
-    void commit(replace({...item, studyLog, updatedAt: new Date().toISOString()}), `${shortDate(date)} ‘${item.title}’ ${amount}분 기록했어요.`, revert([item]));
+    void commit(replace({...item, studyLog, updatedAt: new Date().toISOString()}), `${shortDate(date)} ‘${item.title}’ ${amount}분 기록했어요.`);
   }
 
   // ---------------------------------------------------------------- model connection
@@ -523,7 +537,7 @@ export function App() {
     try {
       const status = action === 'connect' ? await desktop.connectModel() : await desktop.disconnectModel(action === 'forget');
       setConnection(status);
-      if (status.connected) setModelMessage('로그인했어요. 채팅의 모델 목록에서 ChatGPT 모델을 고를 수 있어요.');
+      if (status.connected) setModelMessage('로그인했어요. ‘대화와 받아쓰기’에서 ChatGPT 모델을 선택하세요.');
       else if (status.remoteRevoked === false) setModelMessage('Mac에서 로그아웃했어요. ChatGPT 설정에서 다루의 접근 권한을 해제할 수 있어요.');
     } catch (error) {
       setModelMessage((error as Error).message);
@@ -552,6 +566,18 @@ export function App() {
   const ghost = drag.view?.source === 'panel' && !drag.view.item ? items.find(x => x.id === drag.view!.id) : undefined;
 
   const showMini = mode === '5day' || mode === 'week';
+  const compactMini = useCompactCalendar(calendarRef, section === 'calendar' && showMini);
+  const miniVisible = compactMini ? miniOverlayOpen : prefs.miniOpen;
+  useEffect(() => setMiniOverlayOpen(false), [compactMini, section, mode]);
+  function toggleMini(open: boolean) {
+    if (compactMini) setMiniOverlayOpen(open);
+    else setPref({miniOpen: open});
+    // Keep the keyboard on the corresponding control after the previous one unmounts.
+    window.requestAnimationFrame(() => {
+      if (document.activeElement === document.body) calendarRef.current?.querySelector<HTMLButtonElement>(
+        open ? '.mini-close' : '.mini-toggle')?.focus({preventScroll: true});
+    });
+  }
   function chooseSection(next: Section) {
     if (next === 'chat') {
       if (section === 'calendar') {
@@ -562,14 +588,14 @@ export function App() {
       setChatFocus(n => n + 1);
     }
     setChatOpen(false);
-    setMiniOpen(false);
+    setMiniOverlayOpen(false);
     setShift(0);
     setSection(next);
   }
-  async function saveChat(next: Item[]) {
+  async function saveChat(next: Item[], options?: SaveOptions) {
     const before = new Map(itemsRef.current.map(x => [x.id, x.updatedAt]));
     const changed = next.find(x => x.date && before.get(x.id) !== x.updatedAt);
-    const saved = await commit(next);
+    const saved = await commit(next, undefined, options);
     if (saved && changed) setChatDate(changed.sleepWakeDate ?? changed.date);
     return saved;
   }
@@ -577,8 +603,8 @@ export function App() {
 
   const header = (
     <header className="cal-head">
-      {showMini && <button type="button" aria-label="작은 달력 열기" className="icon-button mini-toggle" aria-expanded={miniOpen}
-        onClick={() => setMiniOpen(x => !x)}><Icon name="calendar" /></button>}
+      {showMini && !miniVisible && <button type="button" aria-label="작은 달력 열기" className="ghost small mini-toggle"
+        title="작은 달력 열기" onClick={() => toggleMini(true)}><Icon name="calendar" size={16} /><span>작은 달력</span></button>}
       <h1 className="cal-title" aria-live="polite">{title}</h1>
       <div className="cal-nav">
         <button type="button" className="icon-button" aria-label={`이전 ${unitLabel[mode]}`} onClick={() => navigate(-1)}><Icon name="left" /></button>
@@ -594,27 +620,27 @@ export function App() {
               <div className="options" role="group" aria-label="시간표 보기 설정"
                 onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOptionsOpen(false); } }}>
                 <div className="opt-row">
-                  <span>시간 칸</span>
-                  <button type="button" className="icon-button" aria-label="시간표 축소" disabled={prefs.hourHeight <= HOUR_MIN}
-                    onClick={() => setPref({hourHeight: Math.max(HOUR_MIN, prefs.hourHeight - 12)})}>−</button>
-                  <button type="button" className="icon-button" aria-label="시간표 확대" disabled={prefs.hourHeight >= HOUR_MAX}
-                    onClick={() => setPref({hourHeight: Math.min(HOUR_MAX, prefs.hourHeight + 12)})}>+</button>
+                  <span>시간 칸 높이</span>
+                  <button type="button" className="icon-button" aria-label="시간표 축소" disabled={scale.hourHeight <= scale.minHourHeight}
+                    onClick={() => setPref({hourHeight: Math.max(Math.floor(scale.minHourHeight), prefs.hourHeight - 12)})}>−</button>
+                  <button type="button" className="icon-button" aria-label="시간표 확대" disabled={scale.hourHeight >= HOUR_MAX}
+                    onClick={() => setPref({hourHeight: Math.min(HOUR_MAX, Math.round(scale.hourHeight + 12))})}>+</button>
                 </div>
                 <div className="opt-row">
                   <span>접을 시간</span>
-                  <select aria-label="접기 시작" value={prefs.foldStart}
-                    onChange={e => { const v = Number(e.target.value); setPref({foldStart: v, foldEnd: Math.max(v + 1, prefs.foldEnd)}); }}>
-                    {Array.from({length: 23}, (_, h) => <option key={h} value={h}>{h}시</option>)}
-                  </select>
-                  <span>–</span>
-                  <select aria-label="접기 끝" value={prefs.foldEnd} onChange={e => setPref({foldEnd: Number(e.target.value)})}>
-                    {Array.from({length: 24 - prefs.foldStart}, (_, i) => prefs.foldStart + i + 1).map(h => <option key={h} value={h}>{h}시</option>)}
-                  </select>
-                  <button type="button" className="ghost small" aria-pressed={prefs.folded} onClick={() => setPref({folded: !prefs.folded})}>
+                  <button type="button" className="ghost small" aria-pressed={prefs.folded} onClick={toggleFold}>
                     {prefs.folded ? '펼치기' : '접기'}
                   </button>
                 </div>
-                <p className="muted">트랙패드를 오므리거나 벌려도 시간 칸 높이가 바뀌어요.</p>
+                <div className="opt-range">
+                  <select aria-label="접기 시작" value={prefs.foldStart}
+                    onChange={e => { const v = Number(e.target.value); setPref({foldStart: v, foldEnd: Math.max(v + 1, prefs.foldEnd)}); }}>
+                    {Array.from({length: 24}, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                  </select>
+                  <span>–</span>
+                  <FoldEndSelect fold={fold} onChange={setFoldEnd} />
+                </div>
+                <p className="muted">트랙패드에서 두 손가락을 모으거나 벌려 시간 칸 높이를 조절하세요.</p>
               </div>
             )}
           </div>
@@ -636,9 +662,9 @@ export function App() {
     <div className={`app${panelVisible ? ' with-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       {status}
       <nav className="rail" aria-label="주요 메뉴">
-        {([['calendar', '일정', 'calendar'], ['chat', '채팅', 'chat'], ['stats', '통계', 'stats'], ['routines', '루틴', 'clock']] as const).map(([id, label, icon]) => (
+        {([['calendar', '일정', 'calendar'], ['chat', '다루', 'chat'], ['stats', '통계', 'stats'], ['routines', '루틴', 'clock']] as const).map(([id, label, icon]) => (
           <button type="button" key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} onClick={() => chooseSection(id)}>
-            <Icon name={icon} /><span>{label}</span>
+            {id === 'chat' ? <Mascot size={19} /> : <Icon name={icon} />}<span>{label}</span>
           </button>
         ))}
         {updateReady && (
@@ -676,20 +702,29 @@ export function App() {
             <div className="swipe-hint swipe-next" aria-hidden="true"><span /><Icon name="right" size={16} /></div>
             <div className="cal-pane" ref={paneRef} data-swipe-pane="">
             {isTimeline(mode) && (
-              <div className={mode === 'day' ? 'day-split' : 'timeline-wrap with-mini' + (miniOpen ? ' mini-open' : '')}>
-              {showMini && <CalendarSide dates={dates} items={items} palette={prefs.palette} onSelect={jumpTo} onMonth={openMonth} onOpen={x => openEditor(x)} />}
-              <Timeline dates={dates} buffer={2} items={timelineItems} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
+              <div className={mode === 'day' ? 'day-split' : 'timeline-wrap with-mini'}>
+              {showMini && miniVisible && <CalendarSide dates={dates} items={items} palette={prefs.palette}
+                overlay={compactMini} onClose={() => toggleMini(false)} onSelect={jumpTo} onMonth={openMonth}
+                onOpen={x => { setMiniOverlayOpen(false); openEditor(x); }} />}
+              <Timeline categoryLabels={prefs.categoryLabels} dates={dates} buffer={2} items={timelineItems} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
                 onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openDay}
-                onNudge={(next, before) => {
+                onNudge={(next, before, fromMorning) => {
                   moveCommit(next, before);
-                  window.requestAnimationFrame(() => window.requestAnimationFrame(() =>
-                    document.querySelector<HTMLElement>(`[data-item-id="${next.id}"] .ev-body`)?.focus({preventScroll: true})));
+                  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                    const selector = `[data-col-date] [data-item-id="${next.id}"]`;
+                    const preferred = fromMorning ? '[data-next-date]' : ':not([data-next-date])';
+                    const target = document.querySelector<HTMLElement>(`${selector}${preferred} .ev-body`)
+                      ?? document.querySelector<HTMLElement>(`${selector} .ev-body`);
+                    target?.focus({preventScroll: true});
+                  }));
                 }}
-                onToggleFold={toggleFold} onZoom={h => setPref({hourHeight: h})} />
+                onToggleFold={toggleFold} onFoldEnd={setFoldEnd} onMeasure={setTimelineHeight}
+                onToggleMorning={() => setPref({nextMorningOpen: !prefs.nextMorningOpen})}
+                onZoom={h => setPref({hourHeight: h}, true)} />
               {mode === 'day' && (
                 <DayNotes date={anchor} items={items} palette={prefs.palette} busy={busy}
                   onAdd={lines => addNotes(anchor, lines)} onToTask={noteToTask} onOpen={x => openEditor(x)}
-                  onRemove={x => void commit(itemsRef.current.filter(y => y.id !== x.id), '메모를 지웠어요.', revert([x]))}
+                  onRemove={x => void commit(itemsRef.current.filter(y => y.id !== x.id), '메모를 지웠어요.')}
                   onAsk={() => openChat(`${anchor} 하루 메모를 할 일로 정리하고, 그날 비어 있는 시간에 알맞게 배치해 줘`)} />
               )}
               </div>
@@ -701,34 +736,32 @@ export function App() {
             </div>
           </section>
           {panelVisible && (
-            <TaskPanel items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
+            <TaskPanel categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
               onView={panelView => setPref({panelView})} onCategory={panelCategory => setPref({panelCategory})} onClose={() => setPref({panelOpen: false})}
               onOpen={x => openEditor(x)} onToggleDone={toggleDone} onToToday={list => void toToday(list)} onAsk={text => openChat(text)} />
           )}
         </>}
         {section === 'chat' && <div className="chat-workspace">
+          <ChatBrief items={items} day={day} minute={minute} name={profile.name}
+            onOpen={x => openEditor(x)} onToggle={toggleDone}
+            onWeek={() => { setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }} />
           <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen} contextDate={scheduleOpen ? chatDate : undefined}
-            onToggleSchedule={() => setScheduleOpen(v => !v)} onClose={() => chooseSection('calendar')}
-            summary={<div className="chat-brief">
-              <Icon name="clock" size={15} />
-              <button type="button" title={headline?.text} onClick={() => {
-                setChatDate(headline?.first.date ?? today()); setChatWeek(!headline); setScheduleOpen(true);
-              }}>{displayName(profile.name)}{headline?.text ?? '이번 주에 남은 주요 일정이 없어요.'}</button>
-              <button className="ghost small" type="button" onClick={() => { setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }}>이번 주 일정</button>
-            </div>} />
+            onToggleSchedule={() => setScheduleOpen(v => !v)} onClose={() => chooseSection('calendar')} />
           {scheduleOpen && <ChatSchedule date={chatDate} week={chatWeek} onWeek={setChatWeek} onDate={setChatDate}
             items={chatItems} palette={prefs.palette} onOpen={x => openEditor(x)} onToggle={toggleDone}
             onCreate={d => createAt(d, '')} onCalendar={d => { chooseSection('calendar'); openDay(d); }}
             onClose={() => setScheduleOpen(false)} />}
         </div>}
-        {section === 'stats' && <StatsView items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
+        {section === 'stats' && <StatsView categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} busy={busy} onLog={logStudy} />}
         {section === 'routines' && <RoutinesView onRun={r => { sayRoutine(r); openChat(); }} />}
         {section === 'settings' && (
-          <SettingsView onSave={next => {
+          <SettingsView categoryLabels={prefs.categoryLabels} onSave={next => {
             if (items !== itemsRef.current) { showToast('일정이 변경됐어요. 다시 확인해 주세요.', undefined, true); return Promise.resolve(false); }
             return commit(next);
           }} items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
-            onPalette={palette => setPref({palette})} sound={prefs.sound} onSound={sound => setPref({sound})}
+            onPalette={(palette, categoryLabels) => setPref({
+              palette, categoryLabels, panelCategory: Object.hasOwn(palette, prefs.panelCategory) ? prefs.panelCategory : '',
+            })} sound={prefs.sound} onSound={sound => setPref({sound})}
             tab={settingsTab} onTab={setSettingsTab}
             model={{
               status: connection, busy: modelBusy, message: modelMessage,
@@ -775,7 +808,7 @@ export function App() {
       )}
 
       {editing && (
-        <Editor draft={editing.item} isNew={editing.isNew} items={dailyItems(items, profile, [editing.item.date])} palette={prefs.palette} warnings={editing.warnings} busy={busy}
+        <Editor categoryLabels={prefs.categoryLabels} draft={editing.item} isNew={editing.isNew} items={dailyItems(items, profile, editing.item.date ? [editing.item.date, addDays(editing.item.date, 1)] : [])} palette={prefs.palette} warnings={editing.warnings} busy={busy}
           onSave={next => void saveEditor(next)} onDelete={x => void deleteItem(x)} onClose={closeEditor} />
       )}
     </div>

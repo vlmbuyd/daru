@@ -1,18 +1,38 @@
-import React, {useMemo, useState} from 'react';
+import React, {useLayoutEffect, useMemo, useState} from 'react';
 import {
   addDays, colorOf, endTime, inMonthView, longDate, monthDates, monthShift, rangeTitle,
   shortDate, today, visibleDates, type CategoryColors, type Item,
 } from '../domain';
 import {byTime} from '../rules';
-import {isDailyPlan} from '../daily';
+import {isDailyPlan, routineIcon} from '../daily';
+import {RoutineIcon} from './RoutineIcon';
 import {Icon} from './Icon';
+
+// The available space also changes when the task list opens or closes.
+export function useCompactCalendar(ref: React.RefObject<HTMLElement | null>, active: boolean) {
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const calendar = ref.current;
+    if (!active || !calendar) return;
+    const measure = () => setCompact((calendar.clientWidth || window.innerWidth) <= 855);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(calendar);
+    return () => observer.disconnect();
+  }, [ref, active]);
+  return compact;
+}
 
 type MiniProps = {
   dates: string[]; items: Item[]; palette: CategoryColors;
   onSelect: (date: string) => void; onMonth?: (month: string) => void;
 };
 
-export function MiniCalendar({dates, items, palette, onSelect, onMonth}: MiniProps) {
+export function MiniCalendar({dates, items, palette, onSelect, onMonth, children}: React.PropsWithChildren<MiniProps>) {
   const base = dates[Math.floor(dates.length / 2)].slice(0, 7);
   const [browse, setBrowse] = useState({for: '', month: ''});
   const month = browse.for === dates[0] ? browse.month : base;
@@ -34,6 +54,7 @@ export function MiniCalendar({dates, items, palette, onSelect, onMonth}: MiniPro
       {onMonth ? <button type="button" title="월간 보기" onClick={() => onMonth(month)}>{title}</button> : <strong>{title}</strong>}
       <button type="button" className="icon-button" aria-label="작은 달력 이전 달" onClick={() => shift(-1)}><Icon name="left" size={14} /></button>
       <button type="button" className="icon-button" aria-label="작은 달력 다음 달" onClick={() => shift(1)}><Icon name="right" size={14} /></button>
+      {children}
     </div>
     <div className="mini-grid">
       {Array.from('일월화수목금토').map(d => <span key={d}>{d}</span>)}
@@ -51,11 +72,18 @@ export function MiniCalendar({dates, items, palette, onSelect, onMonth}: MiniPro
   </div>;
 }
 
-export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void}) {
-  const {items, dates, palette} = props;
+export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void; overlay: boolean; onClose: () => void}) {
+  const {items, dates, palette, overlay, onClose} = props;
   const rows = items.filter(x => dates.includes(x.date) && inMonthView(x)).sort(byTime);
-  return <aside className="cal-side" aria-label="날짜와 주요 일정">
-    <MiniCalendar {...props} />
+  const closeLabel = overlay ? '작은 달력 닫기' : '작은 달력 접기';
+  return <aside className={overlay ? 'cal-side mini-overlay' : 'cal-side'} aria-label="날짜와 주요 일정"
+    onKeyDown={e => {
+      if (overlay && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+    }}>
+    <MiniCalendar {...props}>
+      <button type="button" className="icon-button mini-close" aria-label={closeLabel} title={closeLabel} onClick={onClose}
+        autoFocus={overlay}><Icon name={overlay ? 'close' : 'panel'} size={16} /></button>
+    </MiniCalendar>
     {rows.length > 0 && <section className="mini-events"><h2>주요 일정</h2>
       {rows.map(x => <button key={x.id} type="button" className={x.done ? 'finished' : ''} onClick={() => props.onOpen(x)}>
         <i style={{background: colorOf(x, palette)}} /><span><small>{shortDate(x.date)} {x.time}</small>{x.title}</span>
@@ -70,20 +98,34 @@ type AgendaProps = {
   onCreate: (date: string) => void; onCalendar: (date: string) => void; onClose: () => void;
 };
 
+/** A recurring lunch with someone is still an appointment, even when routines are hidden. */
+function quietRoutine(item: Item) {
+  if (item.deadline || item.priority === '높음') return false;
+  if (routineIcon(item)) return true;
+  return !!item.routine && !inMonthView(item) && !/외식|식당|모임|약속|회식|식사|브런치|(?:와|과|랑|함께|같이)\s*(?:아침|점심|저녁|밥)/.test(item.title);
+}
+
 export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen, onToggle, onCreate, onCalendar, onClose}: AgendaProps) {
   const dates = week ? visibleDates('week', date) : [date];
   const [showRoutines, setShowRoutines] = useState(true);
-  const list = items.filter(x => dates.includes(x.date) && x.kind !== 'note' && (showRoutines || !x.routine)).sort(byTime);
+  const [showCalendar, setShowCalendar] = useState(true);
+  const list = items.filter(x => dates.includes(x.date) && x.kind !== 'note').sort(byTime)
+    .map(item => ({item, quiet: quietRoutine(item)}));
   const go = (dir: number) => onDate(addDays(date, dir * dates.length));
-  return <aside className="chat-schedule" aria-label="채팅 일정 패널">
+  const calendarLabel = showCalendar ? '달력 접기' : '달력 펼치기';
+  return <aside className="chat-schedule" aria-label="채팅 일정 패널" onKeyDown={e => {
+    if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+  }}>
     <header><h2>일정</h2>
       <div className="seg-group" role="group" aria-label="일정 범위">
         <button type="button" aria-pressed={!week} onClick={() => onWeek(false)}>하루</button>
         <button type="button" aria-pressed={week} onClick={() => onWeek(true)}>주간</button>
       </div>
+      <button type="button" className="icon-button" aria-label={calendarLabel} title={calendarLabel} aria-expanded={showCalendar}
+        onClick={() => setShowCalendar(v => !v)}><Icon name="calendar" size={16} /></button>
       <button type="button" className="icon-button" aria-label="일정 패널 닫기" onClick={onClose}><Icon name="close" size={16} /></button>
     </header>
-    <MiniCalendar dates={dates} items={items} palette={palette} onSelect={d => { onDate(d); onWeek(false); }} />
+    {showCalendar && <MiniCalendar dates={dates} items={items} palette={palette} onSelect={d => { onDate(d); onWeek(false); }} />}
     <div className="agenda-nav">
       <button className="icon-button" type="button" aria-label="이전 기간" onClick={() => go(-1)}><Icon name="left" size={15} /></button>
       <button className="ghost small" type="button" onClick={() => onDate(today())}>오늘</button>
@@ -92,20 +134,25 @@ export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen
     </div>
     <div className="agenda-scroll" key={dates[0] + week}>
       {dates.map(d => {
-        const rows = list.filter(x => x.date === d);
-        return <section key={d}>
+        const day = list.filter(({item}) => item.date === d);
+        const rows = showRoutines ? day : day.filter(({quiet}) => !quiet);
+        return <section key={d} aria-label={longDate(d)}>
           <div className="agenda-day"><button type="button" title="시간표 열기" onClick={() => onCalendar(d)}>{longDate(d)}</button>
             <button type="button" className="icon-button" aria-label={longDate(d) + ' 일정 추가'} onClick={() => onCreate(d)}><Icon name="plus" size={16} /></button>
           </div>
-          {!rows.length && <p className="muted">일정이 없어요.</p>}
-          {rows.map(x => <div key={x.id} className={'agenda-item' + (x.done ? ' finished' : '')}>
-            <input type="checkbox" aria-label={x.title + ' 완료'} checked={x.done} onChange={() => onToggle(x)} />
-            <button type="button" aria-label={x.title + ' 수정'} onClick={() => onOpen(x)}>
-              <span>{x.title}</span>
-              <small>{x.time ? x.time + '–' + endTime(x) : '종일'}{x.deadline && ' 마감'}{isDailyPlan(x) && ' 예정'}</small>
-            </button>
-            <i style={{background: colorOf(x, palette)}} />
-          </div>)}
+          {!rows.length && <p className="muted">{day.length ? '루틴 외에 잡힌 일정이 없어요.' : '일정이 없어요.'}</p>}
+          {rows.map(({item: x, quiet}) => {
+            const time = x.time ? x.time + '–' + endTime(x) : '종일';
+            const detail = time + (x.deadline ? ' 마감' : '') + (isDailyPlan(x) ? ' 예정' : '');
+            return <div key={x.id} className={`agenda-item${quiet ? ' is-routine' : ''}${x.done ? ' finished' : ''}`}>
+              <input type="checkbox" aria-label={x.title + ' 완료'} checked={x.done} onChange={() => onToggle(x)} />
+              <button type="button" aria-label={x.title + ' 수정'} aria-description={detail} title={x.title + ' · ' + detail} onClick={() => onOpen(x)}>
+                <span><RoutineIcon item={x} />{x.title}</span>
+                <small>{quiet ? time : detail}</small>
+              </button>
+              <i aria-hidden="true" style={{background: colorOf(x, palette)}} />
+            </div>;
+          })}
         </section>;
       })}
     </div>

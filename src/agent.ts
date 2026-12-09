@@ -3,12 +3,13 @@
  * typed plans by Daru's own rules; with ChatGPT or Claude it hands the request and
  * the relevant records to the model and applies what comes back, with an undo.
  */
-import {addDays, endTime, koreanTime, nowMinutes, overlaps, today, weekdayName, type Item} from './domain';
+import {addDays, categoryLabel, categoryName, endTime, koreanTime, nowMinutes, overlaps, today, weekdayName, type Item} from './domain';
+import {inputCategoryLabels} from './prefs';
 import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './commands';
-import {describeDraft, readSuggestion} from './modelActions';
+import {describeDraft, modelCategories, readSuggestion} from './modelActions';
 import {backlog, byTime, organize, plan, urgency, urgencyLabel} from './rules';
 import type {ChatEntry, Chip, Undo} from './chatStore';
-import {isDaily, sleepReply, SLEEP_CHECK, SLEEP_QUESTION} from './daily';
+import {isDaily, sleepReply, SKIP_SLEEP, SLEEP_CHECK, SLEEP_QUESTION} from './daily';
 import {reminder, weekText} from './reminders';
 import {profileForAgent, type Profile, type Routine} from './profile';
 
@@ -102,10 +103,11 @@ export function organizeAll(items: Item[]) {
   if (!changes.length) return undefined;
   const stamp = new Date().toISOString();
   const byId = new Map(changes.map(c => [c.item.id, c.category]));
+  const labels = inputCategoryLabels();
   return {
     next: items.map(x => byId.has(x.id) ? {...x, category: byId.get(x.id), updatedAt: stamp} : x),
     previous: changes.map(c => c.item),
-    lines: changes.slice(0, 8).map(c => `‘${c.item.title}’ → ${c.category}`),
+    lines: changes.slice(0, 8).map(c => `‘${c.item.title}’ → ${categoryLabel(c.category, labels)}`),
   };
 }
 
@@ -181,22 +183,24 @@ export function agentRecords(items: Item[], now = today()) {
 }
 
 function payloadFor(input: string, items: Item[], now: string, profile?: Profile, selected_date?: string) {
+  const labels = inputCategoryLabels();
+  const allowed = modelCategories(labels);
   const selected = selected_date ? items.filter(x => x.date === selected_date) : [];
   const records = [...new Set([...selected, ...agentRecords(items, now)])];
   const clock = nowMinutes();
   const stamp = `${now} ${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')} (${weekdayName(now)})`;
   const shape = (x: Item) => ({id: x.id, title: x.title, kind: x.kind, date: x.date, time: x.time, duration: x.duration, done: x.done,
-    deadline: x.deadline, routine: x.routine, monthly: x.monthly, category: x.category ?? '미분류', ...(x.priority === '높음' ? {priority: '높음'} : {}),
+    deadline: x.deadline, routine: x.routine, monthly: x.monthly, category: categoryLabel(categoryName(x.category), labels), ...(x.priority === '높음' ? {priority: '높음'} : {}),
     ...(x.date && x.date < now && !x.done && x.kind === 'task' ? {backlog: urgencyLabel(urgency(x, now))} : {})});
   let shared = records;
   const about = profile ? profileForAgent(profile) : {};
-  const build = () => JSON.stringify({request: input, now: stamp, selected_date, ...about, records: shared.map(shape)});
+  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], ...about, records: shared.map(shape)});
   let text = build();
   while (text.length > 26000 && shared.length > 10) {
     shared = shared.slice(0, Math.floor(shared.length * 0.8));
     text = build();
   }
-  return {text, shared};
+  return {text, shared, allowed};
 }
 
 /** Applies drafts unless something still needs the person; returns the reply parts. */
@@ -225,7 +229,7 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
     : {text: '삭제할 일정과 날짜를 확인해 주세요.', by: '다루', review};
   const desktop = window.daru;
   if (choice.provider !== 'local' && desktop) {
-    const {text, shared} = payloadFor(input, items, now, profile, contextDate);
+    const {text, shared, allowed} = payloadFor(input, items, now, profile, contextDate);
     const past = history.filter(e => !e.error && !e.proactive).slice(-8).map(e => ({
       role: e.role === 'user' ? 'user' as const : 'assistant' as const, content: e.text.slice(0, 2000),
     }));
@@ -236,7 +240,9 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
     try {
       const reply = await desktop.askAgent(choice.provider, [...past, {role: 'user', content: text}], choice.model, requestId);
       signal?.throwIfAborted();
-      const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (다루 채팅)`);
+      const current = modelCategories(inputCategoryLabels());
+      for (const [name, key] of allowed) if (current.get(name) !== key) allowed.delete(name);
+      const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (다루 채팅)`, allowed);
       if (!suggestion.drafts?.length) return {text: suggestion.text, by: label};
       if (suggestion.drafts.some(d => d.remove)) return reviewDelete(suggestion.drafts);
       const result = apply(items, suggestion.drafts);
@@ -251,7 +257,7 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   // Daru on its own.
   input = input.trim();
   const remember = input.match(REMEMBER)?.[1]?.trim();
-  if (remember) return {text: `기억할게요. 설정 > 다루가 기억하는 나에서 보고 고칠 수 있어요.\n· ${remember}`, by: '다루', remember};
+  if (remember) return {text: `기억할게요. 설정 → 기억에서 확인하고 수정할 수 있어요.\n· ${remember}`, by: '다루', remember};
   const single = !input.includes('\n') && !NOTE.test(input);
   const quick = single && QUICK.test(input);
   const deletion = single && !quick && (input.match(REMOVE) ?? input.match(/^(?:삭제(?:해)?|지워)\s*(?:줘요?|주세요)?\s+(.+)$/));
@@ -317,7 +323,7 @@ export function undoChanges(current: Item[], undo: Undo) {
 // ---------------------------------------------------------------------------
 
 export function routineMessage(r: Routine, items: Item[], now = today(), clock = nowMinutes()): {text: string; chips: Chip[]} {
-  if (r.id === SLEEP_CHECK) return {text: SLEEP_QUESTION, chips: [{label: '오늘은 건너뛰기', prompt: '오늘 수면 기록 건너뛰기'}]};
+  if (r.id === SLEEP_CHECK) return {text: SLEEP_QUESTION, chips: [{label: '오늘은 건너뛰기', prompt: SKIP_SLEEP}]};
   if (r.action === 'upcoming') {
     const next = reminder(items, now, clock);
     return {text: next?.text ?? '이번 주에 남은 주요 일정이 없어요.', chips: next ? [{label: '이번 주 일정', prompt: '이번 주에 뭐 있어요?'}] : []};

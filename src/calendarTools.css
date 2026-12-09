@@ -2,11 +2,14 @@
 .calendar { container: calendar / inline-size; }
 .timeline-wrap.with-mini { flex-direction: row; position: relative; }
 .with-mini .timeline { min-width: 0; }
-.mini-toggle { display: none; }
+.mini-toggle { display: inline-flex; flex: none; align-items: center; gap: 5px; }
 .cal-side { width: clamp(188px, 19cqw, 218px); flex: none; padding: 6px 11px; border-right: 1px solid var(--line); overflow: auto; }
 .mini-heading { display: flex; gap: 1px; align-items: center; padding: 0 0 6px 3px; font-size: 13px; }
 .mini-heading > :first-child { padding: 4px 2px; font-weight: 620; margin-right: auto; border: 0; background: none; }
 .mini-heading .icon-button { width: 24px; height: 24px; }
+.mini-close { flex: none; }
+.cal-side:not(.mini-overlay) .mini-close svg { transform: scaleX(-1); }
+.cal-side.mini-overlay { position: absolute; top: 0; left: 8px; width: min(215px, calc(100% - 16px)); max-height: 92%; border-radius: 12px; z-index: 30; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
 .mini-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); row-gap: 2px; font-variant-numeric: tabular-nums; text-align: center; font-size: 11px; }
 .mini-grid > span { font-size: 10px; color: var(--muted); margin-bottom: 3px; }
 .mini-grid > button { position: relative; background: none; border: 0; border-radius: 7px; height: 26px; padding: 0 0 3px; }
@@ -24,9 +27,11 @@
 .mini-events small, .agenda-item small { display: block; color: var(--muted); font-size: 11px; }
 .finished span { text-decoration: line-through; opacity: 0.6; }
 @container calendar (max-width: 855px) {
-  .mini-toggle { display: inline-grid; }
-  .cal-side { display: none; position: absolute; top: 0; left: 8px; width: 215px; max-height: 92%; border-radius: 12px; z-index: 30; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
-  .mini-open .cal-side { display: block; }
+  .mini-toggle { padding-inline: 7px; }
+  .mini-toggle span { display: none; }
+}
+@media (max-width: 759px) {
+  .mini-toggle + .cal-title { flex-basis: calc(100% - 40px); }
 }
 @container calendar (max-width: 580px) {
   .cal-head { flex-wrap: wrap; padding: 7px; gap: 3px; }
@@ -42,29 +47,43 @@
 .month-choice select { padding-block: 4px; color: var(--text); }
 .ed-flags { flex-wrap: wrap; }
 .chat-workspace { display: flex; gap: 12px; min-width: 0; min-height: 0; position: relative; }
-.chat-schedule { width: clamp(278px, 26vw, 365px); padding: 14px 16px 0; display: flex; flex: none; flex-direction: column; min-height: 0; background: var(--pane); border-radius: var(--radius); border: 1px solid var(--glass-edge); box-shadow: var(--card); }
-.chat-schedule header, .agenda-day, .agenda-nav, .chat-brief { display: flex; gap: 8px; align-items: center; }
+.chat-schedule { width: clamp(278px, 26vw, 365px); max-width: 100%; padding: 14px 16px 0; display: flex; flex: none; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--pane); border-radius: var(--radius); border: 1px solid var(--glass-edge); box-shadow: var(--card); }
+.chat-schedule header, .agenda-day, .agenda-nav { display: flex; gap: 8px; align-items: center; }
+.chat-schedule header { flex: none; flex-wrap: wrap; gap: 4px; padding-bottom: 8px; }
 .chat-schedule header h2 { font-size: 16px; margin-right: auto; }
-.chat-schedule .mini-cal { padding: 12px 0; }
-.chat-schedule .mini-grid button { font-size: 12px; }
-.agenda-nav { border-block: 1px solid var(--line); padding: 6px 0; gap: 2px; }
-.agenda-nav label { margin-left: auto; }
-.agenda-scroll { overflow: auto; min-height: 0; padding-block: 4px 25px; }
+.chat-schedule .seg-group { margin: 0; }
+.chat-schedule .seg-group button { padding-inline: 9px; }
+.chat-schedule .mini-cal { flex: none; padding: 4px 0 12px; }
+.chat-schedule .mini-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.chat-schedule .mini-grid button { min-width: 0; font-size: 12px; }
+.agenda-nav { flex: none; flex-wrap: wrap; border-block: 1px solid var(--line); padding: 6px 0; gap: 2px; }
+.agenda-nav label { margin-left: auto; white-space: nowrap; cursor: pointer; }
+.agenda-scroll { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; min-height: 115px; padding-block: 4px 25px; }
 .agenda-scroll section { padding: 7px 0 10px; }
 .agenda-day { justify-content: space-between; font-size: 13px; font-weight: 620; }
-.agenda-day button:first-child, .agenda-item button, .chat-brief button:first-of-type { padding: 0; text-align: left; border: 0; background: none; }
-.agenda-day button:first-child:hover, .chat-brief button:first-of-type:hover, .mini-heading button:first-child:hover { color: #bacbff; text-decoration: underline; text-underline-offset: 3px; }
-.agenda-item { gap: 12px; padding: 7px; font-size: 13px; }
-.agenda-item button { min-width: 0; flex: 1; }
-.agenda-item input[type=checkbox] { border-radius: 50%; }
+.agenda-day button:first-child, .agenda-item button { padding: 0; text-align: left; border: 0; background: none; }
+.agenda-day button:first-child:hover, .mini-heading button:first-child:hover { color: #bacbff; text-decoration: underline; text-underline-offset: 3px; }
+.agenda-item { gap: 9px; padding: 6px 5px; min-width: 0; font-size: 13px; }
+.agenda-item button { min-width: 0; flex: 1; font-weight: 540; }
+.agenda-item input[type=checkbox] { flex: none; border-radius: 50%; }
+.agenda-item small { font-weight: 420; font-variant-numeric: tabular-nums; }
+.agenda-item.is-routine { min-height: 30px; padding-block: 2px; color: var(--muted); font-size: 12px; }
+.agenda-item.is-routine button { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 26px; font-weight: 440; }
+.agenda-item.is-routine button span { min-width: 0; }
+.agenda-item.is-routine small { flex: none; white-space: nowrap; }
+.agenda-item.is-routine i { height: 13px; opacity: .55; }
+.agenda-item.is-routine:hover, .agenda-item.is-routine:focus-within { color: var(--text); }
 .agenda-scroll p { font-size: 12px; margin: 7px 0; }
-.chat-brief { padding: 10px 20px; font-size: 13px; background: #849ceb0c; border-bottom: 1px solid var(--line); color: #cad4f6; }
-.chat-brief > :not(:first-of-type), .chat-brief svg, .chat-brief .ghost { flex: none; }
-.chat-brief button:first-of-type { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-brief .ghost { margin-left: auto; font-size: 12px; }
 @media (max-height: 680px) {
+  .chat-schedule { padding-top: 8px; }
+  .chat-schedule .mini-cal { padding: 0 0 6px; }
   .chat-schedule .mini-grid button { height: 21px; padding-bottom: 2px; }
   .chat-schedule .mini-dots { bottom: 0; }
+}
+@media (max-height: 520px) {
+  /* Let the whole panel scroll together so the calendar never squeezes the agenda out. */
+  .chat-schedule header { position: sticky; top: -8px; z-index: 1; background: var(--surface); padding-top: 8px; margin-top: -8px; }
+  .chat-schedule .agenda-scroll { flex: none; min-height: auto; overflow: visible; }
 }
 @media (max-width: 925px) {
   .chat-schedule { position: absolute; inset: 0 0 0 auto; z-index: 45; background: var(--surface); box-shadow: var(--shadow); width: min(310px, 94%); }
@@ -134,4 +153,24 @@
 @media (prefers-reduced-motion: no-preference) {
   .dictation-sample span { animation: dictate-preview 2.4s steps(12, end); }
   @keyframes dictate-preview { from { max-width: 0; } to { max-width: 11em; } }
+}
+/* Keep a legible title when zoomed out or sharing a column with overlapping items. */
+.ev[data-item-id] { container: event / size; }
+@container event (max-width: 180px) {
+  .ev.is-compact .ev-meta { display: none; }
+  .ev .ev-title small { display: none; }
+  .ev .ev-title { min-width: 0; }
+}
+@container event (max-height: 56px) {
+  .ev .ev-title { -webkit-line-clamp: 1; }
+}
+@container event (max-height: 40px) {
+  .ev .ev-meta { display: none; }
+  .ev .ev-body { justify-content: center; }
+  .ev.is-compact .ev-body { justify-content: flex-start; }
+}
+@container event (max-width: 94px) {
+  .ev .ev-meta { display: none; }
+  .ev .ev-body { padding-left: 4px; }
+  .ev .ev-title { font-size: 11.5px; }
 }
