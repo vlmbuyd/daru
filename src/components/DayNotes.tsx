@@ -1,3 +1,4 @@
+import {useImeEnter} from '../useImeEnter';
 import React, {useRef, useState} from 'react';
 import {colorOf, longDate, type CategoryColors, type Item} from '../domain';
 import {Icon} from './Icon';
@@ -20,8 +21,7 @@ type Props = {
  */
 export function DayNotes({date, items, palette, busy, ...props}: Props) {
   const [text, setText] = useState('');
-  const composing = useRef(false);
-  const composedAt = useRef(0);
+  const enter = useImeEnter(add);
   const notes = items.filter(x => x.kind === 'note' && x.date === date)
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 
@@ -43,16 +43,9 @@ export function DayNotes({date, items, palette, busy, ...props}: Props) {
           title="메모를 할 일로 정리하고 빈 시간에 배치해요"><Icon name="spark" size={15} /><span>할 일로 정리</span></button>
       </header>
       <textarea aria-label="브레인 덤프 입력" value={text} rows={3} placeholder={'생각나는 걸 그냥 적어요. Enter로 한 줄씩 쌓여요.\n예) 발표 자료 다시 보기, 엄마한테 전화'}
-        onCompositionStart={() => { composing.current = true; }}
-        onCompositionEnd={() => { composing.current = false; composedAt.current = Date.now(); }}
+        onCompositionStart={enter.onCompositionStart} onCompositionEnd={enter.onCompositionEnd}
         onChange={e => setText(e.target.value)}
-        onKeyDown={e => {
-          if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) return;
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            if (Date.now() - composedAt.current >= 60) add();
-          }
-        }} />
+        onKeyDown={e => { enter.onKeyDown(e); }} />
       <ul className="notes">
         {notes.map(n => (
           <li key={n.id} className="note">

@@ -27,14 +27,14 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   let ui = render(React.createElement(App));
   await waitFor(() => assert.ok(!(ui.getByRole('button', {name: `${shortDate(t)} 10시 추가`}) as HTMLButtonElement).disabled));
 
-  // 5-day view by default; only 하루, 5일, 월간, 연간.
+  // 5-day view by default; 하루, 5일, 주간, 월간, 연간.
   assert.equal(ui.queryByText(/00:00–10:00/), null);
   const views = ui.getByLabelText('보기') as HTMLSelectElement;
   assert.equal(views.value, '5day');
-  assert.deepEqual([...views.options].map(o => o.value), ['day', '5day', 'month', 'year']);
+  assert.deepEqual([...views.options].map(o => o.value), ['day', '5day', 'week', 'month', 'year']);
 
-  // Typing a letter no longer opens anything; the chat opens from its button or ⌘K.
-  fireEvent.keyDown(document.body, {key: 'm', code: 'KeyM'});
+  // A letter that is not a view key opens nothing; the chat opens from its button or ⌘K.
+  fireEvent.keyDown(document.body, {key: 'k', code: 'KeyK'});
   assert.equal(ui.queryByRole('region', {name: '다루 채팅'}), null);
   fireEvent.keyDown(document.body, {key: 'k', code: 'KeyK', metaKey: true});
   const chat = ui.getByRole('region', {name: '다루 채팅'});
@@ -60,6 +60,15 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.change(input, {target: {value: '샘플 메모'}});
   fireEvent.keyDown(input, {key: 'Enter', isComposing: true, keyCode: 229});
   assert.equal(stored().length, 2);
+  // ...but one Enter is enough: it sends once the syllable is committed, and the echo Enter is ignored.
+  fireEvent.change(input, {target: {value: '모레 오후 5시 샘플 한글'}});
+  fireEvent.compositionStart(input);
+  fireEvent.keyDown(input, {key: 'Enter', isComposing: true, keyCode: 229});
+  fireEvent.compositionEnd(input);
+  fireEvent.keyDown(input, {key: 'Enter'});
+  await waitFor(() => assert.ok(find('샘플 한글')));
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(stored().filter(x => x.title === '샘플 한글').length, 1);
   fireEvent.change(input, {target: {value: '오늘 브리핑해 줘'}});
   fireEvent.keyDown(input, {key: 'Enter'});
   await waitFor(() => assert.ok(within(chat).getByText(/오늘은 잡힌 일정이 없어요/)));
@@ -111,11 +120,16 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.click(ui.getByRole('button', {name: '되돌리기'}));
   await waitFor(() => assert.ok(find('샘플 운동')));
 
-  // ⌘ + digit switches views by physical key, on Korean layout too.
-  fireEvent.keyDown(document.body, {key: 'ㅡ', code: 'Digit3', metaKey: true});
+  // Letters switch views by physical key (M 월간, W 주간, D 하루), on the Korean layout too; ⌘1~⌘5 still work.
+  fireEvent.keyDown(document.body, {key: 'ㅡ', code: 'KeyM'});
   assert.equal(ui.container.querySelectorAll('.m-day').length, 42);
-  fireEvent.keyDown(document.body, {key: '1', code: 'Digit1', ctrlKey: true});
+  fireEvent.keyDown(document.body, {key: 'ㅈ', code: 'KeyW'});
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'week');
+  fireEvent.keyDown(document.body, {key: 'ㅇ', code: 'KeyD'});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'day');
+  fireEvent.keyDown(document.body, {key: '2', code: 'Digit2', ctrlKey: true});
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, '5day');
+  fireEvent.keyDown(document.body, {key: 'd', code: 'KeyD'});
 
   // 하루 has a brain dump next to the timeline; a note can become a task.
   const dump = ui.getByLabelText('브레인 덤프 입력') as HTMLTextAreaElement;
@@ -162,8 +176,8 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   // A two-finger swipe slides the days with the fingers and settles on the nearest day:
   // fingers left goes forward, fingers right goes back, a long swipe goes further.
   const heading = () => ui.getByRole('heading', {level: 1}).textContent;
-  fireEvent.keyDown(document.body, {key: '1', code: 'Digit1', metaKey: true});
-  fireEvent.keyDown(document.body, {key: 't', code: 'KeyT', metaKey: true});
+  fireEvent.keyDown(document.body, {key: 'd', code: 'KeyD'});
+  fireEvent.keyDown(document.body, {key: 't', code: 'KeyT'});
   await waitFor(() => assert.equal(heading(), longDate(t)));
   const calendar = ui.getByRole('region', {name: '일정'});
   // jsdom has no layout, so one day column counts as 700px here.
@@ -184,7 +198,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   await waitFor(() => assert.equal(heading(), longDate(t)), {timeout: 2000});
 
   // The year view shows the grass and opens months.
-  fireEvent.keyDown(document.body, {key: '4', code: 'Digit4', metaKey: true});
+  fireEvent.keyDown(document.body, {key: 'y', code: 'KeyY'});
   assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'year');
   assert.equal(heading(), `${t.slice(0, 4)}년`);
   assert.ok(ui.container.querySelectorAll('.y-grass .y-cell').length >= 365);
@@ -220,6 +234,11 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
 
   // Memory: what the person writes is kept and shown in settings; the chat can add to it too.
   fireEvent.click(ui.getByRole('button', {name: '설정'}));
+  // Settings are split into tabs.
+  assert.deepEqual(ui.getAllByRole('tab').map(x => x.textContent), ['일반', '계정', '모델', '단축키', '기억', '데이터·연결', '업데이트']);
+  fireEvent.click(ui.getByRole('tab', {name: '단축키'}));
+  assert.ok(ui.getByRole('button', {name: '월간 보기 단축키 M, 바꾸기'}));
+  fireEvent.click(ui.getByRole('tab', {name: '기억'}));
   fireEvent.change(ui.getByLabelText('기억할 것'), {target: {value: '샘플 오전 집중'}});
   fireEvent.click(ui.getByRole('button', {name: '기억하기'}));
   await waitFor(() => assert.ok(profile().memory.some((m: {text: string}) => m.text === '샘플 오전 집중')));

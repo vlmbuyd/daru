@@ -24,17 +24,20 @@ import {ChatPanel} from './components/AgentChat';
 import {DayNotes} from './components/DayNotes';
 import {Editor} from './components/Editor';
 import {StatsView} from './components/StatsView';
-import {SettingsView} from './components/SettingsView';
+import {SettingsView, type SettingsTab} from './components/SettingsView';
+import {Mascot} from './components/Mascot';
+import {actionFor, useKeys, type KeyAction} from './keys';
 import {dateLabel, toneStyle} from './components/cards';
 
 type Section = 'calendar' | 'stats' | 'routines' | 'settings';
-type Toast = {message: string; undo?: () => void; error?: boolean; id: number};
+type Toast = {message: string; undo?: () => void; error?: boolean; id: number; leaving?: boolean};
 type Editing = {item: Item; isNew: boolean; warnings: string[]; returnTo: HTMLElement | null};
 
-const MODES: CalendarMode[] = ['day', '5day', 'month', 'year'];
+const MODES: CalendarMode[] = ['day', '5day', 'week', 'month', 'year'];
 const isTimeline = (mode: CalendarMode) => mode === 'day' || mode === '5day' || mode === 'week';
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
-const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'month', Digit4: 'year'};
+const VIEW_KEYS: Record<string, CalendarMode> = {Digit1: 'day', Digit2: '5day', Digit3: 'week', Digit4: 'month', Digit5: 'year'};
+const VIEW_ACTIONS: Partial<Record<KeyAction, CalendarMode>> = {day: 'day', '5day': '5day', week: 'week', month: 'month', year: 'year'};
 const GREETED = 'daru.agent.greeted';
 const editable = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input,textarea,select,[contenteditable="true"]');
 const unitLabel: Record<CalendarMode, string> = {day: '날', '5day': '5일', week: '주', month: '달', agenda: '주', year: '해'};
@@ -67,8 +70,7 @@ export function App() {
   }, []);
 
   const [connection, setConnection] = useState<ModelStatus>();
-  const [models, setModels] = useState<{id: string; name: string}[]>([]);
-  const [modelName, setModelName] = useState('');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [modelBusy, setModelBusy] = useState(false);
   const [modelMessage, setModelMessage] = useState('');
 
@@ -97,10 +99,12 @@ export function App() {
   useEffect(() => {
     const desktop = window.daru;
     if (!desktop) return;
-    const poll = () => void desktop.updates().then(u => setUpdateReady(u.phase === 'ready' ? u.nextVersion ?? '' : '')).catch(() => {});
-    poll();
-    const timer = window.setInterval(poll, 30000);
-    return () => window.clearInterval(timer);
+    const apply = (u: {phase: string; nextVersion?: string}) => setUpdateReady(u.phase === 'ready' ? u.nextVersion ?? '' : '');
+    void desktop.updates().then(apply).catch(() => {});
+    const off = desktop.onUpdateStatus?.(apply);
+    // A fallback for a missed message; the app also pushes every change.
+    const timer = window.setInterval(() => void desktop.updates().then(apply).catch(() => {}), 120000);
+    return () => { off?.(); window.clearInterval(timer); };
   }, []);
   // The prompt stays away for a version the person put off, until the next one arrives.
   const [laterFor, setLaterFor] = useState(() => localStorage.getItem('daru.update.later') ?? '');
@@ -112,11 +116,17 @@ export function App() {
     if (!ok) { setInstalling(false); showToast('업데이트를 시작하지 못했어요. 설정에서 다시 확인해 주세요.', undefined, true); }
   };
 
+  // Toasts glide out before they go, so closing looks as calm as opening.
+  const dismissToast = useCallback((id?: number) => {
+    setToast(t => t && (id === undefined || t.id === id) ? {...t, leaving: true} : t);
+    window.setTimeout(() => setToast(t => t?.leaving && (id === undefined || t.id === id) ? null : t), 260);
+  }, []);
+  const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
-    if (!toast || toast.error) return;
-    const timer = window.setTimeout(() => setToast(t => t?.id === toast.id ? null : t), toast.undo ? 7000 : 3500);
+    if (!toast || toast.error || toast.leaving || toastHeld) return;
+    const timer = window.setTimeout(() => dismissToast(toast.id), toast.undo ? 6000 : 3200);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastHeld, dismissToast]);
 
   /**
    * Shows the change at once and saves in the background (writes keep their order).
@@ -350,14 +360,25 @@ export function App() {
   const shortcut = (e: KeyLike, idle: boolean) => {
     if (e.altKey || e.shiftKey) return false;
     if ((e.metaKey || e.ctrlKey) && e.code === 'KeyK') { openChat(); return true; }
+    if ((e.metaKey || e.ctrlKey) && e.code === 'Comma') { setSection('settings'); return true; }
     if (section !== 'calendar') return false;
     if (e.metaKey || e.ctrlKey) {
+      // ⌘1~⌘5 and ⌘T still work for those used to them.
       const view = VIEW_KEYS[e.code];
       if (view) { setMode(view); return true; }
       if (e.code === 'KeyT') { goToday(); setOptionsOpen(false); return true; }
       return false;
     }
     if (!idle) return false;
+    const action = actionFor(e.code, keys);
+    if (action) {
+      const view = VIEW_ACTIONS[action];
+      if (view) setMode(view);
+      else if (action === 'today') { goToday(); setOptionsOpen(false); }
+      else if (action === 'newItem') createAt(anchor, '', 60);
+      else if (action === 'panel') setPref({panelOpen: !prefs.panelOpen});
+      return true;
+    }
     if (e.key === 'ArrowLeft') { navigate(-1); return true; }
     if (e.key === 'ArrowRight') { navigate(1); return true; }
     return false;
@@ -370,6 +391,7 @@ export function App() {
   }, []);
 
   // ---------------------------------------------------------------- keys
+  const keys = useKeys();
   const latest = useRef({shortcut, editing});
   latest.current = {shortcut, editing};
 
@@ -432,27 +454,11 @@ export function App() {
   }
 
   // ---------------------------------------------------------------- model connection
-  async function reloadModels() {
-    const desktop = window.daru;
-    if (!desktop) return;
-    try {
-      const available = await desktop.listModels();
-      setModels(available);
-      setModelName(current => available.some(m => m.id === current) ? current : available[0]?.id ?? '');
-      if (!available.length) setModelMessage('이 계정에서 선택할 수 있는 모델이 없어요.');
-    } catch (error) {
-      setConnection(await desktop.modelStatus());
-      setModels([]);
-      setModelName('');
-      setModelMessage((error as Error).message);
-    }
-  }
-
   useEffect(() => {
     const desktop = window.daru;
     if (!desktop) return;
     void desktop.modelStatus()
-      .then(async status => { setConnection(status); if (status.connected) await reloadModels(); })
+      .then(status => setConnection(status))
       .catch(error => setModelMessage((error as Error).message));
   }, []);
 
@@ -464,9 +470,7 @@ export function App() {
     try {
       const status = action === 'connect' ? await desktop.connectModel() : await desktop.disconnectModel(action === 'forget');
       setConnection(status);
-      setModels([]);
-      setModelName('');
-      if (status.connected) await reloadModels();
+      if (status.connected) setModelMessage('로그인했어요. 채팅의 모델 목록에서 ChatGPT 모델을 고를 수 있어요.');
       else if (status.remoteRevoked === false) setModelMessage('Mac에서 로그아웃했어요. ChatGPT 설정에서 다루의 접근 권한을 해제할 수 있어요.');
     } catch (error) {
       setModelMessage((error as Error).message);
@@ -479,6 +483,7 @@ export function App() {
     const desktop = window.daru;
     if (!desktop) return;
     const offChat = desktop.onChatOpen(() => openChat());
+    const offSettings = desktop.onSettingsOpen?.(tab => { setSection('settings'); if (tab) setSettingsTab(tab as SettingsTab); });
     const offItem = desktop.onItemOpen(id => {
       const x = itemsRef.current.find(y => y.id === id);
       if (!x) return;
@@ -486,7 +491,7 @@ export function App() {
       if (x.date) { setAnchor(x.date); setShift(0); }
       openEditor(x);
     });
-    return () => { offChat(); offItem(); };
+    return () => { offChat(); offItem(); offSettings?.(); };
   }, [openChat]);
 
   // ---------------------------------------------------------------- render
@@ -536,8 +541,8 @@ export function App() {
           </div>
         )}
         <label className="sr-only" htmlFor="view-mode">보기</label>
-        <select id="view-mode" className="view-select" title="보기 바꾸기 (⌘1 하루, ⌘2 5일, ⌘3 월간, ⌘4 연간)" value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
-          {MODES.map((m, i) => <option key={m} value={m}>{modeLabels[m]} (⌘{i + 1})</option>)}
+        <select id="view-mode" className="view-select" title={`보기 바꾸기 (${MODES.map(m => keys[m as KeyAction] ? `${keys[m as KeyAction]} ${modeLabels[m]}` : '').filter(Boolean).join(', ')})`} value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
+          {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{keys[m as KeyAction] ? ` (${keys[m as KeyAction]})` : ''}</option>)}
         </select>
         {!prefs.panelOpen && (
           <button type="button" className="ghost small panel-open" aria-label="할 일 열기" onClick={() => setPref({panelOpen: true})}>
@@ -572,11 +577,11 @@ export function App() {
           <span className="update-icon" aria-hidden="true"><Icon name="update" /></span>
           <div>
             <strong id="update-title">새 업데이트가 있어요</strong>
-            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `다루 ${updateReady}을 지금 설치할까요? 앱이 잠깐 닫혔다 다시 열려요.`}</p>
+            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `다루 ${updateReady}을 받아 두었어요. 지금 다시 시작하거나, 다음에 종료할 때 자동으로 설치돼요.`}</p>
           </div>
           <div className="update-actions">
             <button type="button" className="ghost small" disabled={installing} onClick={putOff}>나중에</button>
-            <button type="button" className="primary small" disabled={installing} onClick={() => void install()}>{installing ? '설치 중…' : '업데이트'}</button>
+            <button type="button" className="primary small" disabled={installing} onClick={() => void install()}>{installing ? '설치 중…' : '지금 다시 시작'}</button>
           </div>
         </div>
       )}
@@ -623,11 +628,11 @@ export function App() {
         {section === 'settings' && (
           <SettingsView items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
             onPalette={palette => setPref({palette})} sound={prefs.sound} onSound={sound => setPref({sound})}
+            tab={settingsTab} onTab={setSettingsTab}
             model={{
-              status: connection, busy: modelBusy, models, modelName, message: modelMessage,
+              status: connection, busy: modelBusy, message: modelMessage,
               onConnect: () => void changeConnection('connect'), onDisconnect: () => void changeConnection('disconnect'),
-              onForget: () => void changeConnection('forget'), onModel: setModelName,
-              onReload: () => { setModelBusy(true); setModelMessage(''); void reloadModels().finally(() => setModelBusy(false)); },
+              onForget: () => void changeConnection('forget'),
             }} />
         )}
       </main>
@@ -640,23 +645,26 @@ export function App() {
           {nudge && (
             <div className="agent-nudge" role="status">
               <button type="button" className="nudge-body" onClick={() => openChat()}>
-                <strong>다루</strong><span>{nudge.text}</span>
+                <Mascot size={26} mood="happy" /><span><strong>다루</strong>{nudge.text}</span>
               </button>
               <button type="button" className="icon-button" aria-label="알림 닫기" onClick={() => setNudge(null)}><Icon name="close" size={13} /></button>
             </div>
           )}
           <button type="button" className="agent-toggle" aria-label="다루와 채팅 열기" title="다루와 채팅 (⌘K · 어디서든 ⌥Space)" onClick={() => openChat()}>
-            <Icon name="chat" size={19} />
+            <Mascot size={34} />
             {loadChat().some(e => e.proactive) && nudge && <span className="agent-badge" aria-hidden="true" />}
           </button>
         </div>
       )}
 
       {toast && (
-        <div className={`toast${toast.error ? ' is-error' : ''}`} role={toast.error ? 'alert' : 'status'}>
-          <span>{toast.message}</span>
-          {toast.undo && <button type="button" className="link" disabled={busy} onClick={() => { const undo = toast.undo!; setToast(null); undo(); }}>되돌리기</button>}
-          <button type="button" className="icon-button" aria-label="알림 닫기" onClick={() => setToast(null)}><Icon name="close" size={14} /></button>
+        <div key={toast.id} className={`toast${toast.error ? ' is-error' : ''}${toast.leaving ? ' is-leaving' : ''}${toastHeld ? ' is-held' : ''}`} role={toast.error ? 'alert' : 'status'}
+          onPointerEnter={() => setToastHeld(true)} onPointerLeave={() => setToastHeld(false)}>
+          <span className="toast-mark" aria-hidden="true">{toast.error ? '!' : <Icon name="check" size={13} />}</span>
+          <span className="toast-text">{toast.message}</span>
+          {toast.undo && <button type="button" className="toast-undo" disabled={busy} onClick={() => { const undo = toast.undo!; dismissToast(toast.id); undo(); }}>되돌리기</button>}
+          <button type="button" className="icon-button" aria-label="알림 닫기" onClick={() => dismissToast(toast.id)}><Icon name="close" size={13} /></button>
+          {!toast.error && <span className="toast-timer" style={{animationDuration: toast.undo ? '6s' : '3.2s'}} aria-hidden="true" />}
         </div>
       )}
 

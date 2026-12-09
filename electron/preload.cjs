@@ -37,4 +37,7 @@ contextBridge.exposeInMainWorld('daru', {
   checkUpdates: () => ipcRenderer.invoke('updates:check'),
   installUpdate: () => ipcRenderer.invoke('updates:install'),
   mcpInfo: () => ipcRenderer.invoke('mcp:info'),
+  onUpdateStatus: listen('updates:changed'),
+  openSettings: tab => ipcRenderer.invoke('window:open-settings', tab),
+  onSettingsOpen: listen('settings:open'),
 });

@@ -1,0 +1,44 @@
+import React from 'react';
+
+/**
+ * 다루's character: a soft mint cloud with two little pill eyes. Flat and simple,
+ * no mouth, so it reads at 20px as well as on the app icon. `mood` moves the
+ * eyes; CSS adds the blink, the bob while thinking and the squash while listening.
+ */
+export type Mood = 'idle' | 'thinking' | 'happy' | 'listening';
+
+/** The cloud as circles of one color; drawn together they make one puffy shape. */
+export const MASCOT_LOBES: [number, number, number][] = [
+  [32, 35, 18], [20, 26, 11], [32, 19.5, 12], [44, 26, 11], [49.5, 38, 10], [42, 48.5, 11], [22, 48.5, 11], [14.5, 38, 10], [32, 49.5, 12],
+];
+
+const EYES: Record<Mood, {dx: number; dy: number; h: number}> = {
+  idle: {dx: 0, dy: 0, h: 8},
+  happy: {dx: 0, dy: 1, h: 5},
+  thinking: {dx: 2, dy: -2.5, h: 7},
+  listening: {dx: 0, dy: 0, h: 9.5},
+};
+
+export function Mascot({size = 28, mood = 'idle', className = ''}: {size?: number; mood?: Mood; className?: string}) {
+  const id = React.useId().replace(/:/g, '');
+  const e = EYES[mood];
+  return (
+    <svg className={`mascot is-${mood} ${className}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="20" y1="8" x2="40" y2="60">
+          <stop offset="0" stopColor="#7fe0c4" />
+          <stop offset="1" stopColor="#4fb79b" />
+        </linearGradient>
+      </defs>
+      <g className="mascot-body">
+        <g fill={`url(#${id}b)`}>
+          {MASCOT_LOBES.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} />)}
+        </g>
+        <g className="mascot-eyes" fill="#14211d" transform={`translate(${e.dx} ${e.dy})`}>
+          <rect className="mascot-eye" x="24" y={31.5 - e.h / 2} width="4.4" height={e.h} rx="2.2" transform="rotate(-6 26.2 31.5)" />
+          <rect className="mascot-eye" x="35.6" y={31.5 - e.h / 2} width="4.4" height={e.h} rx="2.2" transform="rotate(-6 37.8 31.5)" />
+        </g>
+      </g>
+    </svg>
+  );
+}

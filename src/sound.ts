@@ -1,37 +1,55 @@
 /**
- * A short, bright two-note chime for finishing something. Synthesized, so there is
- * no audio file to ship; quiet enough to repeat many times a day.
+ * The "done" sound: a soft, clear glass bell. Two pure tones a major sixth apart
+ * (G5 then E6) with a gentle attack, no metallic overtones, a warm low-pass and a
+ * faint echo for air. Synthesized, so there is no audio file to ship, and quiet
+ * enough to hear many times a day.
  */
 let context: AudioContext | null = null;
 
+type Ctx = typeof AudioContext;
+
 export function playDone(enabled = true) {
   if (!enabled) return;
-  const Ctx = (window as unknown as {AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext}).AudioContext
-    ?? (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
-  if (!Ctx) return;
+  const w = window as unknown as {AudioContext?: Ctx; webkitAudioContext?: Ctx};
+  const Ctor = w.AudioContext ?? w.webkitAudioContext;
+  if (!Ctor) return;
   try {
-    context ??= new Ctx();
+    context ??= new Ctor();
     const ctx = context;
     if (ctx.state === 'suspended') void ctx.resume();
-    const t = ctx.currentTime + 0.01;
-    const master = ctx.createGain();
-    master.gain.value = 0.18;
-    master.connect(ctx.destination);
-    // E6 then B6: a rising fifth reads as "done". Each note gets a soft octave and a glassy partial.
-    for (const [freq, delay] of [[1318.51, 0], [1975.53, 0.085]] as const) {
-      for (const [mult, level, type] of [[1, 1, 'sine'], [2, 0.16, 'sine'], [3.98, 0.05, 'triangle']] as const) {
+    const t = ctx.currentTime + 0.02;
+
+    const out = ctx.createGain();
+    out.gain.value = 0.16;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 5200;
+    tone.Q.value = 0.4;
+    tone.connect(out).connect(ctx.destination);
+
+    // A faint, short echo gives the bell some room without sounding like a toy chime.
+    const echo = ctx.createDelay(0.5);
+    echo.delayTime.value = 0.13;
+    const echoGain = ctx.createGain();
+    echoGain.gain.value = 0.16;
+    tone.connect(echo).connect(echoGain).connect(out);
+
+    const note = (freq: number, at: number, level: number, length: number) => {
+      // Fundamental plus a whisper of the octave: round and glassy, not tinny.
+      for (const [mult, amount] of [[1, 1], [2, 0.12]] as const) {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.value = freq * mult;
-        const at = t + delay;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * mult, at);
         gain.gain.setValueAtTime(0.0001, at);
-        gain.gain.exponentialRampToValueAtTime(level, at + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, at + (mult === 1 ? 0.62 : 0.3));
-        osc.connect(gain).connect(master);
+        gain.gain.linearRampToValueAtTime(level * amount, at + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + length * (mult === 1 ? 1 : 0.45));
+        osc.connect(gain).connect(tone);
         osc.start(at);
-        osc.stop(at + 0.7);
+        osc.stop(at + length + 0.05);
       }
-    }
+    };
+    note(783.99, t, 0.55, 0.5);          // G5, short lead-in
+    note(1318.51, t + 0.075, 0.85, 1.1); // E6, the ring that stays
   } catch { /* sound is a nicety */ }
 }

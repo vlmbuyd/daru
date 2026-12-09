@@ -1,3 +1,4 @@
+import {useImeEnter} from '../useImeEnter';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   categories, categoryName, clock, colorOf, inMonthView, minutes, overlaps, today, validate,
@@ -26,8 +27,9 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
   const [logDate, setLogDate] = useState(today());
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const composing = useRef(false);
-  const composedAt = useRef(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Enter in a text field saves once, also right after typing Hangul.
+  const enter = useImeEnter(() => formRef.current?.requestSubmit());
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -54,8 +56,6 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    // Enter that only finishes Hangul composition must not save (Safari sends it after compositionend).
-    if (composing.current || Date.now() - composedAt.current < 60) return;
     const next = {...draft, title: draft.title.trim()};
     if (next.time && !next.date) { setError('시간이 있으면 날짜도 골라 주세요.'); setDetails(true); return; }
     if (minutes(next.time || '00:00') + next.duration > 1440 && next.time) { setError('다음 날로 넘어가는 일정은 아직 저장할 수 없어요. 종료 시간을 조정해 주세요.'); setDetails(true); return; }
@@ -83,11 +83,11 @@ export function Editor({draft: initial, isNew, items, palette, warnings: initial
   return (
     <div className={`backdrop${leaving ? ' is-leaving' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) leave(); }}>
       <div className="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title" ref={dialogRef}
-        onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && !composing.current) { e.preventDefault(); e.stopPropagation(); leave(); return; } trapFocus(e); }}>
+        onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); leave(); return; } trapFocus(e); }}>
         <h2 id="editor-title" className="sr-only">{isNew ? '새 항목' : '항목 수정'}</h2>
-        <form onSubmit={submit}
-          onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={() => { composing.current = false; composedAt.current = Date.now(); }}>
+        <form ref={formRef} onSubmit={submit}
+          onCompositionStart={enter.onCompositionStart} onCompositionEnd={enter.onCompositionEnd}
+          onKeyDown={e => { if ((e.target as HTMLElement).tagName === 'INPUT') enter.onKeyDown(e); }}>
           <div className="ed-top">
             {draft.kind === 'task'
               ? <button type="button" className={`round-check${draft.done ? ' is-on' : ''}`} aria-pressed={draft.done} aria-label="완료로 표시"

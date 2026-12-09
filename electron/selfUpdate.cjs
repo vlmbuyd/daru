@@ -27,7 +27,7 @@ const SWAP_SCRIPT = [
   '  if /usr/bin/ditto "$NEW" "$APP"; then rm -rf "$OLD"; else rm -rf "$APP"; mv "$OLD" "$APP"; fi',
   'fi',
   '/usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null',
-  '"$OPEN" "$APP"',
+  'if [ -n "$OPEN" ]; then "$OPEN" "$APP"; fi',
 ].join('\n');
 
 const parseVersion = v => {
@@ -107,19 +107,19 @@ const nodeIo = {
   unzip: (zip, dest) => run('/usr/bin/ditto', ['-x', '-k', zip, dest]),
   plist: (app, key) => run('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', path.join(app, 'Contents', 'Info.plist')]),
   verifySignature: app => run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]),
-  swapAfterExit(pid, target, staged) {
-    spawn('/bin/sh', ['-c', SWAP_SCRIPT, 'daru-update', String(pid), target, staged, '/usr/bin/open'], {detached: true, stdio: 'ignore'}).unref();
+  swapAfterExit(pid, target, staged, reopen = true) {
+    spawn('/bin/sh', ['-c', SWAP_SCRIPT, 'daru-update', String(pid), target, staged, reopen ? '/usr/bin/open' : ''], {detached: true, stdio: 'ignore'}).unref();
   },
 };
 
 /**
  * @param {{version: string, bundle: string, workDir: string, arch: string, pid: number, quit: () => void, io?: typeof nodeIo}} options
  */
-function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = nodeIo}) {
+function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = nodeIo, onChange = () => {}}) {
   let state = {phase: 'idle', version};
   let staged = null;
   let running = null;
-  const set = patch => { state = {...state, ...patch}; return state; };
+  const set = patch => { state = {...state, ...patch}; onChange(state); return state; };
 
   async function stage(release) {
     const next = String(release.tag_name).replace(/^v/, '');
@@ -176,8 +176,15 @@ function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = node
     install() {
       if (state.phase !== 'ready' || !staged) return false;
       set({phase: 'installing'});
-      io.swapAfterExit(pid, bundle, staged);
+      io.swapAfterExit(pid, bundle, staged, true);
       quit();
+      return true;
+    },
+    /** The app is quitting anyway: put the new version in place without reopening. */
+    installOnQuit() {
+      if (state.phase !== 'ready' || !staged) return false;
+      set({phase: 'installing'});
+      io.swapAfterExit(pid, bundle, staged, false);
       return true;
     },
   };

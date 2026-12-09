@@ -45,6 +45,9 @@ declare global {
       updates: () => Promise<UpdateStatus>;
       checkUpdates: () => Promise<UpdateStatus>;
       installUpdate: () => Promise<boolean>;
+      onUpdateStatus?: (fn: (status: UpdateStatus) => void) => () => void;
+      openSettings?: (tab?: string) => Promise<void>;
+      onSettingsOpen?: (fn: (tab?: string) => void) => () => void;
     };
   }
 }

@@ -2,7 +2,10 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {AMBIGUOUS_HALF, koreanTime, type Item} from '../domain';
 import {applyDrafts, openIssues, type Draft} from '../commands';
 import {describeDraft} from '../modelActions';
-import {briefingText, loadChoice, moveBacklog, organizeAll, runAgent, saveChoice, undoChanges, type Choice, type Option} from '../agent';
+import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../agent';
+import {resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
+import {ModelPicker} from './ModelPicker';
+import {Mascot} from './Mascot';
 import {clearChat, pushChat, updateChat, useChat, type ChatEntry, type Chip} from '../chatStore';
 import {Icon} from './Icon';
 import {addMemory} from '../profile';
@@ -25,29 +28,6 @@ type Props = {
 
 const STARTERS = ['오늘 브리핑해 줘', '못 끝낸 일 오늘로 옮겨 줘', '내일 일정 알려줘', '기억해: 나는 오전에 집중이 잘 돼'];
 
-function useOptions() {
-  const [options, setOptions] = useState<Option[]>([{provider: 'local', model: '', label: '다루 (모델 없이)'}]);
-  useEffect(() => {
-    const desktop = window.daru;
-    if (!desktop) return;
-    let alive = true;
-    void (async () => {
-      const list: Option[] = [{provider: 'local', model: '', label: '다루 (모델 없이)'}];
-      try {
-        const claude = await desktop.claudeStatus();
-        if (claude.available) list.push(...claude.models.map(m => ({provider: 'claude' as const, model: m.id, label: m.name})));
-      } catch {}
-      try {
-        const status = await desktop.modelStatus();
-        if (status.connected) list.push(...(await desktop.listModels()).map(m => ({provider: 'chatgpt' as const, model: m.id, label: `ChatGPT · ${m.name}`})));
-      } catch {}
-      if (alive) setOptions(list);
-    })();
-    return () => { alive = false; };
-  }, []);
-  return options;
-}
-
 /**
  * The agent: briefs, plans and changes records directly (with undo). Shared by the
  * draggable panel in the main window and the small window a global shortcut opens.
@@ -55,21 +35,23 @@ function useOptions() {
 export function AgentChat(props: Props) {
   const {variant, items, save} = props;
   const log = useChat();
-  const options = useOptions();
+  const {groups, loaded} = useModelOptions();
   const {ref: profileRef, save: saveProfile} = useProfile();
-  const [choice, setChoice] = useState<Choice>(loadChoice);
+  const choice = useChoice();
   const [text, setText] = useState('');
   const [thinking, setThinking] = useState(false);
   const [review, setReview] = useState<{drafts: Draft[]; input: string} | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const composing = useRef(false);
-  const composedAt = useRef(0);
+  /** Enter pressed while Hangul was still composing: send once the composition ends. */
+  const sendAfterCompose = useRef(false);
+  const lastSent = useRef({text: '', at: 0});
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
-  const current = options.find(o => o.provider === choice.provider && o.model === choice.model) ?? options[0];
-  useEffect(() => { if (current.provider !== choice.provider || current.model !== choice.model) setChoice(current); }, [current]);
+  // The saved choice is never overwritten while the model list loads; it stays until the person picks another.
+  const current = resolveChoice(choice, groups, loaded);
 
   useEffect(() => { inputRef.current?.focus({preventScroll: true}); }, [props.focusSignal]);
   useLayoutEffect(() => {
@@ -87,9 +69,12 @@ export function AgentChat(props: Props) {
     if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
   }
 
-  async function send(raw = text) {
+  async function send(raw = inputRef.current?.value ?? text) {
     const input = raw.trim();
-    if (!input || thinking) return;
+    sendAfterCompose.current = false;
+    // One message per Enter, even when an IME repeats the key right after composing.
+    if (!input || thinking || (input === lastSent.current.text && Date.now() - lastSent.current.at < 400)) return;
+    lastSent.current = {text: input, at: Date.now()};
     setText('');
     setReview(null);
     const history = log;
@@ -139,14 +124,35 @@ export function AgentChat(props: Props) {
     }
   }
 
+  const plainEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+
+  /**
+   * One Enter sends, also right after typing Hangul. While a syllable is composing,
+   * the Enter that finishes it is remembered and the message goes out when the
+   * composition ends; the echo Enter some IMEs send right after is ignored.
+   */
   function keyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) return;
-    if (e.key === 'Escape') { e.preventDefault(); if (review) setReview(null); else props.onClose(); return; }
-    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.nativeEvent.isComposing || composing.current || e.keyCode === 229) {
+      if (plainEnter(e)) sendAfterCompose.current = true;
+      return;
+    }
+    if (e.key === 'Escape') {
       e.preventDefault();
-      if (Date.now() - composedAt.current < 60) return;
+      if (review) setReview(null);
+      else props.onClose();
+      return;
+    }
+    if (plainEnter(e)) {
+      e.preventDefault();
       void send();
     }
+  }
+
+  function compositionEnd() {
+    composing.current = false;
+    if (!sendAfterCompose.current) return;
+    // Let the committed syllable reach the textarea first; send() clears the flag.
+    window.setTimeout(() => { if (sendAfterCompose.current) void send(); }, 0);
   }
 
   const issues = review?.drafts.map(d => openIssues(d, items, review.drafts)) ?? [];
@@ -154,19 +160,13 @@ export function AgentChat(props: Props) {
     setReview(r => r && {...r, drafts: r.drafts.map(d => d.key === key ? {...d, ...patch} : d)});
 
   return (
-    <section className={`agent agent-${variant}`} aria-label="다루 채팅" style={props.style}>
+    <section className={`agent agent-${variant}`} aria-label="다루 채팅" style={props.style}
+      onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented && e.target !== inputRef.current) { e.preventDefault(); props.onClose(); } }}>
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
-        <span className="agent-avatar" aria-hidden="true">다</span>
+        <span className="agent-avatar" aria-hidden="true"><Mascot size={30} mood={thinking ? 'thinking' : 'idle'} /></span>
         <div className="agent-who">
           <strong>다루</strong>
-          <label className="sr-only" htmlFor={`agent-model-${variant}`}>대화 모델</label>
-          <select id={`agent-model-${variant}`} className="agent-model" value={`${current.provider}:${current.model}`}
-            onChange={e => {
-              const picked = options.find(o => `${o.provider}:${o.model}` === e.target.value);
-              if (picked) { setChoice(picked); saveChoice(picked); }
-            }}>
-            {options.map(o => <option key={`${o.provider}:${o.model}`} value={`${o.provider}:${o.model}`}>{o.label}</option>)}
-          </select>
+          <ModelPicker groups={groups} value={current} onChange={setChoice} compact />
         </div>
         <button type="button" className="icon-button" aria-label="새 대화" title="새 대화" disabled={!log.length || thinking}
           onClick={() => { clearChat(); setReview(null); }}><Icon name="refresh" size={16} /></button>
@@ -176,6 +176,7 @@ export function AgentChat(props: Props) {
       <ol className="agent-log" ref={listRef} aria-live="polite">
         {!log.length && (
           <li className="agent-empty">
+            <Mascot size={64} mood="happy" className="agent-empty-mascot" />
             <p>무엇이든 말해 주세요. 일정을 추가하고, 옮기고, 끝내고, 브리핑해 드릴게요.</p>
             <div className="agent-chips">{STARTERS.map(s => <button type="button" key={s} onClick={() => void send(s)}>{s}</button>)}</div>
           </li>
@@ -197,7 +198,7 @@ export function AgentChat(props: Props) {
             )}
           </li>
         ))}
-        {thinking && <li className="msg msg-agent is-thinking" aria-label="답을 준비하는 중"><span /><span /><span /></li>}
+        {thinking && <li className="msg msg-agent is-thinking" aria-label="답을 준비하는 중"><Mascot size={22} mood="thinking" /><span /><span /><span /></li>}
         {review && (
           <li className="msg msg-agent agent-review" aria-label="저장 전 확인">
             <ul>
@@ -241,7 +242,7 @@ export function AgentChat(props: Props) {
           placeholder={current.provider === 'local' ? '예) 내일 오후 3시 스터디 · 오늘 브리핑' : `${current.label}에게 시켜 보세요`}
           spellCheck={false} autoComplete="off"
           onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={() => { composing.current = false; composedAt.current = Date.now(); }}
+          onCompositionEnd={compositionEnd}
           onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
         <button type="submit" className="primary send" aria-label="보내기" disabled={!text.trim() || thinking}><Icon name="send" size={16} /></button>
       </form>

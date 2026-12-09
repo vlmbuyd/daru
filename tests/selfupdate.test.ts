@@ -137,3 +137,14 @@ test('swap script keeps the old bundle when the copy fails', async () => {
     assert.equal((await readFile(opened, 'utf8')).trim(), app, 'the old app is reopened');
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
+
+test('swap script installs without reopening when the app quits on its own', {skip: process.platform !== 'darwin' && 'uses macOS ditto'}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'daru-quit-'));
+  try {
+    const app = join(dir, 'Daru.app'), staged = join(dir, 'staged', 'Daru.app');
+    await mkdir(app, {recursive: true}); await writeFile(join(app, 'v'), 'old');
+    await mkdir(staged, {recursive: true}); await writeFile(join(staged, 'v'), 'new');
+    await new Promise<void>((resolve, reject) => execFile('/bin/sh', ['-c', SWAP_SCRIPT, 'daru-update', '999999', app, staged, ''], {timeout: 10000}, e => e ? reject(e) : resolve()));
+    assert.equal(await readFile(join(app, 'v'), 'utf8'), 'new');
+  } finally { await rm(dir, {recursive: true, force: true}); }
+});

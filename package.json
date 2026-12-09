@@ -1,6 +1,6 @@
 {
   "name": "daru-desktop",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -16,7 +16,8 @@
     "appId": "local.daru.desktop",
     "productName": "Daru",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
@@ -43,7 +44,8 @@
       "category": "public.app-category.productivity",
       "artifactName": "Daru-${version}-${arch}.${ext}",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "icon": "build/icon.png"
     },
     "dmg": {
       "title": "다루 ${version}"

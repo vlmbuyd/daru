@@ -62,12 +62,18 @@ else app.whenReady().then(async () => {
     try { if (await store.changedOutside()) notifyChanged(); } catch {}
   });
 
-  // Updates.
-  const updates = createUpdates(app, () => require('electron-updater').autoUpdater);
+  // Updates: found and downloaded in the background, announced to every window,
+  // and installed on the next quit even if the person never presses the button.
+  const updates = createUpdates(app, () => require('electron-updater').autoUpdater, process.platform, process.resourcesPath, {
+    onChange: state => { for (const w of windows()) w.webContents.send('updates:changed', state); },
+  });
   ipcMain.handle('updates:status', e => { trusted(e); return updates.status(); });
   ipcMain.handle('updates:check', e => { trusted(e); return updates.check(); });
   ipcMain.handle('updates:install', e => { trusted(e); return updates.install(); });
   updates.start();
+  app.on('browser-window-focus', () => updates.checkSoon());
+  let installedOnQuit = false;
+  app.on('before-quit', () => { if (!installedOnQuit) installedOnQuit = updates.installOnQuit(); });
 
   // MCP connection info for the settings screen.
   ipcMain.handle('mcp:info', e => {
@@ -175,15 +181,22 @@ else app.whenReady().then(async () => {
     reveal(chatWin, () => chatWin.webContents.send('chat:focus'));
   }
 
+  let todayShownAt = 0;
   function toggleToday() {
     if (!todayWin || todayWin.isDestroyed()) {
       todayWin = popup('today', {width: 360, height: 500, resizable: false});
-      todayWin.on('blur', () => { if (!todayWin.webContents.isDevToolsOpened()) todayWin.hide(); });
+      // Hide when the person clicks elsewhere, but not on the blur macOS may send
+      // while the panel is still coming to the front from another app.
+      todayWin.on('blur', () => {
+        if (todayWin.webContents.isDevToolsOpened() || Date.now() - todayShownAt < 600) return;
+        todayWin.hide();
+      });
     }
-    if (todayWin.isVisible()) { todayWin.hide(); return; }
+    if (todayWin.isVisible() && todayWin.isFocused()) { todayWin.hide(); return; }
     const area = workArea();
     todayWin.setPosition(area.x + area.width - 360 - 16, area.y + 12);
-    reveal(todayWin, () => todayWin.webContents.send('today:focus'));
+    todayShownAt = Date.now();
+    reveal(todayWin, () => { todayShownAt = Date.now(); todayWin.webContents.send('today:focus'); });
   }
 
   ipcMain.handle('window:hide', e => {
@@ -195,6 +208,10 @@ else app.whenReady().then(async () => {
     trusted(e);
     if (todayWin && !todayWin.isDestroyed()) todayWin.hide();
     showMain(() => { if (typeof id === 'string') win.webContents.send('item:open', id); });
+  });
+  ipcMain.handle('window:open-settings', (e, tab) => {
+    trusted(e);
+    showMain(() => win.webContents.send('settings:open', typeof tab === 'string' ? tab : undefined));
   });
   ipcMain.handle('window:open-chat', e => {
     trusted(e);
