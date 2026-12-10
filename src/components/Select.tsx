@@ -52,8 +52,14 @@ export function Select({value, onChange, children, className = '', title, disabl
     return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('blur', close); };
   }, [open]);
 
+  // Scroll only the menu. scrollIntoView would also scroll clipped page containers and shift the schedule.
   useEffect(() => {
-    if (open) wrap.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({block: 'nearest'});
+    if (!open) return;
+    const menu = wrap.current?.querySelector<HTMLElement>('.sel-menu');
+    const row = menu?.querySelector<HTMLElement>(`[data-index="${active}"]`);
+    if (!menu || !row) return;
+    if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
   }, [active, open]);
 
   const pick = (o: Option) => {

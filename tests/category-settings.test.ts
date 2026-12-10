@@ -278,3 +278,19 @@ test('a color set and every name change at once, and colors picked on single ite
     assert.equal(colorOf(items![0], saved!.palette), pastel.공부);
   } finally { cleanup(); }
 });
+
+test('opening a dropdown scrolls only its own menu, never the schedule around it', async () => {
+  const {Select} = await import('../src/components/Select');
+  const calls: Element[] = [];
+  const proto = dom.window.HTMLElement.prototype;
+  const original = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: Element) { calls.push(this); };
+  const ui = render(React.createElement(Select, {'aria-label': '보기', value: 'x', onChange: () => {}},
+    ...['하루', '5일', '주간', '월간', '연간'].map(v => React.createElement('option', {key: v, value: v === '5일' ? 'x' : v}, v))));
+  try {
+    fireEvent.click(ui.getByRole('button', {name: /보기/}));
+    assert.ok(ui.getByRole('listbox'));
+    fireEvent.keyDown(ui.getByRole('listbox'), {key: 'ArrowDown'});
+    assert.equal(calls.length, 0);
+  } finally { ui.unmount(); proto.scrollIntoView = original; }
+});
