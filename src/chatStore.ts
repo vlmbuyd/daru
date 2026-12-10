@@ -1,3 +1,4 @@
+import type {AppSnapshot} from './agentTools';
 import {useSyncExternalStore} from 'react';
 import {rememberUndo} from './undo';
 import type {DeadlineQuestion} from './deadlineChat';
@@ -18,6 +19,8 @@ export type ChatEntry = {
   undo?: Undo;
   /** Category names, colors and icons before Daru changed them. */
   categoryUndo?: CategorySet;
+  /** Daily times, routines and memory as they were before Daru changed them. */
+  profileUndo?: AppSnapshot;
   undoKey?: string;
   /** Record versions immediately after saving. Undo must not erase subsequent edits. */
   applied?: {id: string; updatedAt?: string}[];

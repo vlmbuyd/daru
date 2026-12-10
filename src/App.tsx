@@ -1,3 +1,4 @@
+import {NAVIGATE_EVENT, VIEWS, type NavTarget} from './agentTools';
 import {applyReview, type Revision} from './taskReview';
 import {Select} from './components/Select';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -750,6 +751,27 @@ export function App() {
         open ? '.mini-close' : '.mini-toggle')?.focus({preventScroll: true});
     });
   }
+  // Daru can open a screen from any chat window.
+  const navigateRef = useRef<(target: NavTarget) => void>(() => {});
+  navigateRef.current = target => {
+    if ((MODES as string[]).includes(target.view)) {
+      chooseSection('calendar');
+      setMode(target.view as CalendarMode);
+      if (target.date) jumpTo(target.view === 'month' ? target.date.slice(0, 8) + '01' : target.date);
+    } else chooseSection(target.view as Section);
+  };
+  useEffect(() => {
+    const go = (target: unknown) => {
+      const t = target as NavTarget;
+      if (t && VIEWS.includes(t.view)) navigateRef.current(t);
+    };
+    const onEvent = (e: Event) => go((e as CustomEvent).detail);
+    window.addEventListener(NAVIGATE_EVENT, onEvent);
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(NAVIGATE_EVENT) : undefined;
+    if (channel) channel.onmessage = e => go(e.data);
+    return () => { window.removeEventListener(NAVIGATE_EVENT, onEvent); channel?.close(); };
+  }, []);
+
   function chooseSection(next: Section) {
     setChatSettings(false);
     if (next === 'chat') {

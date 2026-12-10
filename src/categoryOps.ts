@@ -1,5 +1,6 @@
 import {categories, categoryKey, categoryLabel, categoryName, compactCategory, isCategoryIcon, isCustomCategory, type CategoryColors, type Item} from './domain';
 import type {CategorySet} from './prefs';
+import {replyObject} from './modelActions';
 import {iconText, isKnownIcon, type LineIconName} from './lineIcons';
 
 /** Ready colors for new categories, in the order they are offered. */
@@ -125,10 +126,8 @@ export function moveToCategory(items: Item[], palette: CategoryColors, to: strin
 
 /** Reads the optional "categories" list of a model reply. */
 export function readCategoryOps(reply: string): CategoryOp[] | undefined {
-  try {
-    const value = JSON.parse(reply.trim().replace(/^\x60\x60\x60(?:json)?\s*/, '').replace(/\s*\x60\x60\x60$/, ''));
-    return Array.isArray(value?.categories) && value.categories.length ? value.categories : undefined;
-  } catch { return undefined; }
+  const value = replyObject(reply);
+  return Array.isArray(value?.categories) && value.categories.length ? value.categories as CategoryOp[] : undefined;
 }
 
 // ---------------------------------------------------------------------------

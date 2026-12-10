@@ -189,3 +189,40 @@ test('a failed catalog lookup keeps the draft and the selected model until the u
     setChoice({provider: 'local', model: ''});
   }
 });
+
+test('a chat reply can change app settings, open a screen and undo the change', async () => {
+  let profile = emptyProfile();
+  const opened: unknown[] = [];
+  // Node's own channel cannot carry jsdom events; a stand-in records what would be broadcast.
+  const RealChannel = globalThis.BroadcastChannel;
+  Object.assign(globalThis, {BroadcastChannel: class { constructor(readonly name: string) {} postMessage(data: unknown) { opened.push(data); } close() {} }});
+  window.daru = {
+    claudeStatus: async () => ({available: false, models: []}),
+    modelStatus: async () => ({connected: true}),
+    listModels: async () => [{id: 'fixture', name: '테스트 모델'}],
+    askAgent: async () => '바꿨어요.{"message":"점심을 12시 반으로 옮기고 월간 달력을 열었어요.","app":[{"op":"daily","slot":"lunch","start":"12:30","end":"13:30"},{"op":"open","view":"month","date":"2026-10-01"}]}',
+    getProfile: async () => profile, setProfile: async (next: typeof profile) => { profile = next; return next; },
+    onProfileChanged: () => () => {},
+  } as unknown as NonNullable<Window['daru']>;
+  localStorage.setItem('daru.agent.choice', JSON.stringify({provider: 'chatgpt', model: 'fixture'}));
+  store.newChat();
+  const ui = render(React.createElement(ChatPanel, {items: [], fullPage: true, onClose() {}, save: async () => true}));
+  try {
+    const input = ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
+    fireEvent.change(input, {target: {value: '점심 12시 반으로 바꾸고 10월 달력 열어 줘'}});
+    await waitFor(() => assert.equal((ui.getByRole('button', {name: '보내기'}) as HTMLButtonElement).disabled, false));
+    fireEvent.keyDown(input, {key: 'Enter'});
+    await waitFor(() => assert.match(ui.container.textContent!, /점심을 12시 반으로 옮기고 월간 달력을 열었어요\./));
+    assert.doesNotMatch(ui.container.textContent!, /"app"|바꿨어요\./, 'no raw JSON or stray sentence in the chat');
+    assert.deepEqual(profile.daily.slots.lunch, {on: true, start: '12:30', end: '13:30'});
+    await waitFor(() => assert.deepEqual(opened, [{view: 'month', date: '2026-10-01'}]));
+    assert.ok(ui.getByText('점심 식사 · 12:30–13:30'));
+    await act(async () => { fireEvent.click(ui.getByRole('button', {name: '되돌리기'})); });
+    await waitFor(() => assert.deepEqual(profile.daily.slots.lunch, {on: true, start: '12:00', end: '13:00'}));
+  } finally {
+    cleanup();
+    Object.assign(globalThis, {BroadcastChannel: RealChannel});
+    delete window.daru;
+    setChoice({provider: 'local', model: ''});
+  }
+});

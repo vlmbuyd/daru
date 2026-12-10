@@ -12,7 +12,7 @@ const CLAUDE_MODELS = [
   {id: 'haiku', name: 'Claude Haiku'},
 ];
 
-const validHistory = history => Array.isArray(history) && history.length >= 1 && history.length <= 13
+const validHistory = history => Array.isArray(history) && history.length >= 1 && history.length <= 21
   && history.every(e => ['user', 'assistant'].includes(e?.role) && typeof e.content === 'string' && e.content.length <= 30000)
   && history[history.length - 1].role === 'user';
 

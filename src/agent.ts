@@ -9,13 +9,14 @@ import {isDue, addDays, categoryLabel, categoryName, deadlineTime, endTime, kore
 import {categorySet, inputCategoryLabels, type CategorySet} from './prefs';
 import {applyCategoryOps, categoryCommand, moveToCategory, readCategoryOps, resolveMove, type CategoryCommand} from './categoryOps';
 import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './commands';
-import {describeDraft, modelCategories, readSuggestion} from './modelActions';
+import {describeDraft, modelCategories, readSuggestion, replyObject} from './modelActions';
 import {backlog, byTime, organize, overdue, plan, urgency, urgencyLabel} from './rules';
 import type {ChatEntry, Chip, Undo} from './chatStore';
 import {isDaily, sleepReply, SKIP_SLEEP, SLEEP_CHECK, SLEEP_QUESTION} from './daily';
 import {reminder, weekText} from './reminders';
 import {profileForAgent, type Profile, type Routine} from './profile';
 import {guidanceRequest, type ReplyGuidance} from './replyGuidance';
+import {appState, applyAppOps, lookup, MAX_LOOKUPS, MAX_ROUNDS, type NavTarget} from './agentTools';
 
 export type Provider = 'local' | 'chatgpt' | 'claude';
 export type Choice = {provider: Provider; model: string};
@@ -48,6 +49,8 @@ export type AgentReply = {
   localOnly?: boolean;
   /** Category names, colors and icons to save, with the set to restore on undo. */
   categories?: {next: CategorySet; previous: CategorySet};
+  /** Daily times, routines, memory or a screen to open, checked against the profile the model saw. */
+  app?: {ops: unknown[]; lines: string[]; open?: NavTarget};
 };
 
 const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Date.parse(date)) / 86400000);
@@ -203,6 +206,16 @@ export function agentRecords(items: Item[], now = today()) {
   return picked.sort((a, b) => Math.abs(Date.parse(a.date || now) - Date.parse(now)) - Math.abs(Date.parse(b.date || now) - Date.parse(now)));
 }
 
+const PAYLOAD_LIMIT = 28000;
+
+/** One record as the model sees it. */
+function shapeRecord(x: Item, labels: ReturnType<typeof inputCategoryLabels>, now: string) {
+  return {id: x.id, title: x.title, kind: x.kind, date: x.date, time: x.time, duration: x.duration, done: x.done,
+    deadline: isDue(x), dueTime: x.dueTime, routine: x.routine, monthly: x.monthly, ...(x.yearly ? {yearly: true} : {}),
+    category: categoryLabel(categoryName(x.category), labels), ...(x.priority === '높음' ? {priority: '높음'} : {}),
+    ...(x.date && x.date < now && !x.done && x.kind === 'task' ? {backlog: urgencyLabel(urgency(x, now))} : {})};
+}
+
 function payloadFor(input: string, items: Item[], now: string, profile?: Profile, selected_date?: string) {
   const labels = inputCategoryLabels();
   const allowed = modelCategories(labels);
@@ -213,22 +226,22 @@ function payloadFor(input: string, items: Item[], now: string, profile?: Profile
   const history = historyOverview(items, now);
   const clock = nowMinutes();
   const stamp = `${now} ${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')} (${weekdayName(now)})`;
-  const shape = (x: Item) => ({id: x.id, title: x.title, kind: x.kind, date: x.date, time: x.time, duration: x.duration, done: x.done,
-    deadline: isDue(x), dueTime: x.dueTime, routine: x.routine, monthly: x.monthly, category: categoryLabel(categoryName(x.category), labels), ...(x.priority === '높음' ? {priority: '높음'} : {}),
-    ...(x.date && x.date < now && !x.done && x.kind === 'task' ? {backlog: urgencyLabel(urgency(x, now))} : {})});
+  const shape = (x: Item) => shapeRecord(x, labels, now);
   let shared = records;
   const about = profile ? profileForAgent(profile) : {};
   const reply_preferences = profile?.replyGuidance?.enabled ? profile.replyGuidance.text : undefined;
   const icons = categorySet().categoryIcons;
   const category_details = [...allowed].map(([name, key]) => ({name, ...(icons[key] ? {icon: icons[key]} : {}), builtin: !key.startsWith('custom:')}));
+  const app_state = profile ? appState(profile) : undefined;
   const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], category_details, ...about, reply_preferences,
-    ...(asked.ranges.length ? {requested_ranges: asked.ranges} : {}), history, records: shared.map(shape)});
+    ...(app_state ? {app_state} : {}), ...(asked.ranges.length ? {requested_ranges: asked.ranges} : {}), history, records: shared.map(shape)});
   let text = build();
-  while (text.length > 48000 && shared.length > 10) {
+  // The model bridges take at most 30,000 characters a message.
+  while (text.length > PAYLOAD_LIMIT && shared.length > 10) {
     shared = shared.slice(0, Math.floor(shared.length * 0.8));
     text = build();
   }
-  return {text, shared, allowed};
+  return {text, shared, allowed, stamp, labels};
 }
 
 /** Applies drafts unless something still needs the person; returns the reply parts. */
@@ -259,17 +272,40 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
     : {text: '삭제할 일정과 날짜를 확인해 주세요.', by: '다루', review};
   const desktop = window.daru;
   if (choice.provider !== 'local' && desktop) {
-    const {text, shared, allowed} = payloadFor(input, items, now, profile, contextDate);
+    const {text, shared: sent, allowed, stamp, labels} = payloadFor(input, items, now, profile, contextDate);
+    const shared = [...sent];
     const past = history.filter(e => !e.error && !e.proactive && !e.localOnly).slice(-8).map(e => ({
       role: e.role === 'user' ? 'user' as const : 'assistant' as const, content: e.text.slice(0, 2000),
     }));
     while (past.length && past[0].role !== 'user') past.shift();
-    const requestId = crypto.randomUUID();
+    let requestId = crypto.randomUUID();
     const cancel = () => void desktop.cancelAgent?.(requestId).catch(() => {});
     signal?.addEventListener('abort', cancel, {once: true});
     try {
-      const reply = await desktop.askAgent(choice.provider, [...past, {role: 'user', content: text}], choice.model, requestId);
+      // The model may look records up before it answers: Daru runs each lookup and asks again.
+      const messages: {role: 'user' | 'assistant'; content: string}[] = [...past, {role: 'user', content: text}];
+      let reply = await desktop.askAgent(choice.provider, messages, choice.model, requestId);
       signal?.throwIfAborted();
+      for (let round = 1; ; round++) {
+        const queries = replyObject(reply)?.lookup;
+        if (!Array.isArray(queries) || !queries.length) break;
+        if (round > MAX_ROUNDS) return {text: '기록을 여러 번 찾아봤지만 답을 정리하지 못했어요. 기간이나 제목을 조금 더 알려 주세요.', by: label, error: true};
+        const results = queries.slice(0, MAX_LOOKUPS).map(q => lookup(items, q, labels));
+        for (const r of results) for (const x of r.records) if (!shared.some(y => y.id === x.id)) shared.push(x);
+        const shaped = results.map(r => ({...r, records: r.records.map(x => shapeRecord(x, labels, now))}));
+        const note = round === MAX_ROUNDS ? 'This was the last lookup. Answer the original request now with what you found.'
+          : 'Answer the original request now, or look up again if something is still missing.';
+        let content = JSON.stringify({lookup_results: shaped, now: stamp, note});
+        // Keep the message within what the model bridges accept.
+        while (content.length > PAYLOAD_LIMIT && shaped.some(r => r.records.length > 5)) {
+          for (const r of shaped) r.records = r.records.slice(0, Math.max(5, Math.floor(r.records.length * 0.7)));
+          content = JSON.stringify({lookup_results: shaped, now: stamp, note});
+        }
+        messages.push({role: 'assistant', content: reply.slice(0, 4000)}, {role: 'user', content});
+        requestId = crypto.randomUUID();
+        reply = await desktop.askAgent(choice.provider, messages, choice.model, requestId);
+        signal?.throwIfAborted();
+      }
       const current = modelCategories(inputCategoryLabels());
       for (const [name, key] of allowed) if (current.get(name) !== key) allowed.delete(name);
       const ops = readCategoryOps(reply);
@@ -282,15 +318,23 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
       const categories = sorted && !('error' in sorted) ? {categories: {next: sorted.set, previous: before}} : {};
       const categoryLines = sorted && !('error' in sorted) ? sorted.lines : [];
       const categoryNote = sorted && 'error' in sorted ? `\n\n분류는 바꾸지 못했어요. ${sorted.error}` : '';
+      // App changes are checked here against the profile the model saw, then applied again to the latest one.
+      const appOps = replyObject(reply)?.app;
+      const checked = appOps !== undefined && profile ? applyAppOps(profile, appOps) : undefined;
+      const app = checked && !('error' in checked) ? {app: {ops: appOps as unknown[], lines: checked.lines, ...(checked.open ? {open: checked.open} : {})}} : {};
+      const appLines = checked && !('error' in checked) ? checked.lines.filter(l => !l.startsWith('화면 열기')) : [];
+      const appNote = checked && 'error' in checked ? `\n\n앱 설정은 바꾸지 못했어요. ${checked.error}` : '';
+      const extraLines = [...categoryLines, ...appLines];
       const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (다루 채팅)`, allowed);
       const remember = suggestion.remember;
-      if (!suggestion.drafts?.length) return {text: suggestion.text + categoryNote, by: label, ...categories,
-        ...(categoryLines.length ? {changes: categoryLines} : {}), ...(remember ? {remember} : {})};
-      if (suggestion.drafts.some(d => d.remove)) return {...reviewDelete(suggestion.drafts), ...categories};
+      const fallback = suggestion.text || (extraLines.length ? '바꿔 두었어요.' : '');
+      if (!suggestion.drafts?.length) return {text: fallback + categoryNote + appNote, by: label, ...categories, ...app,
+        ...(extraLines.length ? {changes: extraLines} : {}), ...(remember ? {remember} : {})};
+      if (suggestion.drafts.some(d => d.remove)) return {...reviewDelete(suggestion.drafts), ...categories, ...app};
       const result = apply(items, suggestion.drafts);
       if ('blocked' in result) return {text: `${suggestion.text}\n\n적용하지 못했어요. ${result.blocked}`, by: label, error: true};
-      return {text: (result.review ? '저장하기 전에 일정과 시간을 확인해 주세요.' : suggestion.text) + categoryNote, by: label, ...result, ...categories,
-        ...(result.changes ? {changes: [...categoryLines, ...result.changes]} : {}), ...(remember ? {remember} : {})};
+      return {text: (result.review ? '저장하기 전에 일정과 시간을 확인해 주세요.' : suggestion.text) + categoryNote + appNote, by: label, ...result, ...categories, ...app,
+        ...(result.changes ? {changes: [...extraLines, ...result.changes]} : {}), ...(remember ? {remember} : {})};
     } catch (e) {
       return {text: (e as Error).message, by: label, error: true};
     } finally { signal?.removeEventListener('abort', cancel); }

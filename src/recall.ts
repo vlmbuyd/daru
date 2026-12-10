@@ -16,6 +16,8 @@ const mondayOf = (date: string) => addDays(date, -((new Date(date + 'T12:00:00Z'
 export function requestedRanges(input: string, now: string): Range[] {
   const year = Number(now.slice(0, 4)), month = Number(now.slice(5, 7));
   const out: Range[] = [];
+  const monday = mondayOf(now);
+  const shiftMonth = (back: number): [number, number] => { const t = year * 12 + (month - 1) - back; return [Math.floor(t / 12), t % 12 + 1]; };
   const yearWord = (s?: string) => s === '작년' || s === '지난해' ? year - 1 : s === '재작년' ? year - 2 : s === '내년' ? year + 1 : s === '올해' ? year : undefined;
 
   for (const m of input.matchAll(/(?:(\d{4})\s*년\s*|(재작년|작년|지난해|올해|내년)\s*)?(\d{1,2})\s*월(?:\s*(\d{1,2})\s*일)?/g)) {
@@ -39,7 +41,6 @@ export function requestedRanges(input: string, now: string): Range[] {
   if (/지난\s*달|저번\s*달/.test(input)) out.push(monthRange(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1));
   if (/이번\s*달/.test(input)) out.push(monthRange(year, month));
   if (/다음\s*달/.test(input)) out.push(monthRange(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1));
-  const monday = mondayOf(now);
   if (/지난\s*주|저번\s*주/.test(input)) out.push({from: addDays(monday, -7), to: addDays(monday, -1)});
   if (/다음\s*주/.test(input)) out.push({from: addDays(monday, 7), to: addDays(monday, 13)});
   const recent = input.match(/(?:지난|최근)\s*(\d{1,3})\s*(일|주|개월|달)/);
@@ -48,6 +49,27 @@ export function requestedRanges(input: string, now: string): Range[] {
     const days = recent[2] === '일' ? n : recent[2] === '주' ? n * 7 : n * 30;
     out.push({from: addDays(now, -days), to: now});
   }
+  // “두 달 전”, “3주 전”, “한두 달 전”: the month or week that far back.
+  const count = (w: string) => /^\d+$/.test(w) ? Number(w) : ({한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10} as Record<string, number>)[w];
+  const ago = '(\\d{1,2}|한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열)';
+  const pair = input.match(/(한두|두세|서너)\s*(달|개월|주)\s*(?:정도\s*)?전/);
+  if (pair) {
+    const [a, b] = pair[1] === '한두' ? [1, 2] : pair[1] === '두세' ? [2, 3] : [3, 4];
+    if (pair[2] === '주') out.push({from: addDays(monday, -7 * b), to: addDays(monday, -7 * (a - 1) - 1)});
+    else {
+      const start = shiftMonth(b), end = shiftMonth(a);
+      out.push({from: monthRange(start[0], start[1]).from, to: monthRange(end[0], end[1]).to});
+    }
+  } else {
+    for (const m of input.matchAll(new RegExp(ago + '\\s*(달|개월|주|일)\\s*(?:정도\\s*|쯤\\s*)?(?:전|前)', 'g'))) {
+      const n = count(m[1]);
+      if (!n) continue;
+      if (m[2] === '일') out.push({from: addDays(now, -n), to: addDays(now, -n)});
+      else if (m[2] === '주') out.push({from: addDays(monday, -7 * n), to: addDays(monday, -7 * n + 6)});
+      else { const [y, mm] = shiftMonth(n); out.push(monthRange(y, mm)); }
+    }
+  }
+  if (/몇\s*(?:달|개월)\s*전/.test(input)) out.push({from: addDays(now, -184), to: addDays(now, -28)});
   if (/어제/.test(input)) out.push({from: addDays(now, -1), to: addDays(now, -1)});
   for (const m of input.matchAll(/(\d{4}-\d{2}-\d{2})/g)) out.push({from: m[1], to: m[1]});
   return out;

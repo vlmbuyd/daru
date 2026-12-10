@@ -183,7 +183,7 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
   }
   async function ask(history, model, instructions = 'Reply in Korean.', signal) {
     if (typeof model !== 'string' || !catalog.some(entry => entry.id === model)
-      || !Array.isArray(history) || history.length<1 || history.length>13 || history.some(entry =>
+      || !Array.isArray(history) || history.length<1 || history.length>21 || history.some(entry =>
         !['user','assistant'].includes(entry?.role) || typeof entry.content !== 'string' || entry.content.length>30000)) throw Error('모델 또는 메시지를 확인해 주세요.');
     const access = await accessToken();
     const response = await request(resource + '/responses', {

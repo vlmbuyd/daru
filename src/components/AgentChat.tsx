@@ -1,3 +1,4 @@
+import {appSnapshot, applyAppOps, navigate, type AppSnapshot} from '../agentTools';
 import {copyText} from '../clipboard';
 import {saveCategorySet} from '../prefs';
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
@@ -324,13 +325,29 @@ export function AgentChat(props: Props) {
         say({text: '분류를 저장하지 못했어요. 다시 시도해 주세요.', error: true, retry: input});
         return;
       }
+      let profileUndo: AppSnapshot | undefined;
+      if (reply.app) {
+        let failed = '';
+        const ops = reply.app.ops;
+        const saved = !ops.some(op => (op as {op?: unknown})?.op !== 'open') || await saveProfile(p => {
+          const result = applyAppOps(p, ops);
+          if ('error' in result) { failed = result.error; return p; }
+          profileUndo = appSnapshot(p);
+          return result.profile;
+        });
+        if (!saved || failed) {
+          say({text: failed ? `앱 설정을 바꾸지 못했어요. ${failed}` : '앱 설정을 저장하지 못했어요. 다시 시도해 주세요.', error: true, retry: input});
+          return;
+        }
+        if (reply.app.open) navigate(reply.app.open);
+      }
       if (reply.next) {
         const {next, by, changes, undo, chips} = reply;
-        await persist(next, () => say({text: reply.text, by, changes, undo, chips, categoryUndo, applied: appliedVersions(next, undo)}));
+        await persist(next, () => say({text: reply.text, by, changes, undo, chips, categoryUndo, profileUndo, applied: appliedVersions(next, undo)}));
         if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
       } else {
         const {by, chips, error, changes} = reply;
-        say({text: reply.text, by, chips, error, changes, categoryUndo, retry: !reply.review && !reply.remember && !categoryUndo ? input : undefined});
+        say({text: reply.text, by, chips, error, changes, categoryUndo, profileUndo, retry: !reply.review && !reply.remember && !categoryUndo && !profileUndo ? input : undefined});
         if (reply.review) setChatReview(id, reply.review);
         if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
       }
@@ -372,6 +389,10 @@ export function AgentChat(props: Props) {
   async function undo(entry: ChatEntry & {thread: string}) {
     if (entry.undo && !canUndo(itemsRef.current, entry)) return;
     if (entry.categoryUndo) saveCategorySet(entry.categoryUndo);
+    if (entry.profileUndo) {
+      const snapshot = entry.profileUndo;
+      if (!await saveProfile(p => ({...p, ...snapshot}))) { say({text: '앱 설정을 되돌리지 못했어요. 다시 시도해 주세요.', error: true}); return; }
+    }
     if (!entry.undo) { updateChat(entry.id, {undone: true}, entry.thread); return; }
     await persist(undoChanges(itemsRef.current, entry.undo), () => updateChat(entry.id, {undone: true}, entry.thread), entry);
   }
@@ -517,10 +538,10 @@ export function AgentChat(props: Props) {
                 <li className="chat-date"><time dateTime={new Date(entry.at).toISOString()}>{stamp(entry.at)}</time></li>}
               <li ref={entry === match ? targetRef : undefined} data-found={entry === match || undefined} className={`msg msg-${entry.role}${entry.error ? ' is-error' : ''}${entry.proactive ? ' is-proactive' : ''}`}>
                 {entry.role === 'agent' ? <ChatReply text={entry.text} /> : <p className="msg-text">{entry.text}</p>}
-                {(entry.changes?.length || entry.undo || entry.categoryUndo) ? (
+                {(entry.changes?.length || entry.undo || entry.categoryUndo || entry.profileUndo) ? (
                   <div className={`msg-changes${entry.undone ? ' is-undone' : ''}`}>
                     {entry.changes?.length ? <ul>{entry.changes.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
-                    {(entry.undo || entry.categoryUndo) && (entry.undone
+                    {(entry.undo || entry.categoryUndo || entry.profileUndo) && (entry.undone
                       ? <span className="muted">되돌렸어요</span>
                       : !entry.undo || canUndo(items, entry)
                         ? <button type="button" className="link" disabled={busy} onClick={() => void undo(entry)}>되돌리기</button>
