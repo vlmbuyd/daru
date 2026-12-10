@@ -1,7 +1,12 @@
 import React from 'react';
+import {routineIcon} from '../daily';
 import {isDue, addDays, categoryLabel, categoryName, colorOf, shortDate, today, toneDark, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 
+/** Sleep and meals take the theme's quiet routine colors unless the item has its own color. */
+const routineTone = {'--c-bg': 'var(--routine-bg)', '--c-fg': 'var(--routine-fg)', '--c-bd': 'var(--routine-bd)'} as React.CSSProperties;
+
 export function toneStyle(item: Item, palette: CategoryColors) {
+  if (!item.color && routineIcon(item)) return routineTone;
   const t = toneDark(colorOf(item, palette));
   return {'--c-bg': t.bg, '--c-fg': t.text, '--c-bd': t.border} as React.CSSProperties;
 }

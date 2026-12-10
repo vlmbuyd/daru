@@ -6,6 +6,7 @@ import {
   type CategoryColors, type CategoryLabels, type Item,
 } from '../domain';
 import {Icon} from './Icon';
+import {CategoryIcon} from './CategoryIcon';
 import {changeDailyTimes, dailyKey, dailyTimeDraft, isDaily, isDailyPlan, type DailyTime} from '../daily';
 import type {Profile} from '../profile';
 import {classify} from '../rules';
@@ -26,10 +27,12 @@ type Props = {
   onSave: (item: Item, repeat: RepeatChoice, category?: NewCategory) => void;
   onDelete: (item: Item) => void;
   onClose: () => void;
+  /** Opens the category manager over the editor. */
+  onManageCategories?: () => void;
 };
 
 /** Edit dialog: title, when, category and importance up front; the rest behind 더보기. */
-export function Editor({draft: initial, isNew, items, palette: baseColors, categoryLabels: baseLabels, warnings: initialWarnings, busy, profile, saveProfile, onSave, onDelete, onClose}: Props) {
+export function Editor({draft: initial, isNew, items, palette: baseColors, categoryLabels: baseLabels, warnings: initialWarnings, busy, profile, saveProfile, onSave, onDelete, onClose, onManageCategories}: Props) {
   const [draft, setDraft] = useState(initial);
   const [repeat, setRepeat] = useState<RepeatChoice>(once);
   const [creating, setCreating] = useState(false);
@@ -48,6 +51,8 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
   const [dailyNotice, setDailyNotice] = useState('');
   const otherEdits = creating || !!pending || (Object.keys(draft) as (keyof Item)[]).some(key =>
     key !== 'time' && key !== 'duration' && draft[key] !== initial[key]);
+  // Saved on close for an existing item; a new one still waits for 저장.
+  const changed = !isNew && (!!pending || repeat.mode !== 'once' || JSON.stringify(draft) !== JSON.stringify(initial));
   const dailyTime = slotKey && profile ? dailyDraft ?? dailyTimeDraft(profile.daily.slots[slotKey], initial, draft) : undefined;
   const dialogRef = useRef<HTMLDivElement>(null);
   // Leave the selected hours visible beside the editor whenever space permits.
@@ -114,6 +119,8 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
     e.preventDefault();
     const next = {...draft, title: draft.title.trim()};
     if (creating || leaving || daily || saving) return;
+    if (!isNew && !changed) { discard(); return; }
+    if (!next.title) { setError('제목을 적어 주세요.'); return; }
     if (!dates.length) { setError('반복 횟수를 확인해 주세요.'); return; }
     if (next.kind === 'note' && initial.kind !== 'note') {
       next.done = false;
@@ -152,13 +159,23 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
       if (!otherEdits) { onClose(); return; }
       switchScope(false);
       setDailyDraft(undefined);
-      setDailyNotice('반복 시간을 저장했어요. 이날만 바꾼 내용은 아래에서 저장해 주세요.');
+      setDailyNotice('반복 시간을 저장했어요. 이날만 바꾼 내용은 창을 닫을 때 함께 저장해요.');
     } catch { setDailyError('반복 시간을 저장하지 못했어요. 다시 시도해 주세요.'); }
     finally { setSaving(false); }
   }
+  /** Closes without saving. */
+  const discard = () => {
+    if (leaving || saving) return;
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setLeaving(true);
+    window.setTimeout(onClose, reduced ? 0 : 150);
+  };
+  /** An existing item keeps what was changed: closing the window saves it. */
   const leave = () => {
     if (leaving || saving) return;
     if (daily && otherEdits) { switchScope(false); return; }
+    if (creating) { setCreating(false); return; }
+    if (changed && !daily) { formRef.current?.requestSubmit(); return; }
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setLeaving(true);
     window.setTimeout(onClose, reduced ? 0 : 150);
@@ -218,11 +235,15 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
               {Object.keys(palette).map(c => (
                 <button type="button" role="radio" key={c} aria-checked={category === c} style={{'--c': palette[c]} as React.CSSProperties}
                   onClick={() => setDraft(d => ({...d, category: c, color: undefined}))}>
-                  <i aria-hidden="true" />{categoryLabel(c, categoryLabels)}
+                  <i aria-hidden="true" /><CategoryIcon categoryKey={c} />{categoryLabel(c, categoryLabels)}
                 </button>
               ))}
               {!creating && !pending && <button type="button" className="ed-add-button" aria-label="분류 추가" onClick={() => setCreating(true)}>
                 <Icon name="plus" size={14} />추가
+              </button>}
+              {onManageCategories && !creating && <button type="button" className="ed-add-button ed-manage-button" aria-label="분류 편집"
+                title="분류 이름, 아이콘, 색 바꾸기" onClick={onManageCategories}>
+                <Icon name="sliders" size={14} />편집
               </button>}
             </div>
             {creating && <AddCategory palette={palette} labels={categoryLabels} onCancel={() => setCreating(false)}
@@ -271,8 +292,6 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
                   <option value="note">메모 · 체크 없이 기록</option>
                 </Select>
               </label>}
-              <label>목록<input value={draft.list === '받은함' ? '기본 목록' : draft.list} onChange={e => set('list', e.target.value)} /></label>
-              <label>태그<input value={draft.tags} placeholder="쉼표로 구분" onChange={e => set('tags', e.target.value)} /></label>
               <label>이 항목 색
                 <span className="color-row">
                   <input type="color" value={color} onChange={e => set('color', e.target.value)} />
@@ -307,9 +326,11 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
 
           <footer>
             {!isNew && <button type="button" className="danger ghost" disabled={busy} onClick={() => onDelete(draft)}>삭제</button>}
-            <button type="button" className="ghost" onClick={leave}>취소</button>
+            {!isNew && <span className="ed-autosave muted" aria-live="polite">{changed ? '닫으면 저장돼요' : ''}</span>}
+            {isNew ? <button type="button" className="ghost" onClick={leave}>취소</button>
+              : changed && <button type="button" className="ghost" onClick={discard}>되돌리기</button>}
             <button type="submit" className="primary" disabled={busy || creating || !draft.title.trim() || !dates.length}>
-              {conflict || collided || warnings.length || repeat.stop ? '확인하고 저장' : repeating ? dates.length + '회 저장' : '저장'}
+              {conflict || collided || warnings.length || repeat.stop ? '확인하고 저장' : repeating ? dates.length + '회 저장' : isNew ? '저장' : '완료'}
             </button>
           </footer>
         </form>

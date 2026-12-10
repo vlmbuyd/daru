@@ -35,7 +35,7 @@ test('the row above the hours keeps deadlines and important things; plain untime
   const dialog = () => within(ui.getByRole('dialog'));
   const save = async (title: string) => {
     fireEvent.change(dialog().getByLabelText('제목'), {target: {value: title}});
-    fireEvent.click(dialog().getByRole('button', {name: /저장$/}));
+    fireEvent.click(dialog().getByRole('button', {name: /저장$|^완료$/}));
     await waitFor(() => assert.equal(Boolean(ui.queryByRole('dialog')), false));
   };
   const drag = (source: HTMLElement, x: number, y: number) => {

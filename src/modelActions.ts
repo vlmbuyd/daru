@@ -31,7 +31,9 @@ export function actionToDraft(action: RawAction, shared: Item[], all: Item[], in
   const fields = action.fields as Record<string, unknown> | undefined;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length
     || Object.keys(fields).some(key => !(EDITABLE_FIELDS as readonly string[]).includes(key))) return undefined;
-  const category = typeof fields.category === 'string' ? allowed.get(fields.category) : undefined;
+  // Older replies may still use the stored name of a built-in category.
+  const category = typeof fields.category !== 'string' ? undefined : allowed.get(fields.category) ??
+    (fields.category === '생활·식사' && [...allowed.values()].includes('생활·식사') ? '생활·식사' : undefined);
   if ('category' in fields && !category) return undefined;
   if ('priority' in fields && fields.priority !== '보통' && fields.priority !== '높음') return undefined;
   const base = action.op === 'create' ? {...blank(), source} : target!;

@@ -28,6 +28,10 @@
   --warn-bg: rgba(214, 162, 76, 0.12);
   --warn-line: rgba(214, 162, 76, 0.34);
   --warn-text: #ebc98f;
+  /* Everyday sleep and meals sit close to the background, so the day's real plans stand out. A new theme sets its own. */
+  --routine-bg: #25272d;
+  --routine-fg: #9fa4ad;
+  --routine-bd: #4b4f58;
   --danger: #ef8a82;
   --rail: 60px;
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -1097,6 +1101,7 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
 .app:has(.ev-new) .backdrop { background:#08090c55; }
 .cat-icon { display: inline-block; margin-inline-end: 0.3em; font-size: 0.95em; line-height: 1; vertical-align: -0.04em; pointer-events: none; }
 .cat-filter .cat-icon { margin-inline: 1px 3px; }
+.cat-icon.is-line { width: 1em; height: 1em; font-size: 1em; vertical-align: -0.13em; margin-inline-end: 0.28em; flex-shrink: 0; }
 .category-row .category-count { margin-left: auto; }
 .category-row .category-count + small { margin-left: 10px; }
 .category-row-icon { font-size: 14px; line-height: 1; }
@@ -1108,6 +1113,14 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
 .category-icons button[aria-pressed=true] { border-color: #8ddac3; background: #75e1be1f; }
 .category-icons .icon-own { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; font-size: 12px; color: var(--muted); }
 .category-icons .icon-own input { width: 48px; padding: 5px 6px; font-size: 14px; text-align: center; }
+.category-icon-picker { display: grid; gap: 8px; }
+.category-icons.is-line button { color: var(--muted); }
+.category-icons.is-line button[aria-pressed=true] { color: var(--text); }
+.category-icons .pick-glyph { width: 16px; height: 16px; vertical-align: middle; }
+.category-icons button.icon-draw { width: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 12px; color: #8ddac3; border: 1px dashed #8ddac355; }
+.category-icon-note { font-size: 12px; line-height: 1.5; }
+.category-row-icon.is-line { width: 14px; height: 14px; color: var(--muted); }
+.category-preview .cat-icon { margin-inline-end: 0.3em; }
 .category-move { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .category-move select { font-size: 12.5px; padding: 5px 8px; }
 .category-dialog { width: min(560px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 48px)); overflow: auto; padding: 18px 20px 20px; }

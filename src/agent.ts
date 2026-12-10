@@ -3,6 +3,7 @@
  * typed plans by Daru's own rules; with ChatGPT or Claude it hands the request and
  * the relevant records to the model and applies what comes back, with an undo.
  */
+import {iconText} from './lineIcons';
 import {recalled, historyOverview, periodRecap} from './recall';
 import {isDue, addDays, categoryLabel, categoryName, deadlineTime, endTime, koreanTime, nowMinutes, overlaps, timeRange, today, weekdayName, type Item} from './domain';
 import {categorySet, inputCategoryLabels, type CategorySet} from './prefs';
@@ -368,9 +369,9 @@ function categoryReply(command: CategoryCommand, items: Item[]): AgentReply {
     changes.push(...result.lines);
     for (const op of command.ops) {
       const name = op.new_name ?? op.name;
-      if (op.op === 'create') said.push(`‘${op.icon ? op.icon + ' ' : ''}${name}’ 분류를 만들었어요.`);
+      if (op.op === 'create') said.push(op.icon?.includes(':') ? `‘${name}’ 분류를 만들고 ${iconText(op.icon)}을 붙였어요.` : `‘${op.icon ? op.icon + ' ' : ''}${name}’ 분류를 만들었어요.`);
       else if (op.op === 'delete') said.push(`‘${op.name}’ 분류를 지웠어요. 이 분류였던 일정은 미분류로 보여요.`);
-      else if (op.icon !== undefined && !op.new_name && !op.color) said.push(op.icon ? `‘${name}’ 분류 아이콘을 ${op.icon}로 바꿨어요.` : `‘${name}’ 분류 아이콘을 없앴어요.`);
+      else if (op.icon !== undefined && !op.new_name && !op.color) said.push(op.icon ? `‘${name}’ 분류 아이콘을 ${op.icon.includes(':') ? iconText(op.icon) + '으' : op.icon}로 바꿨어요.` : `‘${name}’ 분류 아이콘을 없앴어요.`);
       else said.push(`‘${name}’ 분류를 바꿨어요.`);
     }
   }

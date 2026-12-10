@@ -1,10 +1,19 @@
 import React, {useState} from 'react';
-import {categories, categoryKey, categoryLabel, compactCategory, isCategoryIcon, isCustomCategory, toneDark, type CategoryColors, type CategoryIcons, type CategoryLabels, type Item} from '../domain';
+import {builtinLabels, categories, categoryKey, categoryLabel, compactCategory, isCategoryIcon, isCustomCategory, toneDark, type CategoryColors, type CategoryIcons, type CategoryLabels, type Item} from '../domain';
 import {iconChoices, iconFor, moveToCategory, nextColor, swatches} from '../categoryOps';
 import {Icon} from './Icon';
 import {Select} from './Select';
+import {IconGlyph} from './CategoryIcon';
+import {drawIcon} from '../iconDraw';
+import {lineIconNames, lineIcons} from '../lineIcons';
 
 export {swatches};
+
+/** 을 after a final consonant, 를 otherwise. */
+const objectParticle = (word: string) => {
+  const code = word.trim().charCodeAt(word.trim().length - 1) - 0xAC00;
+  return code >= 0 && code <= 11171 && code % 28 ? '을' : '를';
+};
 
 type Props = {
   items: Item[];
@@ -68,7 +77,7 @@ function BulkEdit({items, palette, labels, icons = {}, busy, onSave, onItems, on
       }
       const nextLabels = {...labels};
       for (const k of keys) {
-        if (clean(k) === k) delete nextLabels[k];
+        if (clean(k) === (builtinLabels[k] ?? k)) delete nextLabels[k];
         else nextLabels[k] = clean(k);
       }
       onSave(colorsDraft, nextLabels, icons);
@@ -93,7 +102,7 @@ function BulkEdit({items, palette, labels, icons = {}, busy, onSave, onItems, on
         <input type="color" aria-label={categoryLabel(k, labels) + ' 색'} value={colorsDraft[k]} onChange={e => setColors(c => ({...c, [k]: e.target.value}))} />
         <input aria-label={categoryLabel(k, labels) + ' 이름'} maxLength={32} value={names[k]} aria-invalid={!!error}
           onChange={e => setNames(n => ({...n, [k]: e.target.value}))} />
-        <span className="category-preview" style={{background: tone.bg, color: tone.text, borderColor: tone.border}}>{icons[k] ? icons[k] + ' ' : ''}{clean(k) || '이름 없음'}</span>
+        <span className="category-preview" style={{background: tone.bg, color: tone.text, borderColor: tone.border}}>{icons[k] && <IconGlyph icon={icons[k]} />}{clean(k) || '이름 없음'}</span>
         {error && <small role="alert" className="danger">{error}</small>}
       </li>;
     })}</ul>
@@ -110,19 +119,44 @@ function BulkEdit({items, palette, labels, icons = {}, busy, onSave, onItems, on
 
 function IconPicker({value, name, onChange}: {value: string; name: string; onChange: (icon: string) => void}) {
   const [typed, setTyped] = useState('');
+  const [drawing, setDrawing] = useState(false);
+  const [note, setNote] = useState('');
+  const [drawn, setDrawn] = useState(value.startsWith('svg:') ? value : '');
   const suggested = iconFor(name);
-  const list = suggested && !iconChoices.includes(suggested) ? [suggested, ...iconChoices] : iconChoices;
-  return <div className="category-icons" role="group" aria-label="분류 아이콘">
-    <button type="button" className="icon-none" aria-pressed={!value} aria-label="아이콘 없음" title="아이콘 없음" onClick={() => onChange('')}>없음</button>
-    {list.map(icon => <button key={icon} type="button" aria-pressed={value === icon} aria-label={icon + ' 아이콘'} title={icon === suggested ? '이름에 어울리는 아이콘' : undefined}
-      className={icon === suggested ? 'is-suggested' : undefined} onClick={() => onChange(icon)}>{icon}</button>)}
-    <label className="icon-own">직접 입력
-      <input aria-label="이모지 직접 입력" maxLength={16} placeholder="🙂" value={typed} onChange={e => {
-        const v = e.target.value.trim();
-        setTyped(e.target.value);
-        if (isCategoryIcon(v)) onChange(v);
-      }} />
-    </label>
+  async function draw() {
+    setDrawing(true); setNote('');
+    const result = await drawIcon(name);
+    setDrawing(false);
+    if ('error' in result) { setNote(result.error); return; }
+    setDrawn(result.icon); onChange(result.icon);
+  }
+  return <div className="category-icon-picker">
+    <div className="category-icons is-line" role="group" aria-label="기본 아이콘">
+      <button type="button" className="icon-none" aria-pressed={!value} aria-label="아이콘 없음" title="아이콘 없음" onClick={() => onChange('')}>없음</button>
+      {lineIconNames.map(key => {
+        const icon = 'line:' + key;
+        return <button key={key} type="button" aria-pressed={value === icon} aria-label={lineIcons[key].label + ' 아이콘'}
+          title={icon === suggested ? lineIcons[key].label + ' · 이름에 어울리는 아이콘' : lineIcons[key].label}
+          className={icon === suggested ? 'is-suggested' : undefined} onClick={() => onChange(icon)}><IconGlyph icon={icon} className="pick-glyph" /></button>;
+      })}
+      {drawn && <button type="button" aria-pressed={value === drawn} aria-label="새로 그린 아이콘" title="새로 그린 아이콘" onClick={() => onChange(drawn)}>
+        <IconGlyph icon={drawn} className="pick-glyph" /></button>}
+      <button type="button" className="icon-draw" disabled={drawing || !name} onClick={() => void draw()}
+        title="연결한 ChatGPT나 Claude가 분류 이름에 맞는 선 아이콘을 그려요.">
+        <Icon name="spark" size={13} />{drawing ? '그리는 중…' : drawn ? '다시 그리기' : 'AI로 그리기'}
+      </button>
+    </div>
+    {note && <p className="muted category-icon-note" role="status">{note}</p>}
+    <div className="category-icons" role="group" aria-label="이모지">
+      {iconChoices.map(icon => <button key={icon} type="button" aria-pressed={value === icon} aria-label={icon + ' 아이콘'} onClick={() => onChange(icon)}>{icon}</button>)}
+      <label className="icon-own">직접 입력
+        <input aria-label="이모지 직접 입력" maxLength={16} placeholder="🙂" value={typed} onChange={e => {
+          const v = e.target.value.trim();
+          setTyped(e.target.value);
+          if (isCategoryIcon(v) && !v.includes(':')) onChange(v);
+        }} />
+      </label>
+    </div>
   </div>;
 }
 
@@ -147,7 +181,7 @@ export function CategorySettings({items, palette, labels, icons = {}, onSave, on
     if (!draft || busy || !clean || error || removing) return;
     const key = draft.key || 'custom:' + crypto.randomUUID();
     const nextLabels = {...labels}, nextIcons = {...icons};
-    if (key === clean) delete nextLabels[key];
+    if ((builtinLabels[key] ?? key) === clean) delete nextLabels[key];
     else nextLabels[key] = clean;
     if (draft.icon) nextIcons[key] = draft.icon;
     else delete nextIcons[key];
@@ -191,10 +225,10 @@ export function CategorySettings({items, palette, labels, icons = {}, onSave, on
       <div className="category-inputs">
         <input aria-label="분류 이름" autoFocus required maxLength={32} placeholder="예: 커피챗, 업무" value={row.name}
           aria-invalid={!!error} onChange={e => setDraft({...row, name: e.target.value})} />
-        <span className="category-preview" style={{background: tone.bg, color: tone.text, borderColor: tone.border}}>{row.icon ? row.icon + ' ' : ''}{clean || original}</span>
+        <span className="category-preview" style={{background: tone.bg, color: tone.text, borderColor: tone.border}}>{row.icon && <IconGlyph icon={row.icon} />}{clean || original}</span>
       </div>
       {error ? <small role="alert" className="danger">{error}</small> : clean &&
-        <small className="muted">일정을 적을 때 끝에 #{clean.replace(/\s/g, '')}를 붙이면 이 분류로 들어가요.</small>}
+        <small className="muted">일정을 적을 때 끝에 #{clean.replace(/\s/g, '')}{objectParticle(clean)} 붙이면 이 분류로 들어가요.</small>}
       <IconPicker value={row.icon} name={clean} onChange={icon => setDraft({...row, icon})} />
       <div className="category-swatches" role="group" aria-label="분류 색">
         {Object.entries(swatches).map(([label, color]) => <button key={color} type="button" aria-label={label} title={label} style={{background: color}}
@@ -205,7 +239,7 @@ export function CategorySettings({items, palette, labels, icons = {}, onSave, on
         <span>이 분류의 일정 {count}개를</span>
         <Select aria-label="옮길 분류" value={target} onChange={e => setTarget(e.target.value)}>
           <option value="">분류 고르기</option>
-          {keys.filter(k => k !== row.key).map(k => <option key={k} value={k}>{icons[k] ? icons[k] + ' ' : ''}{name(k)}</option>)}
+          {keys.filter(k => k !== row.key).map(k => <option key={k} value={k}>{icons[k] && !icons[k].includes(':') ? icons[k] + ' ' : ''}{name(k)}</option>)}
         </Select>
         <button type="button" className="ghost small" disabled={busy || !target} onClick={() => void move(row.key)}>옮기기</button>
       </div>}
@@ -235,7 +269,7 @@ export function CategorySettings({items, palette, labels, icons = {}, onSave, on
       <li key={key}>{draft?.key === key ? edit(draft) :
         <button type="button" className="category-row" aria-label={name(key) + ' 분류 수정'} disabled={busy || !!draft} onClick={() => open(key)}>
           <i style={{background: palette[key]}} aria-hidden="true" />
-          {icons[key] && <span className="category-row-icon" aria-hidden="true">{icons[key]}</span>}
+          {icons[key] && <IconGlyph icon={icons[key]} className="category-row-icon" />}
           <span>{name(key)}</span>
           <small className="category-count">{counts.get(key) ? `일정 ${counts.get(key)}개` : '비어 있음'}</small>
           <small>편집</small>

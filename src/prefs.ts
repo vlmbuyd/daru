@@ -107,6 +107,8 @@ export function loadPrefs(): Prefs {
         next.categoryLabels[key] = label;
         used.add(compactCategory(label));
       }
+      // 생활·식사 now shows as 생활. A category already called 생활 keeps that name to itself.
+      if (!next.categoryLabels['생활·식사'] && used.has(compactCategory('생활'))) next.categoryLabels['생활·식사'] = '생활·식사';
     }
     if (saved.categoryIcons && typeof saved.categoryIcons === 'object') {
       for (const [key, icon] of Object.entries(saved.categoryIcons))

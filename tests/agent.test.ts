@@ -71,7 +71,7 @@ test('plan finds the current and next items of the day', () => {
 });
 
 test('every AI gets the same rules', () => {
-  for (const phrase of ['공부', '취업', '프로젝트', '생활·식사', '개인 약속', '회의', 'JSON']) assert.ok(AGENT_RULES.includes(phrase), phrase);
+  for (const phrase of ['공부', '취업', '프로젝트', '생활', '개인 약속', '회의', 'JSON', 'line:<name>', 'coffee', 'svg:<path data>']) assert.ok(AGENT_RULES.includes(phrase), phrase);
 });
 
 test('Claude Code runner: transcript, errors, and a JSON result', async () => {

@@ -94,7 +94,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   const title = ui.getByLabelText('제목') as HTMLInputElement;
   await waitFor(() => assert.equal(document.activeElement, title));
   fireEvent.change(title, {target: {value: '샘플 회의 수정됨'}});
-  fireEvent.click(ui.getByRole('button', {name: '저장'}));
+  fireEvent.click(ui.getByRole('button', {name: /^(저장|완료)$/}));
   await waitFor(() => assert.ok(find('샘플 회의 수정됨')));
   await waitFor(() => assert.equal((document.activeElement as HTMLElement)?.getAttribute('aria-label'), '샘플 회의 수정됨 수정'));
 
@@ -181,7 +181,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   await waitFor(() => assert.equal(document.activeElement, newTitle));
   assert.equal(ui.container.querySelector('.ev-new .ev-meta')?.textContent, '13:00–15:00');
   fireEvent.change(newTitle, {target: {value: '샘플 끌어 만든 일정'}});
-  fireEvent.click(ui.getByRole('button', {name: '저장'}));
+  fireEvent.click(ui.getByRole('button', {name: /^(저장|완료)$/}));
   await waitFor(() => assert.ok(find('샘플 끌어 만든 일정')));
   assert.deepEqual([find('샘플 끌어 만든 일정').date, find('샘플 끌어 만든 일정').time, find('샘플 끌어 만든 일정').duration], [day, '13:00', 120]);
 

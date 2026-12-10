@@ -988,7 +988,7 @@ export function App() {
       {editing && (
         <Editor categoryLabels={prefs.categoryLabels} draft={editing.item} isNew={editing.isNew} items={dailyItems(items, profile, editing.item.date ? [editing.item.date, addDays(editing.item.date, 1)] : [])} palette={prefs.palette} warnings={editing.warnings} busy={busy}
           profile={profileReady ? profile : undefined} saveProfile={saveProfile}
-          onSave={(next, repeat, category) => void saveEditor(next, repeat, category)} onDelete={x => void deleteItem(x)} onClose={closeEditor} />
+          onSave={(next, repeat, category) => void saveEditor(next, repeat, category)} onDelete={x => void deleteItem(x)} onClose={closeEditor} onManageCategories={() => setCategoriesOpen(true)} />
       )}
       {categoriesOpen && <CategoryDialog items={items} palette={prefs.palette} labels={prefs.categoryLabels} icons={prefs.categoryIcons}
         busy={busy} onSave={saveCategories} onItems={saveItemsChecked} onClose={() => setCategoriesOpen(false)} />}

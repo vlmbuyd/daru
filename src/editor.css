@@ -67,3 +67,5 @@
 
 .editor footer { position: sticky; bottom: -18px; background: #23262d; z-index: 2; margin: 12px -4px -18px; padding: 9px 4px 18px; }
 @media (max-width: 480px) { .editor footer { bottom: -15px; margin-bottom: -15px; padding-bottom: 15px; } }
+.editor footer .ed-autosave { align-self: center; margin-right: 4px; font-size: 12px; }
+.ed-section .ed-cats .cat-icon { margin-inline-end: 0.2em; opacity: .85; }

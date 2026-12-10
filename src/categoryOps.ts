@@ -1,5 +1,6 @@
 import {categories, categoryKey, categoryLabel, categoryName, compactCategory, isCategoryIcon, isCustomCategory, type CategoryColors, type Item} from './domain';
 import type {CategorySet} from './prefs';
+import {iconText, isKnownIcon, type LineIconName} from './lineIcons';
 
 /** Ready colors for new categories, in the order they are offered. */
 export const swatches = {
@@ -8,17 +9,18 @@ export const swatches = {
 };
 const swatchColors = Object.values(swatches);
 
-/** A few icons to pick from, and the words that suggest them. */
+/** Emoji to pick from, after the built-in line icons. */
 export const iconChoices = ['☕', '💼', '📚', '💻', '🛠️', '🎯', '👥', '🤝', '🍚', '🏃', '✈️', '🎂', '🏠', '💰', '🏥', '🎵', '🎮', '🛍️', '✍️', '📌'];
-const iconWords: [RegExp, string][] = [
-  [/커피|카페|티타임/, '☕'], [/업무|회사|직장|일감|근무/, '💼'], [/공부|학습|스터디|책|독서|강의/, '📚'],
-  [/개발|코딩|코드|프로그래밍/, '💻'], [/프로젝트|사이드/, '🛠️'], [/취업|채용|면접|지원|목표/, '🎯'],
-  [/회의|미팅/, '👥'], [/약속|만남|모임|네트워킹|커피챗/, '🤝'], [/식사|밥|점심|저녁|아침/, '🍚'],
-  [/운동|헬스|러닝|산책|요가/, '🏃'], [/여행|출장/, '✈️'], [/생일|기념일/, '🎂'], [/집|가족|생활|살림/, '🏠'],
-  [/돈|가계|재테크|월세|정산/, '💰'], [/병원|건강|치과/, '🏥'], [/음악|공연|악기/, '🎵'], [/게임/, '🎮'],
-  [/쇼핑|장보기/, '🛍️'], [/글|블로그|기록|일기/, '✍️'],
+/** Words in a category name and the line icon they suggest. */
+const iconWords: [RegExp, LineIconName][] = [
+  [/커피|카페|티타임/, 'coffee'], [/업무|회사|직장|일감|근무/, 'work'], [/공부|학습|스터디|책|독서|강의/, 'book'],
+  [/개발|코딩|코드|프로그래밍/, 'code'], [/프로젝트|사이드/, 'project'], [/취업|채용|면접|지원|목표/, 'target'],
+  [/회의|미팅/, 'people'], [/약속|만남|모임|네트워킹|대화|상담/, 'chat'], [/식사|밥|점심|저녁|아침/, 'meal'], [/잠|수면|취침/, 'sleep'],
+  [/운동|헬스|러닝|산책|요가/, 'fitness'], [/여행|출장/, 'travel'], [/생일|기념일/, 'cake'], [/집|가족|생활|살림/, 'home'],
+  [/돈|가계|재테크|월세|정산/, 'money'], [/병원|건강|치과/, 'health'], [/음악|공연|악기/, 'music'], [/게임/, 'game'],
+  [/쇼핑|장보기/, 'shopping'], [/글|블로그|기록|일기/, 'pen'], [/사진|촬영/, 'camera'], [/연애|데이트|가족/, 'heart'],
 ];
-export const iconFor = (name: string) => iconWords.find(([re]) => re.test(name))?.[1];
+export const iconFor = (name: string) => { const hit = iconWords.find(([re]) => re.test(name)); return hit ? 'line:' + hit[1] : undefined; };
 
 export type CategoryOp = {op: 'create' | 'update' | 'delete'; name: string; new_name?: string; color?: string; icon?: string};
 const MAX_OPS = 6;
@@ -36,7 +38,7 @@ export function findCategory(set: CategorySet, name: string) {
     ?? keys.find(k => !isCustomCategory(k) && compactCategory(k) === wanted);
 }
 
-const describe = (set: CategorySet, key: string) => [set.categoryIcons[key], categoryLabel(key, set.categoryLabels)].filter(Boolean).join(' ');
+const describe = (set: CategorySet, key: string) => { const icon = set.categoryIcons[key]; return [icon && !icon.includes(':') ? icon : '', categoryLabel(key, set.categoryLabels)].filter(Boolean).join(' '); };
 
 export function nextColor(palette: CategoryColors) {
   const used = new Set(Object.values(palette).map(c => c.toLowerCase()));
@@ -56,7 +58,7 @@ export function applyCategoryOps(set: CategorySet, ops: CategoryOp[]): {set: Cat
   for (const op of ops) {
     if (!op || typeof op !== 'object' || typeof op.name !== 'string') return {error: '분류 변경 내용을 읽지 못했어요.'};
     if (op.color !== undefined && (typeof op.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(op.color))) return {error: '분류 색은 #RRGGBB 형식이어야 해요.'};
-    if (op.icon !== undefined && op.icon !== '' && !isCategoryIcon(op.icon)) return {error: '아이콘은 이모지 하나로 골라 주세요.'};
+    if (op.icon !== undefined && op.icon !== '' && (!isCategoryIcon(op.icon) || !isKnownIcon(op.icon))) return {error: '아이콘은 기본 아이콘, 이모지 하나, 새로 그린 선 아이콘 중 하나로 골라 주세요.'};
     if (op.op === 'create') {
       const name = clean(op.name);
       const error = nameError(name);
@@ -67,7 +69,7 @@ export function applyCategoryOps(set: CategorySet, ops: CategoryOp[]): {set: Cat
       next.categoryLabels[key] = name;
       if (op.icon) next.categoryIcons[key] = op.icon;
       names.set(name, key);
-      lines.push('분류 추가 · ' + describe(next, key));
+      lines.push('분류 추가 · ' + describe(next, key) + (op.icon && op.icon.includes(':') ? ' · ' + iconText(op.icon) : ''));
       continue;
     }
     const key = findCategory(next, op.name);
@@ -100,7 +102,7 @@ export function applyCategoryOps(set: CategorySet, ops: CategoryOp[]): {set: Cat
     if (op.icon !== undefined && op.icon !== (next.categoryIcons[key] ?? '')) {
       if (op.icon) next.categoryIcons[key] = op.icon;
       else delete next.categoryIcons[key];
-      parts.push(op.icon ? '아이콘 → ' + op.icon : '아이콘 없앰');
+      parts.push(op.icon ? '아이콘 → ' + iconText(op.icon) : '아이콘 없앰');
     }
     if (!parts.length) continue;
     lines.push(`분류 수정 · ${before} · ${parts.join(', ')}`);

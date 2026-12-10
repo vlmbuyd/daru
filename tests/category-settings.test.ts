@@ -216,7 +216,7 @@ test('editing and deleting categories updates the schedule, month, statistics, f
     fireEvent.change(editor.getByLabelText('이 항목 색'), {target: {value: '#aabbcc'}});
     assert.ok(editor.getByText(/따로 지정한 색을 써요/));
     fireEvent.click(editor.getByRole('button', {name: '분류 색으로'}));
-    fireEvent.click(editor.getByRole('button', {name: '저장'}));
+    fireEvent.click(editor.getByRole('button', {name: /^(저장|완료)$/}));
     await waitFor(() => assert.equal(assigned().category, key));
     assert.equal(color('.m-entry'), '#123456');
     cleanup();

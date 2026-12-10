@@ -381,7 +381,11 @@ export type CategoryLabels = Record<string, string>;
 /** One emoji per category, shown before titles. */
 export type CategoryIcons = Record<string, string>;
 const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u20E3|\p{Emoji_Modifier}|\u200D(?:\p{Extended_Pictographic}|\p{Regional_Indicator})|\p{Regional_Indicator})*$/u;
-export const isCategoryIcon = (value: unknown): value is string => typeof value === 'string' && value.length <= 16 && EMOJI.test(value);
+/** A drawn line icon: one SVG path in a 24×24 box, nothing but path commands and numbers. */
+const DRAWN = /^svg:[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]{4,900}$/;
+/** An emoji, a built-in line icon (line:name) or a drawn one (svg:path). */
+export const isCategoryIcon = (value: unknown): value is string => typeof value === 'string' && (
+  (value.length <= 16 && EMOJI.test(value)) || /^line:[a-z-]{2,20}$/.test(value) || (DRAWN.test(value) && /^svg:\s*[Mm]/.test(value)));
 export const isCustomCategory = (key: string) => /^custom:[0-9a-f-]{36}$/.test(key);
 
 /** Older records used 생활 for 생활·식사. */
@@ -393,8 +397,11 @@ export function categoryKey(category: string | undefined, palette: CategoryColor
   return Object.hasOwn(palette, key) || Object.hasOwn(categories, key) ? key : '미분류';
 }
 
+/** Built-in names shown differently from their stored key. */
+export const builtinLabels: CategoryLabels = {'생활·식사': '생활'};
+
 export function categoryLabel(key: string, labels: CategoryLabels = {}) {
-  return Object.hasOwn(labels, key) ? labels[key] : isCustomCategory(key) ? labels.미분류 ?? '미분류' : key;
+  return Object.hasOwn(labels, key) ? labels[key] : isCustomCategory(key) ? labels.미분류 ?? '미분류' : builtinLabels[key] ?? key;
 }
 
 export const compactCategory = (label: string) => label.normalize('NFC').replace(/\s/g, '').toLowerCase();

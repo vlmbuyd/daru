@@ -103,7 +103,7 @@ test('calendar and chat share review, skip a routine for one day, undo, edit and
     action('제안서 정리 시간 수정');
     const editor = within(ui.getByRole('dialog'));
     fireEvent.change(editor.getByLabelText('시작'), {target:{value:'15:00'}});
-    fireEvent.click(editor.getByRole('button', {name:/저장$/}));
+    fireEvent.click(editor.getByRole('button', {name:/저장$|^완료$/}));
     await waitFor(() => assert.equal(read()[0].time, '15:00'));
     await waitFor(() => assert.ok(!ui.queryByRole('dialog')));
     assert.ok(!ui.queryByRole('region',{name:'예정 시간이 지난 일정'}));

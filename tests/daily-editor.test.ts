@@ -56,7 +56,7 @@ test('default edit only saves one occurrence, with independent drafts and no tem
   assert.equal(button('반복 시간 저장').disabled, true);
   await click('취소');
   assert.equal(field('시작').value, '12:20');
-  await click('저장');
+  await click('완료');
   assert.equal(records[0].time, '12:20');
   assert.equal(saved.length, 0);
 });

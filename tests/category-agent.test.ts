@@ -15,8 +15,8 @@ test('Daru adds a category with a fitting icon, renames it and moves records by 
   const set = added.categories!.next;
   const key = findCategory(set, '커피챗')!;
   assert.ok(key.startsWith('custom:'));
-  assert.equal(set.categoryIcons[key], '☕');
-  assert.match(added.text, /커피챗.*만들었어요/);
+  assert.equal(set.categoryIcons[key], 'line:coffee');
+  assert.match(added.text, /커피챗.*만들고 커피 아이콘을 붙였어요/);
   assert.deepEqual(added.categories!.previous, categorySet(), 'the reply carries the set to restore on undo');
 
   const rename = categoryCommand('프로젝트 분류 이름을 업무로 바꿔 줘', set);

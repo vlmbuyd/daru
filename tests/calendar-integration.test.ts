@@ -29,7 +29,7 @@ test('App keeps monthly edits, completion, undo and visibility in sync with the 
   const column = () => within(ui.container.querySelector<HTMLElement>(`[data-col-date="${date}"]`)!);
   const editor = () => within(ui.getByRole('dialog'));
   const save = async () => {
-    fireEvent.click(editor().getByRole('button', {name: '저장'}));
+    fireEvent.click(editor().getByRole('button', {name: /^(저장|완료)$/}));
     await waitFor(() => assert.ok(!ui.queryByRole('dialog')));
   };
 
