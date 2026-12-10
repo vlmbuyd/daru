@@ -21,7 +21,7 @@ import {usePendingReview} from './pendingReview';
 import type {ReviewProps} from './components/PendingReview';
 import {RoutinesView} from './components/RoutinesView';
 import {allChatEntries, loadChat, pushChat} from './chatStore';
-import {dailyItems, hasSleepRecord, isDaily, isDailyPlan, skipDaily, SLEEP_CHECK} from './daily';
+import {isPanelTask, dailyItems, hasSleepRecord, isDaily, isDailyPlan, skipDaily, SLEEP_CHECK} from './daily';
 import {askAboutDeadlines} from './deadlineChat';
 import {isDue, reminder} from './reminders';
 import {NameField} from './components/NameField';
@@ -41,7 +41,7 @@ import {Timeline} from './components/Timeline';
 import {PanelDivider, useDayCount} from './components/PanelDivider';
 import {MonthView} from './components/MonthView';
 import {YearView} from './components/YearView';
-import {TaskPanel, isPanelTask} from './components/TaskPanel';
+import {TaskPanel} from './components/TaskPanel';
 import {ChatBrief} from './components/ChatBrief';
 import {ChatPanel} from './components/AgentChat';
 import {DayNotes} from './components/DayNotes';
@@ -382,7 +382,9 @@ export function App() {
     if (next.kind === before.kind && next.date === before.date && next.time === before.time && next.duration === before.duration && next.deadline === before.deadline) return;
     const list = replace(next);
     if (list === itemsRef.current) return;
-    if (await commit(list, describeMove(next, before)) && itemsRef.current.includes(next)) hapticStep();
+    const saved = await commit(list, describeMove(next, before));
+    if (saved && itemsRef.current.includes(next)) hapticStep();
+    return saved;
   }
 
   // ---------------------------------------------------------------- view
@@ -390,7 +392,10 @@ export function App() {
   const [timelineHeight, setTimelineHeight] = useState(0);
   const scale = useMemo(() => makeScale(prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight),
     [prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight]);
-  const drag = useDrag({scale, busy, onCommit: moveCommit, onTrash: x => void deleteItem(x)});
+  const drag = useDrag({scale, busy, onCommit: moveCommit, onReturn: async item => {
+    const next = {...item, time: '', updatedAt: new Date().toISOString()};
+    if (await moveCommit(next, item)) selectTaskDate(item.date);
+  }, onTrash: x => void deleteItem(x)});
   const calendarRef = useRef<HTMLElement>(null);
   const dayCount = useDayCount(calendarRef, mode, section === 'calendar');
   const reducedDays = (mode === 'week' || mode === '5day') && dayCount <= 3;
@@ -956,7 +961,7 @@ export function App() {
         </div>
       )}
 
-      {drag.view?.moving && <div className="panel-trash" data-trash="" aria-hidden="true">
+      {drag.view?.moving && !(panelVisible && drag.view.returnable) && <div className="panel-trash" data-trash="" aria-hidden="true">
         <Icon name="trash" size={21}/><span>놓으면 삭제</span>
       </div>}
       {ghost && drag.view && (

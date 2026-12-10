@@ -101,3 +101,6 @@
 .panel-date .icon-button { width: 26px; height: 28px; flex: 0 0 auto; }
 .panel-date-today { border: 0; border-radius: 6px; padding: 4px 5px; color: var(--now); background: transparent; font-size: 11px; }
 .panel-date-today:hover { background: #ffffff12; }
+
+.panel[data-returning] { outline: 2px solid var(--now); outline-offset: -2px; }
+.panel-return-hint { position: absolute; z-index: 2; inset: 48% 12px auto; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 6px; border-radius: 10px; background: #192e2b; color: var(--now); box-shadow: var(--shadow); pointer-events: none; font-size: 13px; }

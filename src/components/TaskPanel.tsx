@@ -3,7 +3,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {addDays, endTime, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {byTime} from '../rules';
-import {isDaily, routineIcon} from '../daily';
+import {isPanelTask, routineIcon} from '../daily';
 import type {PanelView} from '../prefs';
 import type {Profile} from '../profile';
 import {suggestReview, unfinished, type Revision, type Suggestion, type Decision} from '../taskReview';
@@ -40,10 +40,6 @@ type Props = {
   onOrganize: (changes: Revision[]) => Promise<boolean>;
   onDelete: (item: Item) => void;
 };
-
-export function isPanelTask(item: Item) {
-  return item.kind === 'task' && !!item.date && !item.routine && !isDaily(item) && !routineIcon(item);
-}
 
 const VIEWS: [PanelView, string, string][] = [['today', '날짜별 할 일', '날짜별'], ['upcoming', '다가오는 일정', '다가올 일'], ['backlog', '미완료', '미완료']];
 /** 다가오는 일정 looks this many days ahead, starting tomorrow. */
@@ -224,7 +220,10 @@ export function TaskPanel(props: Props) {
   };
   const upcomingCount = new Set([...lists.upcoming.map(x => x.id), ...(props.review?.rows ?? []).map(r => r.item.id)]).size;
   const lines = draft.split('\n').filter(l => l.trim()).length;
-  return <aside className="panel" aria-label="할 일 패널">
+  return <aside className="panel" aria-label="할 일 패널" data-returning={drag.view?.returning || undefined}>
+    {drag.view?.returning && <div className="panel-return-hint" aria-hidden="true">
+      <Icon name="check" size={16} /><strong>시간을 비우고 할 일로</strong>
+    </div>}
     <header className="panel-head">
       <h2>할 일</h2>
       <button type="button" className="icon-button" aria-label="할 일 접기" title="할 일 접기" onClick={props.onClose}><Icon name="panel" /></button>

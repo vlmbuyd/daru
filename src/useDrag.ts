@@ -1,12 +1,13 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {addDays, changeTime, minutes, shortDate, weekdayName, type DragMode, type Item} from './domain';
+import {isPanelTask} from './daily';
 import {isDue} from './reminders';
 import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
 
 export type DragSource = 'timeline' | 'panel' | 'allday';
 
 /** What the screen should draw while a card is held. */
-export type DragView = {overPanel?: boolean; moving: boolean; id: string; source: DragSource; item: Item | null; x: number; y: number};
+export type DragView = {overPanel?: boolean; returning?: boolean; returnable?: boolean; moving: boolean; id: string; source: DragSource; item: Item | null; x: number; y: number};
 
 type Session = {
   item: Item;
@@ -27,12 +28,14 @@ type Session = {
   /** Held over the panel's discard strip. */
   trash?: boolean;
   overPanel?: boolean;
+  returning?: boolean;
 };
 
 type Options = {
   scale: Scale;
   busy: boolean;
   onCommit: (next: Item, before: Item) => void;
+  onReturn: (item: Item) => void;
   /** A panel row dropped on the discard strip at the panel's right edge. */
   onTrash?: (item: Item) => void;
 };
@@ -95,7 +98,7 @@ export function useDrag(options: Options) {
     const y = Math.max(6, Math.min(window.innerHeight - card.offsetHeight - 6, s.lastY + 9));
     card.style.transform = `translate3d(${x}px,${y}px,0)`;
     const hit = s.preview;
-    const label = s.trash ? '놓으면 버려져요' : hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
+    const label = s.trash ? '놓으면 버려져요' : s.returning ? '시간 미정으로' : hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
     if (card.lastElementChild && card.lastElementChild.textContent !== label) card.lastElementChild.textContent = label;
   }
   useLayoutEffect(() => {
@@ -119,6 +122,8 @@ export function useDrag(options: Options) {
     const {scale} = opts.current;
     let preview: Item | null = null;
     let overPanel = false;
+    const returnable = s.mode === 'move' && s.source === 'timeline' && isPanelTask(s.item)
+      && !!s.item.time && !isDue(s.item) && !s.item.google?.readOnly;
     try {
       if (s.mode === 'move') {
         // On narrow screens the task panel floats above part of the calendar.
@@ -128,6 +133,7 @@ export function useDrag(options: Options) {
         document.querySelector('[data-trash]')?.toggleAttribute('data-armed', s.trash);
         overPanel = !!trash || (!!panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom);
         s.overPanel = overPanel;
+        s.returning = overPanel && !trash && returnable;
         const allday = overPanel ? null : alldayAt(x, y);
         const column = overPanel || allday ? null : columnAt(x, y);
         if (s.source === 'panel') highlight(allday?.el ?? column?.el ?? null, column ? y - column.rect.top : undefined);
@@ -168,7 +174,7 @@ export function useDrag(options: Options) {
     // No calendar reflow during a panel drag. The cursor crosses column edges
     // freely, and this candidate is recomputed at the release coordinates.
     if (s.source === 'panel') { follow(s); return; }
-    setView({moving: s.mode === 'move' && !s.item.google?.readOnly, id: s.item.id, source: s.source, item: preview, overPanel, x, y});
+    setView({moving: s.mode === 'move' && !s.item.google?.readOnly, id: s.item.id, source: s.source, item: preview, overPanel, returnable, returning: s.returning, x, y});
   }
 
   function autoScroll() {
@@ -221,9 +227,7 @@ export function useDrag(options: Options) {
       return;
     }
     if (commit && s.source !== 'panel' && s.overPanel) {
-      // Dropping a timed task on the panel keeps its day and clears the time: it waits in 오늘 할 일.
-      if (s.item.kind === 'task' && s.item.time && !isDue(s.item) && !s.item.google?.readOnly)
-        opts.current.onCommit({...s.item, time: '', updatedAt: new Date().toISOString()}, s.item);
+      if (s.returning) opts.current.onReturn(s.item);
       return;
     }
     const next = s.preview;
@@ -250,8 +254,7 @@ export function useDrag(options: Options) {
   const onUp = (e: PointerEvent) => {
     const s = session.current;
     if (s?.started && s.mode === 'move') {
-      if (s.source === 'panel') locate(e.clientX, e.clientY);
-      else s.trash = !s.item.google?.readOnly && !!trashAt(e.clientX, e.clientY);
+      locate(e.clientX, e.clientY);
     }
     finish(true);
   };

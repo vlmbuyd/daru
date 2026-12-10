@@ -119,6 +119,22 @@ test('resizing keeps the requested view and a panel drag commits only its final 
     assert.equal(ui.container.querySelector('[data-drop-here]'), null);
     assert.equal(JSON.parse(localStorage.getItem(key)!).length, 1);
 
+    // A timed task can return to its own day in the panel, even when the release crosses the panel edge.
+    const timelineTask = () => ui.container.querySelector<HTMLElement>(`.ev[data-item-id="${task.id}"] .ev-body`)!;
+    rect(ui.container.querySelector('.panel')!, 850, 1300);
+    fireEvent.pointerDown(timelineTask(), {button: 0, clientX: 180, clientY: 645, pointerType: 'mouse'});
+    move(200, 645);
+    move(900, 645);
+    assert.ok(ui.container.querySelector('.panel[data-returning]'));
+    assert.equal(ui.container.querySelector('[data-trash]'), null, 'the panel edge cannot delete a returning task');
+    move(840, 645);
+    assert.equal(ui.container.querySelector('.panel[data-returning]'), null);
+    drop(900, 645);
+    await waitFor(() => assert.equal(saved().time, ''));
+    assert.deepEqual([saved().id, saved().date, saved().duration], [task.id, addDays(date, 1), task.duration]);
+    await waitFor(() => assert.equal(ui.getByRole('tab', {name: /^날짜별 할 일/}).getAttribute('aria-selected'), 'true'));
+    assert.match(row().textContent!, /발표 초안.*시간 미정/);
+
     // A quick memo joins the schedule as one task, including its original identity.
     fireEvent.change(ui.getByLabelText('생각나는 일'), {target: {value: '자료 정리'}});
     fireEvent.click(ui.getByRole('button', {name: '메모에 담기'}));

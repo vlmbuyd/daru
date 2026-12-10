@@ -108,6 +108,10 @@ const planned = (key: DailyKey | 'bed', date: string, time: string, duration: nu
 const plainSleep = /^(?:취침|수면|잠|잠자기|밤잠|낮잠)(?:시간|기록|하기|루틴)?$/;
 const plainMeal = /^(?:(?:아침|점심|저녁)(?:밥|식사)?|식사|밥|조식|중식|석식|브런치|야식)(?:먹기|먹음|하기|시간|기록|루틴|및휴식|후휴식)?$/;
 
+export function isPanelTask(item: Item) {
+  return item.kind === 'task' && !!item.date && !item.routine && !isDaily(item) && !routineIcon(item);
+}
+
 /** A lunch appointment can replace a meal without being an everyday routine. */
 export function routineIcon<T extends Pick<Item, 'title' | 'kind'>>(item: T): 'sleep' | 'meal' | null {
   if (item.kind === 'note') return null;
