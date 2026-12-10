@@ -354,7 +354,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
               <Toggle label="트랙패드 햅틱" on={haptics} onChange={onHaptics} />
             </div>
           </section>
-          <CategorySettings items={items} palette={palette} labels={categoryLabels} onSave={onPalette} busy={busy} />
+          <CategorySettings items={items} palette={palette} labels={categoryLabels} onSave={onPalette} onItems={onSave} busy={busy} />
         </>}
 
         {tab === 'account' && <>

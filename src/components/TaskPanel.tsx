@@ -1,8 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {addDays, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
+import {addDays, endTime, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {byTime} from '../rules';
-import {routineIcon} from '../daily';
+import {isDaily, routineIcon} from '../daily';
 import type {PanelView} from '../prefs';
 import type {Profile} from '../profile';
 import {suggestReview, unfinished, type Revision, type Suggestion, type Decision} from '../taskReview';
@@ -35,7 +35,7 @@ type Props = {
   onDelete: (item: Item) => void;
 };
 
-const VIEWS: [PanelView, string][] = [['upcoming', '다가오는 일정'], ['backlog', '미완료'], ['notes', '메모']];
+const VIEWS: [PanelView, string, string][] = [['today', '오늘 할 일', '오늘'], ['upcoming', '다가오는 일정', '다가올 일'], ['backlog', '미완료', '미완료']];
 /** 다가오는 일정 looks this many days ahead, starting tomorrow. */
 export const UPCOMING_DAYS = 7;
 
@@ -118,9 +118,16 @@ export function TaskPanel(props: Props) {
   const lists = useMemo(() => {
     const items = birthdaysNear(props.items, now);
     const limit = addDays(now, UPCOMING_DAYS);
+    const notes = items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const late = unfinished(items, now);
     return {
-      backlog: unfinished(items, now),
-      notes: items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      // Today's tasks: open ones first in time order, finished ones stay visible below.
+      today: items.filter(x => x.kind === 'task' && x.date === now && !x.routine && !isDaily(x) && !routineIcon(x))
+        .sort((a, b) => Number(a.done) - Number(b.done) || byTime(a, b)),
+      // Brain-dump notes and tasks that slipped past their day wait here together.
+      backlog: [...notes, ...late],
+      late,
+      notes,
       upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= limit && !everyday(x)).sort(byTime),
     };
   }, [props.items, now]);
@@ -150,6 +157,8 @@ export function TaskPanel(props: Props) {
   const inCategory = (x: Item) => !category || categoryKey(x.category, palette) === category;
   const reviewRows = pending.filter(row => inCategory(row.item));
   const shown = lists[view].filter(x => !promoted.has(x.id) && inCategory(x));
+  const notesShown = view === 'backlog' ? shown.filter(x => x.kind === 'note') : [];
+  const lateShown = view === 'backlog' ? shown.filter(x => x.kind !== 'note') : [];
   const used = new Set([...lists[view], ...pending.map(row => row.item)].map(x => categoryKey(x.category, palette)));
   const present = Object.keys(palette).filter(c => used.has(c) || c === category);
   const switchView = (v: PanelView) => {
@@ -164,17 +173,18 @@ export function TaskPanel(props: Props) {
     try {
       if (await props.onAdd(lines)) {
         setDraft(current => current === draft ? '' : current);
-        switchView('notes');
+        switchView('backlog');
       }
     } finally { setAdding(false); }
   }
   const enter = useImeEnter(add);
-  const empty = category ? '이 분류에 남은 일이 없어요.' : view === 'backlog' ? '밀린 일이 없어요.' :
-    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '아래에 적은 메모가 여기에 모여요.';
+  const empty = category ? '이 분류에 남은 일이 없어요.' : view === 'backlog' ? '밀린 일이 없어요. 떠오른 일을 아래에 던져 두면 여기에 모여요.' :
+    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '오늘 할 일이 없어요. 아래에 적거나 미완료에서 끌어 오세요.';
   function row(x: Item) {
     const meta = x.kind === 'note' ? '' : view === 'backlog' ? (x.date ? daysLate(x.date, now) + '일 지남' : '날짜 미정')
-      : view === 'notes' ? '' : [dateLabel(x.date), deadlineTime(x)].filter(Boolean).join(' ');
-    return <li key={x.id} className={'task' + (drag.view?.id === x.id ? ' is-drag-source' : '')} style={toneStyle(x, palette)}
+      : view === 'today' ? [x.time && x.time + '–' + endTime(x), isDue(x) && deadlineTime(x) && deadlineTime(x) + ' 마감'].filter(Boolean).join(' · ') || '시간 미정'
+      : [dateLabel(x.date), deadlineTime(x)].filter(Boolean).join(' ');
+    return <li key={x.id} className={'task' + (x.done ? ' is-done' : '') + (drag.view?.id === x.id ? ' is-drag-source' : '')} style={toneStyle(x, palette)}
       onPointerDown={e => { if (removable(x) && !(e.target as HTMLElement).closest('input,.task-act')) drag.begin(e, x, 'move', 'panel'); }}
       onContextMenu={e => {
         if (!removable(x)) return;
@@ -205,10 +215,10 @@ export function TaskPanel(props: Props) {
       <button type="button" className="icon-button" aria-label="할 일 접기" title="할 일 접기" onClick={props.onClose}><Icon name="panel" /></button>
     </header>
     <div className="panel-tabs" role="tablist" aria-label="할 일 보기">
-      {VIEWS.map(([v, label]) => {
-        const count = v === 'upcoming' ? upcomingCount : lists[v].length;
-        return <button type="button" role="tab" key={v} aria-selected={view === v} onClick={() => switchView(v)}>
-          {label}{count > 0 && <span className={'count' + (v === 'backlog' ? ' is-late' : '')}>{countLabel(count)}</span>}
+      {VIEWS.map(([v, label, short]) => {
+        const count = v === 'upcoming' ? upcomingCount : v === 'today' ? lists.today.filter(x => !x.done).length : lists[v].length;
+        return <button type="button" role="tab" key={v} aria-selected={view === v} aria-label={label + (count > 0 ? ' ' + countLabel(count) : '')} onClick={() => switchView(v)}>
+          <span className="tab-label">{label}</span><span className="tab-short" aria-hidden="true">{short}</span>{count > 0 && <span className={'count' + (v === 'backlog' ? ' is-late' : '')}>{countLabel(count)}</span>}
         </button>;
       })}
     </div>
@@ -220,12 +230,13 @@ export function TaskPanel(props: Props) {
     <div className="panel-list" ref={scroll}>
       {review && view === 'backlog' ? <Triage rows={review} busy={busy} onCancel={() => setReview(undefined)} onSave={props.onOrganize} /> : <>
         {props.review && reviewRows.length > 0 && <PendingReview {...props.review} rows={reviewRows} />}
-        {view === 'backlog' && shown.length > 0 && <button type="button" className="review-start" onClick={() => {
-          setReview(suggestReview(props.items, props.profile, now, nowMinutes(), shown));
+        {view === 'backlog' && lateShown.length > 0 && <button type="button" className="review-start" onClick={() => {
+          setReview(suggestReview(props.items, props.profile, now, nowMinutes(), lateShown));
           if (scroll.current) scroll.current.scrollTop = 0;
-        }}><Icon name="spark" size={15} />미완료 정리<span>{shown.length}개</span></button>}
-        {view === 'notes' && shown.length > 0 && <p className="capture-help">적어 둔 생각이에요. 시간표로 끌어 놓으면 할 일이 되고,
-          <b> 패널 오른쪽 끝으로 끌어 놓으면 버려져요.</b> 오른쪽 클릭으로도 지울 수 있어요.</p>}
+        }}><Icon name="spark" size={15} />미완료 정리<span>{lateShown.length}개</span></button>}
+        {view === 'backlog' && notesShown.length > 0 && <p className="capture-help">던져 둔 생각과 밀린 일이에요. 시간표로 끌어 놓으면 할 일이 되고,
+          <b> 패널 오른쪽 끝으로 끌어 놓으면 버려져요.</b></p>}
+        {view === 'today' && shown.some(x => !x.time && !x.done) && <p className="capture-help">시간표로 끌어 놓으면 시간이 정해져요.</p>}
         {view === 'upcoming' ? <>
           {idea?.date && <section className="memo-idea">
             <h3>{dateLabel(idea.date)} {idea.time}에 이 일은 어때요?</h3>
@@ -233,6 +244,9 @@ export function TaskPanel(props: Props) {
             <small>메모를 시간표로 끌어 놓으세요.</small>
           </section>}
           {days.map(daySection)}
+        </> : view === 'backlog' ? <>
+          {section('던져 둔 생각', notesShown)}
+          {section('지난 할 일', lateShown)}
         </> : section('', shown)}
         {!shown.length && !idea && !reviewRows.length && <div className="panel-empty"><p>{empty}</p></div>}
       </>}
@@ -240,12 +254,12 @@ export function TaskPanel(props: Props) {
     {/* Brain dump docked at the bottom like a composer: the list stays on top, the thought goes in where the thumb rests. */}
     <div className={'capture' + (draft.trim() ? ' has-text' : '')}>
       <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(1, draft.split('\n').length))} aria-label="생각나는 일"
-        placeholder="떠오른 일을 적어 두세요" value={draft}
+        placeholder="떠오른 일을 던져 두세요" value={draft}
         onChange={e => setDraft(e.target.value)} />
-      <button type="button" className="capture-send" aria-label="메모에 담기" title="메모에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
+      <button type="button" className="capture-send" aria-label="메모에 담기" title="미완료에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
         <Icon name="send" size={14} />
       </button>
-      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : '메모 탭에 모여요 · ⇧Enter 줄 바꿈'}</small>
+      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : '미완료에 모여요 · ⇧Enter 줄 바꿈'}</small>
     </div>
     {menu && createPortal(<div className="row-menu" role="menu" aria-label={menu.item.title} style={{left: menu.x, top: menu.y}} onPointerDown={e => e.stopPropagation()}>
       <button type="button" role="menuitem" onClick={() => { setMenu(undefined); props.onOpen(menu.item); }}>열기</button>

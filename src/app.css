@@ -384,6 +384,20 @@ select.compact:hover { border-color: var(--line-strong); }
 .category-list li + li { border-top: 1px solid var(--line-soft); }
 .category-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 6px; background: transparent; border: 0; border-radius: 7px; text-align: left; font-size: 13.5px; overflow-wrap: anywhere; }
 .category-row:hover:enabled { background: var(--surface-2); }
+.category-settings .setting-row .row { display: flex; gap: 6px; }
+.category-bulk { width: 100%; box-sizing: border-box; display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: #ffffff08; border: 1px solid var(--line-soft); }
+.category-themes { display: flex; flex-wrap: wrap; gap: 6px; }
+.category-themes button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: transparent; font-size: 12.5px; color: var(--text); }
+.category-themes button[aria-pressed=true] { border-color: #8ddac3; background: #75e1be14; }
+.category-themes span { display: flex; }
+.category-themes i { width: 10px; height: 10px; border-radius: 50%; margin-left: -3px; box-shadow: 0 0 0 1.5px #22252c; }
+.category-themes i:first-child { margin-left: 0; }
+.category-bulk-list { display: grid; gap: 6px; }
+.category-bulk-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.category-bulk-list input[type=color] { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; flex: none; }
+.category-bulk-list input:not([type]) { flex: 1; min-width: 120px; font-size: 13px; padding: 6px 9px; }
+.category-bulk-list small { width: 100%; padding-left: 36px; }
+.category-reset { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .category-row i { width: 13px; height: 13px; border-radius: 5px; flex: none; }
 .category-row small { color: var(--muted); margin-left: auto; font-size: 12.5px; white-space: nowrap; }
 .category-edit { display: grid; gap: 12px; width: 100%; padding: 12px; margin: 4px 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
@@ -1080,5 +1094,4 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
 .stats .st-detail { margin-top:28px; padding-top:20px; border-top:1px solid var(--line); }
 .stats .time-review > h2 { font-size:16px; margin-bottom:14px; }
 .stats .st-detail > summary { cursor:pointer; padding:8px 0; }
-.stats:has(.period-reports) > :is(.rv,.st-detail) { display:none; }
 .app:has(.ev-new) .backdrop { background:#08090c55; }

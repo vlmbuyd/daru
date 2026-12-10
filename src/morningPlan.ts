@@ -17,7 +17,7 @@ type Input = {items: Item[]; profile: Profile; day: string; now: number; start: 
 type Block = {start: number; end: number; title: string};
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const nextQuarter = (minute: number) => Math.ceil(minute / 15) * 15;
-const key = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+export const titleKey = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const selectable = (x: Item, day: string) => x.kind === 'task' && !x.done && !x.routine && !isDaily(x) && !x.google?.readOnly
   && !routineIcon(x) && (x.date === day || x.date === addDays(day, -1));
 
@@ -88,7 +88,7 @@ function fromLine(raw: string, items: Item[], day: string): MorningProposal | st
     item.duration = duration;
   }
   item.title = item.title.replace(/\(\s*\)|\[\s*\]/g, '').replace(/\s+/g, ' ').trim();
-  if (!key(item.title) || /^(?:#\S+|오늘|중요|마감|까지|부터|정오|자정|\d+(?:시간|분|시|:\d\d)|오전|오후|\s)+$/.test(item.title))
+  if (!titleKey(item.title) || /^(?:#\S+|오늘|중요|마감|까지|부터|정오|자정|\d+(?:시간|분|시|:\d\d)|오전|오후|\s)+$/.test(item.title))
     return '할 일의 제목을 적어 주세요.';
   item.date = day;
   item.category ??= classify(item.title, items);
@@ -110,8 +110,8 @@ export function planMorning({items, profile, day, now, start, selected, lines}: 
   const existing = items.filter(x => x.date === day && x.kind !== 'note');
   const byId = new Map(items.map(x => [x.id, x]));
   const add = (p: MorningProposal) => {
-    const title = key(p.item.title);
-    if (names.has(title) || ids.has(p.item.id) || existing.some(x => x.id !== p.item.id && key(x.title) === title)) {
+    const title = titleKey(p.item.title);
+    if (names.has(title) || ids.has(p.item.id) || existing.some(x => x.id !== p.item.id && titleKey(x.title) === title)) {
       errors.push(`‘${p.item.title}’은 오늘 일정에 이미 있어요.`);
       return;
     }
@@ -162,15 +162,15 @@ export function morningConflicts(items: Item[], profile: Profile, day: string, p
   const errors: string[] = [];
   const replaced = new Set(proposals.flatMap(p => p.before ? [p.before.id] : []));
   const busy = reservations(items, profile, day, replaced);
-  const names = new Set(items.filter(x => x.date === day && x.kind !== 'note' && !replaced.has(x.id)).map(x => key(x.title)));
+  const names = new Set(items.filter(x => x.date === day && x.kind !== 'note' && !replaced.has(x.id)).map(x => titleKey(x.title)));
   const current = new Map(items.map(x => [x.id, x]));
   const ids = new Set<string>();
   for (const p of proposals) {
     const {item, before} = p;
     const original = current.get(item.id);
-    if (ids.has(item.id) || names.has(key(item.title))) errors.push(`‘${item.title}’ 일정이 중복돼요.`);
+    if (ids.has(item.id) || names.has(titleKey(item.title))) errors.push(`‘${item.title}’ 일정이 중복돼요.`);
     ids.add(item.id);
-    names.add(key(item.title));
+    names.add(titleKey(item.title));
     if (before ? (!original || original.id !== before.id || original.updatedAt !== before.updatedAt || !selectable(original, day)) : !!original)
       errors.push(`‘${item.title}’ 일정이 달라졌어요. 다시 확인해 주세요.`);
     if (item.date !== day || item.kind === 'note' || item.done) errors.push(`‘${item.title}’은 오늘 할 일이 아니에요.`);
@@ -180,4 +180,29 @@ export function morningConflicts(items: Item[], profile: Profile, day: string, p
     if (item.time) busy.push(block(item));
   }
   return errors;
+}
+
+/** One line from the planner's input box, read the same way as a line of the old list. */
+export function morningEntry(raw: string, items: Item[], day: string): MorningProposal | string {
+  return raw.trim() ? fromLine(raw.trim(), items, day) : '할 일을 적어 주세요.';
+}
+
+/**
+ * Fill the planner rows that still have no time into today's free time, earliest deadline first.
+ * Placed rows stay where the person put them.
+ */
+export function autoPlace(items: Item[], profile: Profile, day: string, now: number, rows: MorningProposal[]): MorningProposal[] {
+  const notBefore = nextQuarter(now);
+  const replaced = new Set(rows.flatMap(r => r.before ? [r.before.id] : []));
+  const busy = reservations(items, profile, day, replaced);
+  for (const r of rows) if (r.item.time) busy.push(block(r.item));
+  const priority = (p: MorningProposal) => p.finishBy ?? (isDue(p.item) ? 1440 : p.item.priority === '높음' ? 1441 : 1442);
+  const next = rows.map(r => ({...r, item: {...r.item}}));
+  for (const p of next.filter(r => !r.item.time).sort((a, b) => priority(a) - priority(b))) {
+    p.notBefore = Math.max(p.notBefore ?? 0, notBefore);
+    p.item.time = firstGap(busy, p);
+    if (p.item.time) { busy.push(block(p.item)); delete p.reason; }
+    else p.reason = p.finishBy === undefined ? '오늘 비어 있는 시간이 부족해요.' : `${clock(p.finishBy)} 마감 전에는 시간이 부족해요.`;
+  }
+  return next;
 }

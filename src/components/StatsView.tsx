@@ -215,7 +215,7 @@ export function StatsView({items, palette, categoryLabels}: Props) {
         </div>
       </header>
 
-      <ReviewPicker key={'pick-' + scope + anchor} scope={scope} anchor={anchor} now={now} items={items} palette={palette} go={go} color={color}/>
+      <ReviewPicker key={'pick-' + scope + anchor} scope={scope} anchor={anchor} now={now} go={go}/>
       <Review key={scope + anchor} current={current} prior={prior} period={period} cur={cur} prev={prev}
         day={now} name={key => name(categoryKey(key, palette))} color={color} select={date => { go(date); setScope('day'); }} />
 

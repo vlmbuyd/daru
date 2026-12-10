@@ -164,7 +164,7 @@ test('editing and deleting categories updates the schedule, month, statistics, f
   const upcoming: Item = {...blank(addDays(date, 2)), title: '다음 강의', category: '공부'};
   localStorage.setItem(records, JSON.stringify([item, extra, upcoming, {...blank(date), title: '오늘 스터디'}]));
   const initial = defaultPrefs();
-  savePrefs({...initial, panelOpen: true, sound: false, morning: {...initial.morning, enabled: false}});
+  savePrefs({...initial, panelOpen: true, panelView: 'upcoming', sound: false, morning: {...initial.morning, enabled: false}});
   let ui = render(React.createElement(App));
   const click = (name: string) => fireEvent.click(ui.getByRole('button', {name}));
   const change = (label: string, value: string) => fireEvent.change(ui.getByLabelText(label), {target: {value}});
@@ -245,4 +245,36 @@ test('editing and deleting categories updates the schedule, month, statistics, f
   } finally {
     cleanup();
   }
+});
+
+test('a color set and every name change at once, and colors picked on single items can follow the categories', async () => {
+  localStorage.clear();
+  const own = {...blank(date, '09:00'), title:'따로 칠한 일정', category:'공부', color:'#123456'};
+  localStorage.setItem(records, JSON.stringify([own]));
+  localStorage.setItem(prefs, JSON.stringify({panelOpen:false, sound:false, morning:{enabled:false}}));
+  const {CategorySettings, themes, themePalette} = await import('../src/components/CategorySettings');
+  const start = defaultPrefs().palette;
+  let saved: {palette: Record<string,string>; labels: Record<string,string>} | undefined;
+  let items: Item[] | undefined;
+  const ui = render(React.createElement(CategorySettings, {items:[own], palette:start, labels:{}, busy:false,
+    onSave: (palette, labels) => { saved = {palette, labels}; }, onItems: async next => { items = next; return true; }}));
+  try {
+    fireEvent.click(ui.getByRole('button', {name:/한꺼번에 바꾸기/}));
+    const bulk = within(ui.getByRole('group', {name:'분류 한꺼번에 바꾸기'}));
+    fireEvent.click(bulk.getByRole('button', {name:/파스텔/}));
+    assert.equal(bulk.getByRole('button', {name:/파스텔/}).getAttribute('aria-pressed'), 'true');
+    fireEvent.change(bulk.getByLabelText('취업 이름'), {target:{value:'공부'}});
+    assert.equal(bulk.getAllByRole('alert').length, 2);
+    assert.ok((bulk.getByRole('button', {name:'모두 저장'}) as HTMLButtonElement).disabled);
+    fireEvent.change(bulk.getByLabelText('취업 이름'), {target:{value:'구직'}});
+    fireEvent.click(bulk.getByLabelText(/따로 고른 색 1개/));
+    fireEvent.click(bulk.getByRole('button', {name:'모두 저장'}));
+    await waitFor(() => assert.ok(saved));
+    const pastel = themePalette(start, themes.find(t => t.name === '파스텔')!);
+    assert.deepEqual(saved!.palette, pastel);
+    assert.equal(saved!.palette.미분류, categories.미분류);
+    assert.deepEqual(saved!.labels, {취업:'구직'});
+    assert.equal(items![0].color, undefined);
+    assert.equal(colorOf(items![0], saved!.palette), pastel.공부);
+  } finally { cleanup(); }
 });

@@ -7,6 +7,8 @@ type Props = {
   palette: CategoryColors;
   labels: CategoryLabels;
   onSave: (palette: CategoryColors, labels: CategoryLabels) => void;
+  /** Saves records, for clearing colors picked on single items. */
+  onItems?: (next: Item[]) => Promise<boolean>;
   busy: boolean;
 };
 type Draft = {key: string; name: string; color: string};
@@ -16,8 +18,96 @@ export const swatches = {
 };
 const colors = Object.values(swatches);
 
-export function CategorySettings({items, palette, labels, onSave, busy}: Props) {
+/** Whole color sets. 미분류 keeps its gray; the others take the colors in list order. */
+export const themes: {name: string; colors: string[]}[] = [
+  {name: '기본', colors: []},
+  {name: '차분하게', colors: ['#7F93B8', '#9A8DB5', '#7FA391', '#8FA6AE', '#C49AA3', '#B49C83', '#A6A08A', '#9C8FA0']},
+  {name: '선명하게', colors: ['#5B8DEF', '#A06CE0', '#3FB27F', '#40B3D1', '#E07A9B', '#E39A4C', '#D6B23F', '#E0705F']},
+  {name: '파스텔', colors: ['#9FB7EE', '#C3A9E8', '#93D3B5', '#A3D7E8', '#F0B3C6', '#F2C59B', '#E6D79B', '#F2A99B']},
+];
+export function themePalette(palette: CategoryColors, theme: typeof themes[number]): CategoryColors {
+  const next: CategoryColors = {};
+  let i = 0;
+  for (const key of Object.keys(palette)) {
+    const fallback = (categories as CategoryColors)[key];
+    if (key === '미분류') next[key] = categories.미분류;
+    else if (!theme.colors.length) next[key] = fallback ?? colors[i++ % colors.length];
+    else next[key] = theme.colors[i++ % theme.colors.length];
+  }
+  return next;
+}
+const same = (a: CategoryColors, b: CategoryColors) => Object.keys(a).every(k => a[k]?.toLowerCase() === b[k]?.toLowerCase());
+
+/** Every category in one form: pick a color set, rename and recolor, then save once. */
+function BulkEdit({items, palette, labels, busy, onSave, onItems, onClose}: Omit<Props, 'onSave'> & {
+  onSave: Props['onSave']; onClose: () => void}) {
+  const keys = Object.keys(palette);
+  const [colorsDraft, setColors] = useState<CategoryColors>(() => ({...palette}));
+  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(keys.map(k => [k, categoryLabel(k, labels)])));
+  const [reset, setReset] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const own = items.filter(x => x.color && !x.google?.readOnly);
+  const clean = (k: string) => names[k].trim().normalize('NFC');
+  const errorOf = (k: string) => !clean(k) ? '이름을 적어 주세요.' : /#/.test(clean(k)) ? '#을 빼 주세요.'
+    : keys.some(o => o !== k && compactCategory(clean(o)) === compactCategory(clean(k))) ? '이름이 겹쳐요.' : '';
+  const invalid = keys.some(k => errorOf(k));
+  async function save() {
+    if (busy || saving || invalid) return;
+    setSaving(true);
+    try {
+      if (reset && own.length && onItems) {
+        const ok = await onItems(items.map(x => {
+          if (!x.color || x.google?.readOnly) return x;
+          const next = {...x, updatedAt: new Date().toISOString()};
+          delete next.color;
+          return next;
+        }));
+        if (!ok) return;
+      }
+      const nextLabels = {...labels};
+      for (const k of keys) {
+        if (clean(k) === k) delete nextLabels[k];
+        else nextLabels[k] = clean(k);
+      }
+      onSave(colorsDraft, nextLabels);
+      onClose();
+    } finally { setSaving(false); }
+  }
+  return <div className="category-bulk" role="group" aria-label="분류 한꺼번에 바꾸기" data-undo-local
+    onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.stopPropagation(); onClose(); } }}>
+    <div className="category-themes" role="group" aria-label="색 조합">
+      {themes.map(t => {
+        const set = themePalette(palette, t);
+        return <button key={t.name} type="button" aria-pressed={same(set, colorsDraft)} onClick={() => setColors(set)}>
+          <span aria-hidden="true">{keys.slice(0, 6).map(k => <i key={k} style={{background: set[k]}} />)}</span>{t.name}
+        </button>;
+      })}
+    </div>
+    <ul className="category-bulk-list">{keys.map(k => {
+      const tone = toneDark(colorsDraft[k]);
+      const error = errorOf(k);
+      return <li key={k}>
+        <input type="color" aria-label={categoryLabel(k, labels) + ' 색'} value={colorsDraft[k]} onChange={e => setColors(c => ({...c, [k]: e.target.value}))} />
+        <input aria-label={categoryLabel(k, labels) + ' 이름'} maxLength={32} value={names[k]} aria-invalid={!!error}
+          onChange={e => setNames(n => ({...n, [k]: e.target.value}))} />
+        <span className="category-preview" style={{background: tone.bg, color: tone.text, borderColor: tone.border}}>{clean(k) || '이름 없음'}</span>
+        {error && <small role="alert" className="danger">{error}</small>}
+      </li>;
+    })}</ul>
+    {own.length > 0 && onItems && <label className="category-reset">
+      <input type="checkbox" checked={reset} onChange={e => setReset(e.target.checked)} />
+      일정마다 따로 고른 색 {own.length}개도 분류 색으로 맞추기
+    </label>}
+    <div className="category-actions">
+      <button className="ghost small" type="button" onClick={onClose}>취소</button>
+      <button className="primary small" type="button" disabled={busy || saving || invalid} onClick={() => void save()}>모두 저장</button>
+    </div>
+  </div>;
+}
+
+export function CategorySettings({items, palette, labels, onSave, onItems, busy}: Props) {
   const [draft, setDraft] = useState<Draft>();
+  const [bulk, setBulk] = useState(false);
   const [removing, setRemoving] = useState(false);
   const keys = Object.keys(palette);
   const name = (key: string) => categoryLabel(key, labels);
@@ -87,16 +177,20 @@ export function CategorySettings({items, palette, labels, onSave, busy}: Props) 
   return <section className="category-settings" aria-labelledby="set-colors">
     <div className="setting-row">
       <h3 id="set-colors">분류 이름과 색</h3>
-      <button className="ghost small" type="button" disabled={busy || !!draft} onClick={() => open('')}><Icon name="plus" size={14} />분류 추가</button>
+      <div className="row">
+        <button className="ghost small" type="button" disabled={busy || !!draft || bulk} onClick={() => setBulk(true)}><Icon name="sliders" size={14} />한꺼번에 바꾸기</button>
+        <button className="ghost small" type="button" disabled={busy || !!draft || bulk} onClick={() => open('')}><Icon name="plus" size={14} />분류 추가</button>
+      </div>
     </div>
-    <p className="muted">이름과 색을 바꾸면 시간표, 달력, 통계에 함께 반영돼요. 일정마다 따로 지정한 색은 바뀌지 않아요.</p>
+    <p className="muted">이름과 색을 바꾸면 시간표, 달력, 통계에 함께 반영돼요. 색 조합을 고르거나 모든 분류를 한 화면에서 바꿀 수 있어요.</p>
+    {bulk && <BulkEdit items={items} palette={palette} labels={labels} busy={busy} onSave={onSave} onItems={onItems} onClose={() => setBulk(false)} />}
     {draft && !draft.key && edit(draft)}
-    <ul className="category-list">{keys.map(key =>
+    {!bulk && <ul className="category-list">{keys.map(key =>
       <li key={key}>{draft?.key === key ? edit(draft) :
         <button type="button" className="category-row" aria-label={name(key) + ' 분류 수정'} disabled={busy || !!draft} onClick={() => open(key)}>
           <i style={{background: palette[key]}} aria-hidden="true" /><span>{name(key)}</span><small>수정</small>
         </button>}
       </li>
-    )}</ul>
+    )}</ul>}
   </section>;
 }

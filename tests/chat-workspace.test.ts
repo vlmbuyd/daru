@@ -31,7 +31,9 @@ test('one searchable conversation includes previous messages, keeps the composer
   assert.ok(ui.getByText('예전 대화'));
   assert.equal(ui.getByText('새 메시지').tagName, 'STRONG');
   assert.ok(!ui.queryByText(/ChatGPT/));
-  for (const name of ['새 대화', '대화 목록', /대화 모델/]) assert.ok(!ui.queryByRole('button', {name}));
+  for (const name of ['새 대화', '대화 목록']) assert.ok(!ui.queryByRole('button', {name}));
+  // The model can be changed right in the chat, in the floating window and the 다루 tab alike.
+  assert.ok(ui.getByRole('button', {name: /대화 모델/}));
   fireEvent.change(input(), {target: {value: '이어서 보낼 초안'}});
   fireEvent.keyDown(input(), {key: 'f', code: 'KeyF', metaKey: true});
   const search = ui.getByLabelText('메시지 내용');
@@ -120,7 +122,7 @@ test('cancellation discards late model actions, and replying to a changed schedu
   const ui = render(React.createElement(ChatPanel, {...props, items: []}));
   const input = ui.getByLabelText('다루에게 말하기');
   await waitFor(() => assert.ok(!ui.queryByText('연결을 확인하고 있어요.')));
-  assert.ok(!ui.queryByRole('button', {name: /대화 모델/}));
+  assert.ok(ui.getByRole('button', {name: /대화 모델/}));
   fireEvent.change(input, {target: {value: '오후 3시 강의 등록해 줘'}});
   fireEvent.keyDown(input, {key: 'Enter'});
   await waitFor(() => assert.equal(calls.length, 1));
@@ -175,7 +177,7 @@ test('a failed catalog lookup keeps the draft and the selected model until the u
     connected = true;
     fireEvent.click(retry);
     await waitFor(() => assert.equal((ui.getByRole('button', {name: '보내기'}) as HTMLButtonElement).disabled, false));
-    assert.ok(!ui.queryByText(/테스트 모델/));
+    assert.match(ui.getByRole('button', {name: /대화 모델/}).textContent!, /테스트 모델/);
     assert.deepEqual(calls, []);
     fireEvent.keyDown(input, {key: 'Enter'});
     await ui.findByText('확인했어요.');

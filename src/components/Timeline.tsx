@@ -119,6 +119,12 @@ function FoldControl({fold, onToggleFold, onFoldHours}: Pick<Props, 'fold' | 'on
   );
 }
 
+/**
+ * The row above the hours keeps what must not be missed: deadlines, all-day events, birthdays and
+ * tasks marked important. Ordinary tasks without a time wait in 오늘 할 일 on the panel instead.
+ */
+export const inLane = (x: Item) => isDue(x) || (!x.time && (x.kind !== 'task' || x.priority === '높음' || isBirthday(x)));
+
 type LaneProps = Pick<Props, 'dates' | 'items' | 'palette' | 'busy' | 'ready' | 'drag' | 'onCreate' | 'onOpen' | 'onToggleDone'> & {
   due: boolean; days: string[]; currentDate: string; strip: React.CSSProperties;
 };
@@ -128,12 +134,12 @@ function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy,
   const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState('');
   const label = due ? '마감' : '할 일';
-  const name = due ? label : '시간 미정 할 일';
+  const name = due ? '마감과 중요한 일' : '시간 미정 할 일';
   const dragId = drag.view?.source === 'panel' ? undefined : drag.view?.id;
   const lane = due ? 'due' : 'task';
   const groups = new Map<string, Item[]>();
   for (const x of items) {
-    if (due ? !isDue(x) : x.time || isDue(x)) continue;
+    if (due ? !inLane(x) : x.time || isDue(x)) continue;
     const list = groups.get(x.date) ?? [];
     list.push(x);
     groups.set(x.date, list);
@@ -142,7 +148,7 @@ function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy,
     const count = groups.get(d)?.length ?? 0;
     return d === expanded && count > 2 ? Math.min(5, count + 1) : Math.min(2, count);
   }));
-  const toggleLabel = `${name} 목록 ${collapsed ? '펼치기' : '접기'}`;
+  const toggleLabel = `${label} 목록 ${collapsed ? '펼치기' : '접기'}`;
   return (
     <div className={`tl-lane is-${lane}${collapsed ? ' is-collapsed' : ''}`} role="group" aria-label={name}
       style={{'--lane-lines': lines} as React.CSSProperties}>
@@ -504,7 +510,6 @@ export function Timeline(props: Props) {
         </div>
       </div>
       <AllDayLane {...laneProps} due />
-      <AllDayLane {...laneProps} due={false} />
 
       <div className="tl-fold-dock">
         <FoldControl fold={fold} onToggleFold={props.onToggleFold} onFoldHours={props.onFoldHours} />

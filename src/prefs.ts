@@ -5,8 +5,9 @@ const beforeAppointments: CategoryColors = {
 };
 
 /** Per-viewer view preferences. Records never live here. */
-export type PanelView = 'notes' | 'backlog' | 'upcoming';
-export const PANEL_VIEWS: PanelView[] = ['notes', 'backlog', 'upcoming'];
+/** 오늘 할 일 · 다가오는 일정 · 미완료. Notes from the brain dump wait in 미완료. */
+export type PanelView = 'today' | 'upcoming' | 'backlog';
+export const PANEL_VIEWS: PanelView[] = ['today', 'upcoming', 'backlog'];
 export const DEFAULT_RAIL = ['calendar', 'chat', 'stats', 'routines', 'settings'] as const;
 export type RailPage = typeof DEFAULT_RAIL[number];
 export const isMorningTime = (value: unknown): value is string =>
@@ -50,7 +51,7 @@ export function defaultPrefs(): Prefs {
   return {
     railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
-    panelOpen: wide, panelView: 'upcoming', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {}, paletteVersion: 2,
+    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {}, paletteVersion: 2,
   };
 }
 
@@ -79,6 +80,7 @@ export function loadPrefs(): Prefs {
     if (typeof saved.panelOpen === 'boolean' && base.panelOpen) next.panelOpen = saved.panelOpen;
     if (Number.isInteger(saved.panelWidth) && saved.panelWidth >= 236) next.panelWidth = saved.panelWidth;
     if (PANEL_VIEWS.includes(saved.panelView)) next.panelView = saved.panelView;
+    else if (saved.panelView === 'notes') next.panelView = 'backlog';
     if (typeof saved.sound === 'boolean') next.sound = saved.sound;
     if (typeof saved.haptics === 'boolean') next.haptics = saved.haptics;
     if (saved.palette && typeof saved.palette === 'object') {

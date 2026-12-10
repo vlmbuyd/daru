@@ -4,7 +4,8 @@ import {DaruToday} from './DaruToday';
 import {applyDrafts, openIssues, type Draft} from '../commands';
 import {describeDraft} from '../modelActions';
 import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../agent';
-import {resolveChoice, useChoice, useModelOptions} from '../modelChoice';
+import {resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
+import {ModelPicker} from './ModelPicker';
 import {Mascot} from './Mascot';
 import {ChatReply} from './ChatReply';
 import {useDictation} from '../useDictation';
@@ -452,6 +453,7 @@ export function AgentChat(props: Props) {
           <Mascot size={props.fullPage ? 51 : 34} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
           <strong>다루</strong>
         </div>}
+        <div className="agent-model"><ModelPicker groups={groups} value={current} onChange={setChoice} compact disabled={busy} /></div>
         <button type="button" className="icon-button" aria-label="메시지 검색" title="메시지 검색 (⌘F)"
           aria-expanded={finding} onClick={() => finding ? closeFind() : setFinding(true)}><Icon name="search" size={17} /></button>
         {props.fullPage && props.onToggleSchedule && (

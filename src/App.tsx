@@ -931,7 +931,7 @@ export function App() {
           const updated = before ? records.flatMap(x => x.id !== before.id ? [x] : next ? [next] : []) : [...records, next!];
           return commit(updated, next ? '생일을 저장했어요.' : '생일을 삭제했어요.');
         }} />}
-      {morning.opened && <MorningBrief day={morning.opened} items={items} profile={profile}
+      {morning.opened && <MorningBrief day={morning.opened} items={items} profile={profile} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
         onClose={morning.close} onSave={async (before, next) => {
           if (before !== itemsRef.current || morning.opened !== today()) return false;
           const saved = await commit(next, '오늘 시간표에 저장했어요.');

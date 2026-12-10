@@ -134,7 +134,8 @@ export function useDrag(options: Options) {
         if (allday) {
           // Moving a deadline between days keeps its precise time. The task row has no time.
           preview = {...s.item, date: allday.date, time: allday.due ? s.item.time : '', updatedAt: new Date().toISOString()};
-          if (allday.due && !isDue(s.item)) preview.deadline = true;
+          // Moving along the lane keeps what put the item there; something new dropped in becomes a deadline.
+          if (allday.due && !isDue(s.item) && s.source !== 'allday') preview.deadline = true;
           if (!allday.due && isDue(s.item)) {
             preview.deadline = false;
             delete preview.dueTime;
@@ -219,7 +220,12 @@ export function useDrag(options: Options) {
       opts.current.onTrash?.(s.item);
       return;
     }
-    if (commit && s.source !== 'panel' && s.overPanel) return;
+    if (commit && s.source !== 'panel' && s.overPanel) {
+      // Dropping a timed task on the panel keeps its day and clears the time: it waits in 오늘 할 일.
+      if (s.item.kind === 'task' && s.item.time && !isDue(s.item) && !s.item.google?.readOnly)
+        opts.current.onCommit({...s.item, time: '', updatedAt: new Date().toISOString()}, s.item);
+      return;
+    }
     const next = s.preview;
     if (commit && next && (next.kind !== s.item.kind || next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
       opts.current.onCommit(next, s.item);

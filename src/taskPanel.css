@@ -3,7 +3,15 @@
 .panel .capture textarea { min-width:0; flex:1; resize:none; border:0; box-shadow:none; background:transparent; padding:5px 6px; font-size:13px; line-height:19px; outline:none; }
 .capture button, .triage li button, .triage-pick, .review-start { border:0; background:#ffffff0c; padding:6px 9px; border-radius:8px; font-size:12px; font-weight:550; white-space:nowrap; }
 .capture button:enabled, .review-start, .triage-pick, .triage li button[aria-pressed=true] { color:#a3e8d6; background:#85debf18; }
-.panel .panel-tabs button { padding-inline:2px; gap:4px; font-size:12px; min-width:max-content; }
+.panel .panel-tabs button { padding-inline:2px; gap:3px; font-size:12px; min-width:0; flex:1 1 auto; letter-spacing:-.2px; }
+.panel .panel-tabs .tab-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.panel .panel-tabs .count { flex:none; }
+.panel { container-type: inline-size; container-name: panel; }
+.panel .panel-tabs .tab-short { display:none; }
+@container panel (max-width: 300px) {
+  .panel .panel-tabs .tab-label { display:none; }
+  .panel .panel-tabs .tab-short { display:inline; }
+}
 .panel .panel-tabs { overflow-x:auto; scrollbar-width:none; }
 .panel .panel-tabs .count { padding-inline:4px; font-size:11px; min-width:16px; }
 .capture-help, .triage p, .triage li > span { color:var(--muted); font-size:12px; line-height:1.5; margin:3px 0; word-break:keep-all; overflow-wrap:anywhere; }

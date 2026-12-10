@@ -54,11 +54,27 @@ test('morning preview waits for consent, handles conflicts, saves sleep and work
     const change = (label: string, value: string) => fireEvent.change(modal.getByLabelText(label), {target: {value}});
     fireEvent.click(modal.getByLabelText('사진 정리 오늘 배치'));
     click('오늘 할 일 정리하기');
-    change('취침', '00:30');
-    change('기상', '07:30');
-    change('새로 할 일', '서점 들르기 30분');
-    click('빈 시간에 배치하기');
-    assert.equal((modal.getByLabelText('서점 들르기 시작 시각') as HTMLInputElement).value, '11:00');
+    // One bar for last night: the usual 00:00 – 07:30 is filled in, drag the bed end to 00:30.
+    assert.equal(modal.getByLabelText('취침').getAttribute('aria-valuetext'), '00:00');
+    assert.equal(modal.getByLabelText('기상').getAttribute('aria-valuetext'), '07:30');
+    change('취침', String(6 * 60 + 30));
+    assert.ok(modal.getByText(/00:30 → 07:30/));
+    // One line, Enter: it is sorted into a category and waits in the tray.
+    const entry = modal.getByLabelText('할 일 담기') as HTMLInputElement;
+    fireEvent.change(entry, {target: {value: '서점 들르기 30분'}});
+    fireEvent.keyDown(entry, {key: 'Enter'});
+    assert.equal(entry.value, '');
+    assert.ok(modal.getByRole('status'));
+    // Drag the card onto the day: the grid starts at 08:00, 56px an hour.
+    const grid = document.querySelector<HTMLElement>('.pl-grid')!;
+    grid.getBoundingClientRect = () => new window.DOMRect(0, 0, 300, 16 * 56);
+    const card = modal.getByText('서점 들르기').closest('li')!;
+    fireEvent.pointerDown(card, {button: 0, clientX: 400, clientY: 10});
+    fireEvent.pointerMove(window, {clientX: 50, clientY: 5 * 56});
+    fireEvent.pointerUp(window, {clientX: 50, clientY: 5 * 56});
+    assert.equal((modal.getByLabelText('서점 들르기 시작 시각') as HTMLInputElement).value, '13:00');
+    click('빈 시간에 자동 배치');
+    assert.equal((modal.getByLabelText('사진 정리 시작 시각') as HTMLInputElement).value, '08:15');
     change('서점 들르기 시작 시각', '10:15');
     assert.ok(modal.getByRole('alert'));
     assert.ok(modal.getByRole('button', {name: '시간표에 저장'}).hasAttribute('disabled'));
@@ -67,6 +83,7 @@ test('morning preview waits for consent, handles conflicts, saves sleep and work
     click('시간표에 저장');
     await waitFor(() => assert.ok(!ui.queryByRole('dialog')));
     assert.equal(read().find(x => x.id === items[0].id)?.date, day);
+    assert.equal(read().find(x => x.id === items[0].id)?.time, '08:15');
     assert.equal(read().find(x => x.title === '서점 들르기')?.time, '11:15');
     assert.equal(read().find(x => x.title === '취침')?.duration, 420);
     fireEvent.keyDown(document.body, {key: 'z', code: 'KeyZ', ctrlKey: true});

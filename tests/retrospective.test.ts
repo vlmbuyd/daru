@@ -86,12 +86,10 @@ test('historical untimed years show actual topics and category counts, with day 
   click('월');
   const pick = (label:string) => fireEvent.click(within(ui.getByRole('region',{name:'기간 선택'})).getByRole('button',{name:label}));
   pick('7월');
-  click('기간 비교');
-  pick('8월');
-  pick('9월');
-  assert.equal(ui.container.querySelectorAll('.period-reports article').length,3);
-  assert.match(ui.container.querySelector('.period-reports')!.textContent!,/2025년 7월.*2025년 8월.*앱 출시.*2025년 9월/);
-  click('비교 끝내기');
+  // One period at a time; the change from the period before is part of the review itself.
+  assert.equal(ui.queryByRole('button',{name:'기간 비교'}),null);
+  assert.equal(within(ui.getByRole('region',{name:'기간 선택'})).getByRole('button',{name:'7월'}).getAttribute('aria-pressed'),'true');
+  assert.ok(ui.getByRole('region',{name:'이전 기간과 비교'}));
   click('일');
   click('오늘');
   assert.equal(date(), now);

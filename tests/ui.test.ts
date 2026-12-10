@@ -109,7 +109,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
 
   // Upcoming reminders include scheduled tasks without a duplicate today filter.
   const panel = ui.getByRole('complementary', {name: '할 일 패널'});
-  assert.equal(within(panel).queryByRole('tab', {name: /^오늘/}), null);
+  assert.ok(within(panel).getByRole('tab', {name: /^오늘 할 일/}));
   fireEvent.click(within(panel).getByRole('tab', {name: /^다가오는 일정/}));
   assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
 
