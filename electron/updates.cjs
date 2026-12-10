@@ -2,10 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createSelfUpdater} = require('./selfUpdate.cjs');
 
-// Checked shortly after launch, every three minutes, and when Daru comes to the front
-// (at most every two minutes), so a new release shows up without opening settings.
-const CHECK_EVERY = 3 * 60 * 1000;
-const FOCUS_GAP = 2 * 60 * 1000;
+const AUTO_GAP = 60 * 60 * 1000;
+const CHECK_EVERY = 6 * AUTO_GAP;
 
 /** Where the running app lives, if it is a writable .app bundle. */
 function bundleOf(execPath) {
@@ -21,15 +19,39 @@ function bundleOf(execPath) {
 function createUpdates(app, updaterFactory, platform = process.platform, resources = process.resourcesPath, options = {}) {
   const onChange = options.onChange ?? (() => {});
   const off = message => ({status: () => ({phase: 'disabled', version: app.getVersion(), message}), check: async () => ({phase: 'disabled', version: app.getVersion(), message}), install: () => false, installOnQuit: () => false, checkSoon() {}, start() {}});
-  let lastCheck = 0;
-  const schedule = check => ({
-    checkSoon() { if (Date.now() - lastCheck > FOCUS_GAP) { lastCheck = Date.now(); void check(); } },
-    start() {
-      setTimeout(() => { lastCheck = Date.now(); void check(); }, 5000).unref?.();
-      setInterval(() => { if (Date.now() - lastCheck >= FOCUS_GAP) { lastCheck = Date.now(); void check(); } }, CHECK_EVERY).unref?.();
-    },
-  });
   if (!app.isPackaged || platform !== 'darwin') return off('설치한 Mac 앱에서만 업데이트해요.');
+  const userData = app.getPath?.('userData');
+  const scheduleFile = userData && path.join(userData, 'update-check.json');
+  let lastCheck = 0;
+  let retryAt = 0;
+  if (scheduleFile) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(scheduleFile, 'utf8'));
+      if (Number.isFinite(saved.lastCheck) && saved.lastCheck <= Date.now()) lastCheck = saved.lastCheck;
+      if (Number.isFinite(saved.retryAt)) retryAt = saved.retryAt;
+    } catch {}
+  }
+  function saveSchedule() {
+    if (!scheduleFile) return;
+    try { fs.writeFileSync(scheduleFile, JSON.stringify({lastCheck, retryAt})); } catch {}
+  }
+  function schedule(api) {
+    const check = api.check.bind(api);
+    api.check = () => {
+      const state = api.status();
+      if (state.retryAt > Date.now() || ['checking', 'downloading', 'ready', 'installing'].includes(state.phase)) return Promise.resolve(state);
+      lastCheck = Date.now();
+      saveSchedule();
+      return check();
+    };
+    function checkSoon() {
+      if (Date.now() - lastCheck >= AUTO_GAP) void api.check();
+    }
+    return {...api, checkSoon, start() {
+      setTimeout(checkSoon, 5000).unref?.();
+      setInterval(checkSoon, CHECK_EVERY).unref?.();
+    }};
+  }
 
   if (fs.existsSync(path.join(resources, 'app-update.yml'))) {
     let state = {phase: 'idle', version: app.getVersion()};
@@ -59,8 +81,7 @@ function createUpdates(app, updaterFactory, platform = process.platform, resourc
       // electron-updater installs on quit by itself (autoInstallOnAppQuit).
       installOnQuit: () => false,
     };
-    Object.assign(api, schedule(() => api.check()));
-    return api;
+    return schedule(api);
   }
 
   const bundle = (options.bundleOf ?? bundleOf)(options.execPath ?? process.execPath);
@@ -68,13 +89,20 @@ function createUpdates(app, updaterFactory, platform = process.platform, resourc
   const self = (options.selfFactory ?? createSelfUpdater)({
     version: app.getVersion(),
     bundle,
-    workDir: path.join(app.getPath('userData'), 'updates'),
+    workDir: path.join(userData, 'updates'),
     arch: process.arch,
     pid: process.pid,
     quit: () => app.quit(),
-    onChange,
+    retryAt,
+    onChange(state) {
+      if (retryAt !== (state.retryAt ?? 0)) {
+        retryAt = state.retryAt ?? 0;
+        saveSchedule();
+      }
+      onChange(state);
+    },
   });
-  return {...self, ...schedule(() => self.check())};
+  return schedule(self);
 }
 
 module.exports = {createUpdates, bundleOf};

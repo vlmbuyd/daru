@@ -1,7 +1,7 @@
 import {validate, type Item} from './domain';
 import {displayDailyItem, isDailyPlan} from './daily';
 
-export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'installing' | 'error'; version: string; nextVersion?: string; message?: string};
+export type UpdateStatus = {phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'installing' | 'error'; version: string; nextVersion?: string; retryAt?: number; message?: string};
 export type ModelStatus = {connected: boolean; pending: boolean; account?: string; persistent: boolean; remoteRevoked?: boolean};
 export type ChatMessage = {role: 'user' | 'assistant'; content: string};
 export type ShortcutStatus = {accelerator: string; ok: boolean; message: string};

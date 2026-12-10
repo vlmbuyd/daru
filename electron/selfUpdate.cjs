@@ -71,13 +71,27 @@ const run = (file, args) => new Promise((resolve, reject) => {
   execFile(file, args, {timeout: 120000}, (error, stdout) => error ? reject(error) : resolve(String(stdout).trim()));
 });
 
+function retryDeadline(res, now = Date.now()) {
+  const retry = res.headers.get('retry-after');
+  const exhausted = res.headers.get('x-ratelimit-remaining') === '0';
+  if (res.status !== 429 && !(res.status === 403 && (exhausted || retry))) return;
+  const reset = exhausted ? Number(res.headers.get('x-ratelimit-reset')) * 1000 : 0;
+  const delay = retry ? (Number.isFinite(Number(retry)) ? now + Number(retry) * 1000 : Date.parse(retry)) : 0;
+  const deadline = Math.max(reset || 0, delay || 0);
+  return Number.isFinite(deadline) && deadline > now ? deadline : now + 60000;
+}
+
 /** Real network and file system access; replaced in tests. */
 const nodeIo = {
   async json(url) {
     const res = await fetch(url, {headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'daru-updater'}, redirect: 'follow'});
     if (!allowedUrl(res.url)) throw Error('허용되지 않은 주소로 이동했어요.');
     if (res.status === 404) return null;
-    if (!res.ok) throw Error(`업데이트 정보를 받지 못했어요 (${res.status}).`);
+    if (!res.ok) {
+      const error = Error(`업데이트 정보를 받지 못했어요 (${res.status}).`);
+      error.retryAt = retryDeadline(res);
+      throw error;
+    }
     return res.json();
   },
   async text(url) {
@@ -115,8 +129,8 @@ const nodeIo = {
 /**
  * @param {{version: string, bundle: string, workDir: string, arch: string, pid: number, quit: () => void, io?: typeof nodeIo}} options
  */
-function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = nodeIo, onChange = () => {}}) {
-  let state = {phase: 'idle', version};
+function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = nodeIo, retryAt = 0, onChange = () => {}}) {
+  let state = retryAt > Date.now() ? {phase: 'error', version, retryAt} : {phase: 'idle', version};
   let staged = null;
   let running = null;
   const set = patch => { state = {...state, ...patch}; onChange(state); return state; };
@@ -153,16 +167,16 @@ function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = node
 
   async function check() {
     if (running) return running;
-    if (state.phase === 'ready' || state.phase === 'installing') return state;
+    if (state.retryAt > Date.now() || state.phase === 'ready' || state.phase === 'installing') return state;
     running = (async () => {
-      set({phase: 'checking', message: undefined});
+      set({phase: 'checking', message: undefined, retryAt: undefined});
       try {
         const release = await io.json(FEED);
         if (!release || release.draft || release.prerelease || !newer(release.tag_name, version)) return set({phase: 'current'});
         return await stage(release);
       } catch (error) {
         staged = null;
-        return set({phase: 'error', message: error instanceof Error ? error.message : '업데이트를 확인하지 못했어요.'});
+        return set({phase: 'error', retryAt: error?.retryAt, message: error instanceof Error ? error.message : '업데이트를 확인하지 못했어요.'});
       } finally {
         running = null;
       }

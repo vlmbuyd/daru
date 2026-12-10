@@ -141,14 +141,16 @@ function UpdatesField({busy}: {busy: boolean}) {
   return (
     <div>
       {status && <p>지금 버전 {status.version}{status.nextVersion ? `, 새 버전 ${status.nextVersion}` : ''}</p>}
-      {status && <p className={status.phase === 'error' ? 'error-text' : 'muted'} role="status">{updateLabels[status.phase]} {status.message ?? ''}</p>}
+      {status && <p className={status.phase === 'error' ? 'error-text' : 'muted'} role="status">{status.retryAt
+        ? `GitHub 요청 한도에 도달했어요. ${new Date(status.retryAt).toLocaleString('ko-KR', {month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'})} 이후에 다시 확인할 수 있어요.`
+        : [updateLabels[status.phase], status.message].filter(Boolean).join(' ')}</p>}
       <div className="row">
         {status && ['idle', 'current', 'error'].includes(status.phase) &&
           <button type="button" className="ghost small" onClick={() => void desktop.checkUpdates().then(setStatus)}>지금 확인</button>}
         {status?.phase === 'ready' &&
           <button type="button" className="primary small" disabled={busy} onClick={() => void desktop.installUpdate()}>재시작해서 설치</button>}
       </div>
-      <p className="muted">다루를 열 때와 사용 중 한 시간마다 새 버전을 확인해요. 다운로드가 끝나면 바로 설치하거나 다루를 종료할 때 설치할 수 있어요.</p>
+      <p className="muted">사용 중에는 6시간마다 새 버전을 확인해요. 다루를 열거나 창으로 돌아올 때도 마지막 확인에서 1시간이 지났으면 다시 확인해요. 다운로드가 끝나면 바로 설치하거나 다루를 종료할 때 설치할 수 있어요.</p>
       <p className="muted">GitHub에서 받은 설치 파일과 서명을 확인해요. 현재 배포본은 Apple 공증을 받기 전이에요.</p>
     </div>
   );
