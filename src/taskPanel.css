@@ -95,3 +95,9 @@
 .panel .capture textarea::placeholder { color:#b5dcd3; }
 .panel .capture .capture-send:disabled { background:#80d9be20; opacity:.8; color:#95dfca; }
 @media (max-width:759px) { .app.with-panel .panel .capture { margin-bottom:14px; } }
+
+.panel-date { display: flex; align-items: center; gap: 3px; margin: 4px 12px; }
+.panel-date strong { flex: 1; min-width: 0; text-align: center; font-size: 12px; }
+.panel-date .icon-button { width: 26px; height: 28px; flex: 0 0 auto; }
+.panel-date-today { border: 0; border-radius: 6px; padding: 4px 5px; color: var(--now); background: transparent; font-size: 11px; }
+.panel-date-today:hover { background: #ffffff12; }

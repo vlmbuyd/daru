@@ -4,7 +4,7 @@ import {JSDOM} from 'jsdom';
 import {addDays, blank, shortDate, today, type Item} from '../src/domain';
 import {PREFS_KEY} from '../src/prefs';
 
-test('the row above the hours keeps deadlines and important things; plain untimed tasks wait in 오늘 할 일', async () => {
+test('the row above the hours keeps deadlines and important things; plain untimed tasks wait in 날짜별 할 일', async () => {
   const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://rows.invalid', pretendToBeVisual: true});
   Object.assign(globalThis, {
     window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
@@ -54,9 +54,9 @@ test('the row above the hours keeps deadlines and important things; plain untime
     assert.ok(within(cell()).getByLabelText('신청 마감 수정'));
     assert.ok(within(cell()).getByLabelText('비자 서류 챙기기 수정'));
     assert.equal(within(cell()).queryByLabelText('준비물 챙기기 수정'), null);
-    // The plain task is in the panel's 오늘 할 일 tab.
+    // The plain task is in the panel's 날짜별 할 일 tab.
     const panel = within(ui.getByRole('complementary', {name: '할 일 패널'}));
-    assert.equal(panel.getByRole('tab', {name: /^오늘 할 일/}).getAttribute('aria-selected'), 'true');
+    assert.equal(panel.getByRole('tab', {name: /^날짜별 할 일/}).getAttribute('aria-selected'), 'true');
     assert.ok(panel.getByRole('button', {name: '준비물 챙기기 수정'}));
 
     const check = () => within(cell()).getByLabelText('18:30 원고 제출 완료') as HTMLInputElement;

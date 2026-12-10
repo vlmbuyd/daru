@@ -17,6 +17,9 @@ import {PendingReview, type ReviewProps} from './PendingReview';
 
 
 type Props = {
+  date: string;
+  onDate: (date: string) => void;
+  onNewTask: () => void;
   review?: ReviewProps;
   items: Item[];
   profile: Profile;
@@ -38,7 +41,11 @@ type Props = {
   onDelete: (item: Item) => void;
 };
 
-const VIEWS: [PanelView, string, string][] = [['today', '오늘 할 일', '오늘'], ['upcoming', '다가오는 일정', '다가올 일'], ['backlog', '미완료', '미완료']];
+export function isPanelTask(item: Item) {
+  return item.kind === 'task' && !!item.date && !item.routine && !isDaily(item) && !routineIcon(item);
+}
+
+const VIEWS: [PanelView, string, string][] = [['today', '날짜별 할 일', '날짜별'], ['upcoming', '다가오는 일정', '다가올 일'], ['backlog', '미완료', '미완료']];
 /** 다가오는 일정 looks this many days ahead, starting tomorrow. */
 export const UPCOMING_DAYS = 7;
 
@@ -118,14 +125,19 @@ export function TaskPanel(props: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const now = today();
   const minute = nowMinutes();
+  const date = props.date;
+  const relative = date === now ? '오늘' : date === addDays(now, 1) ? '내일' : date === addDays(now, -1) ? '어제' : '';
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [date]);
   const lists = useMemo(() => {
     const items = birthdaysNear(props.items, now);
     const limit = addDays(now, UPCOMING_DAYS);
     const notes = items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const late = unfinished(items, now);
     return {
-      // Today's tasks: open ones first in time order, finished ones stay visible below.
-      today: items.filter(x => x.kind === 'task' && x.date === now && !x.routine && !isDaily(x) && !routineIcon(x))
+      // Open tasks come first, with finished tasks kept below.
+      today: items.filter(x => x.date === date && isPanelTask(x))
         .sort((a, b) => Number(a.done) - Number(b.done) || byTime(a, b)),
       // Brain-dump notes and tasks that slipped past their day wait here together.
       backlog: [...notes, ...late],
@@ -133,7 +145,7 @@ export function TaskPanel(props: Props) {
       notes,
       upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= limit && !everyday(x)).sort(byTime),
     };
-  }, [props.items, now]);
+  }, [props.items, now, date]);
   const [menu, setMenu] = useState<{item: Item; x: number; y: number}>();
   useEffect(() => {
     if (!menu) return;
@@ -182,7 +194,7 @@ export function TaskPanel(props: Props) {
   }
   const enter = useImeEnter(add);
   const empty = category ? '이 분류에 남은 일이 없어요.' : view === 'backlog' ? '밀린 일이 없어요. 떠오른 일을 아래에 던져 두면 여기에 모여요.' :
-    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '오늘 할 일이 없어요. 아래에 적거나 미완료에서 끌어 오세요.';
+    view === 'upcoming' ? '앞으로 일주일 동안 특별한 일정이 없어요.' : '등록된 할 일이 없어요.';
   function row(x: Item) {
     const meta = x.kind === 'note' ? '' : view === 'backlog' ? (x.date ? daysLate(x.date, now) + '일 지남' : '날짜 미정')
       : view === 'today' ? [x.time && x.time + '–' + endTime(x), isDue(x) && deadlineTime(x) && deadlineTime(x) + ' 마감'].filter(Boolean).join(' · ') || '시간 미정'
@@ -225,6 +237,13 @@ export function TaskPanel(props: Props) {
         </button>;
       })}
     </div>
+    {view === 'today' && <div className="panel-date" role="group" aria-label="할 일 날짜">
+      <button type="button" className="icon-button" aria-label="전날 할 일" onClick={() => props.onDate(addDays(date, -1))}><Icon name="left" size={16} /></button>
+      <strong aria-live="polite">{relative && relative + ' · '}{shortDate(date)} ({weekdayName(date)})</strong>
+      <button type="button" className="icon-button" aria-label="다음 날 할 일" onClick={() => props.onDate(addDays(date, 1))}><Icon name="right" size={16} /></button>
+      {date !== now && <button type="button" className="panel-date-today" onClick={() => props.onDate(now)}>오늘</button>}
+      <button type="button" className="icon-button" aria-label="선택한 날짜에 할 일 추가" title="할 일 추가" disabled={busy} onClick={props.onNewTask}><Icon name="plus" size={16} /></button>
+    </div>}
     {!review && <div className="cat-filter" role="group" aria-label="분류">
       {(present.length > 1 || !!category) && <button type="button" aria-pressed={!category} onClick={() => props.onCategory('')}>전체</button>}
       {(present.length > 1 || !!category) && present.map(c => <button type="button" key={c} aria-pressed={category === c} onClick={() => props.onCategory(category === c ? '' : c)}>

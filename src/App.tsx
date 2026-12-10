@@ -41,7 +41,7 @@ import {Timeline} from './components/Timeline';
 import {PanelDivider, useDayCount} from './components/PanelDivider';
 import {MonthView} from './components/MonthView';
 import {YearView} from './components/YearView';
-import {TaskPanel} from './components/TaskPanel';
+import {TaskPanel, isPanelTask} from './components/TaskPanel';
 import {ChatBrief} from './components/ChatBrief';
 import {ChatPanel} from './components/AgentChat';
 import {DayNotes} from './components/DayNotes';
@@ -400,6 +400,15 @@ export function App() {
   const [shift, setShift] = useState(0);
   const dates = reducedDays ? Array.from({length: dayCount}, (_, i) => addDays(anchor, i + shift))
     : visibleDates(mode, anchor).map(d => shift && isTimeline(mode) ? addDays(d, shift) : d);
+  const [taskSelection, setTaskSelection] = useState<{anchor: string; date: string}>();
+  const taskDate = mode !== 'day' && taskSelection?.anchor === anchor ? taskSelection.date : anchor;
+  const taskCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      if (isPanelTask(item) && !item.done) counts.set(item.date, (counts.get(item.date) ?? 0) + 1);
+    }
+    return counts;
+  }, [items]);
   const calendarItems = useMemo(() => birthdaysNear(items, anchor), [items, anchor]);
   const monthlyItems = useMemo(() => calendarItems.filter(inMonthView), [calendarItems]);
   const first = dates[0];
@@ -430,8 +439,19 @@ export function App() {
   function jumpTo(date: string) {
     setJump(n => n + 1);
     setShift(0);
+    setTaskSelection(undefined);
     setAnchor(date);
     setMiniOverlayOpen(false);
+  }
+
+  function selectTaskDate(date: string) {
+    const visible = mode === 'month' ? date.slice(0, 7) === anchor.slice(0, 7)
+      : mode === 'year' ? date.slice(0, 4) === anchor.slice(0, 4) : dates.includes(date);
+    if (!visible) jumpTo(date);
+    setTaskSelection({anchor: visible ? anchor : date, date});
+    pending.dismiss();
+    setNudge(null);
+    setPref({panelOpen: true, panelView: 'today', panelCategory: ''});
   }
 
   const paneRef = useRef<HTMLDivElement>(null);
@@ -445,12 +465,13 @@ export function App() {
   }
 
   function goToday() {
+    setTaskSelection(undefined);
     const t = today();
     if (isTimeline(mode)) {
       // Counted from where the timetable is heading, so 오늘 works mid-glide too.
       const start = fullWeek ? mondayOf : (d: string) => d;
       const days = Math.round((Date.parse(start(t)) - Date.parse(start(anchor))) / 86400000) - swipe.target();
-      if (!days) return;
+      if (!days) { if (anchor !== t) jumpTo(t); return; }
       if (Math.abs(days) <= 2 * dates.length) { swipe.animateBy(days); return; }
     } else if (mode === 'month' ? anchor.slice(0, 7) === t.slice(0, 7) : anchor.slice(0, 4) === t.slice(0, 4)) { setAnchor(t); return; }
     slideIn(paneRef.current, t > anchor ? 1 : -1);
@@ -829,6 +850,7 @@ export function App() {
                 onBirthdays={() => { setMiniOverlayOpen(false); setBirthdays({}); }} />}
               <Timeline categoryLabels={prefs.categoryLabels} dates={dates} buffer={2} items={timelineItems} palette={prefs.palette} scale={scale} fold={fold} busy={busy} ready={ready} drag={drag}
                 selection={editing?.selection} onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={openDay}
+                taskDate={panelVisible && prefs.panelView === 'today' ? taskDate : undefined} taskCounts={taskCounts} onTaskDate={selectTaskDate}
                 onNudge={(next, before, fromMorning) => {
                   moveCommit(next, before);
                   window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -858,7 +880,7 @@ export function App() {
           </section>
           {panelVisible && !narrow && <PanelDivider width={prefs.panelWidth} onChange={panelWidth => setPref({panelWidth})} />}
           {panelVisible && (
-            <TaskPanel review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
+            <TaskPanel date={taskDate} onDate={selectTaskDate} onNewTask={() => openEditor(blank(taskDate), true)} review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
               onView={panelView => { pending.dismiss(); setNudge(null); setPref({panelView, panelCategory: ''}); }} onCategory={panelCategory => setPref({panelCategory})} onManageCategories={() => setCategoriesOpen(true)} onClose={() => setPref({panelOpen: false})}
               onOpen={x => openEditor(x)} onToggleDone={toggleDone} profile={profile} onAdd={lines => addNotes('', lines)} onOrganize={organizePanel} onDelete={x => void deleteItem(x)} />
           )}

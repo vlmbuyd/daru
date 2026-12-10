@@ -56,7 +56,7 @@ test('panel captures multiple notes without dates, previews and undoes a cleanup
   try {
     const ui = render(React.createElement(App));
     const panel = within(await ui.findByLabelText('할 일 패널'));
-    assert.equal(panel.getByRole('tab',{name:/^오늘 할 일/}).getAttribute('aria-selected'), 'true');
+    assert.equal(panel.getByRole('tab',{name:/^날짜별 할 일/}).getAttribute('aria-selected'), 'true');
     await panel.findByRole('tab', {name:/미완료.*2/});
     fireEvent.change(panel.getByLabelText('생각나는 일'), {target:{value:'구상하기\n발표 연습'}});
     fireEvent.click(panel.getByRole('button', {name: '메모에 담기'}));

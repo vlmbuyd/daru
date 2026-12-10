@@ -32,6 +32,9 @@ type Props = {
   onOpen: (item: Item) => void;
   onToggleDone: (item: Item) => void;
   onAgenda: (date: string) => void;
+  taskDate?: string;
+  taskCounts: ReadonlyMap<string, number>;
+  onTaskDate: (date: string) => void;
   onNudge: (next: Item, before: Item, fromMorning: boolean) => void;
   onToggleFold: () => void;
   onFoldHours: (start: number, end: number) => void;
@@ -504,6 +507,11 @@ export function Timeline(props: Props) {
             <button type="button" className="day-link" aria-current={d === now.date ? 'date' : undefined} onClick={() => props.onAgenda(d)} aria-label={`${longDate(d)} 하루 보기`}>
               <span>{weekdayName(d)}</span><strong>{Number(d.slice(8))}</strong>
             </button>
+            <button type="button" className="tl-task-count" aria-pressed={d === props.taskDate}
+              aria-label={`${longDate(d)} 할 일 보기, 미완료 ${props.taskCounts.get(d) ?? 0}개`}
+              title={`${shortDate(d)} 할 일 보기`} onClick={() => props.onTaskDate(d)}>
+              <Icon name="check" size={12} /><span>{Math.min(props.taskCounts.get(d) ?? 0, 99)}{(props.taskCounts.get(d) ?? 0) > 99 ? '+' : ''}</span>
+            </button>
           </div>
         ))}
         </div>
@@ -527,7 +535,7 @@ export function Timeline(props: Props) {
             const tomorrow = addDays(d, 1);
             const hidden = scale.active ? items.filter(x => x.date === d && inFold(x, fold) && !scale.visible(minutes(x.time), minutes(x.time) + x.duration)).length : 0;
             return (
-              <div key={d} {...offscreen(d)} className={`tl-col${d === now.date ? ' is-today' : ''}`} data-col-date={inView.has(d) ? d : undefined}>
+              <div key={d} {...offscreen(d)} className={`tl-col${d === now.date ? ' is-today' : ''}${d === props.taskDate ? ' is-task-date' : ''}`} data-col-date={inView.has(d) ? d : undefined}>
                 {hours.map(h => {
                   const date = h >= 24 ? tomorrow : d;
                   const hour = h % 24;

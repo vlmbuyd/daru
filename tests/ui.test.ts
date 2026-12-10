@@ -109,7 +109,14 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
 
   // Upcoming reminders include scheduled tasks without a duplicate today filter.
   const panel = ui.getByRole('complementary', {name: '할 일 패널'});
-  assert.ok(within(panel).getByRole('tab', {name: /^오늘 할 일/}));
+  assert.ok(within(panel).getByRole('tab', {name: /^날짜별 할 일/}));
+  fireEvent.click(ui.getByRole('button', {name: `${longDate(tomorrow)} 할 일 보기, 미완료 1개`}));
+  assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
+  assert.equal(views.value, '5day');
+  fireEvent.click(within(panel).getByRole('button', {name: '전날 할 일'}));
+  assert.equal(within(panel).queryByRole('checkbox', {name: '샘플 운동 완료'}), null);
+  fireEvent.click(within(panel).getByRole('button', {name: '다음 날 할 일'}));
+  assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
   fireEvent.click(within(panel).getByRole('tab', {name: /^다가오는 일정/}));
   assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
 
