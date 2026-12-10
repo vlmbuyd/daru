@@ -44,6 +44,7 @@ declare global {
       onItemOpen: (fn: (id: string) => void) => () => void;
       openMain: (id?: string) => Promise<void>;
       openChat: () => Promise<void>;
+      copyText?: (text: string) => Promise<boolean>;
       hideWindow: () => Promise<void>;
       onRecordsChanged: (fn: () => void) => () => void;
       getProfile: () => Promise<Profile>;

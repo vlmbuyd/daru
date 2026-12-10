@@ -1095,3 +1095,24 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
 .stats .time-review > h2 { font-size:16px; margin-bottom:14px; }
 .stats .st-detail > summary { cursor:pointer; padding:8px 0; }
 .app:has(.ev-new) .backdrop { background:#08090c55; }
+.cat-icon { display: inline-block; margin-inline-end: 0.3em; font-size: 0.95em; line-height: 1; vertical-align: -0.04em; pointer-events: none; }
+.cat-filter .cat-icon { margin-inline: 1px 3px; }
+.category-row .category-count { margin-left: auto; }
+.category-row .category-count + small { margin-left: 10px; }
+.category-row-icon { font-size: 14px; line-height: 1; }
+.category-tip { font-size: 12px; }
+.category-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.category-icons button { width: 30px; height: 30px; padding: 0; border-radius: 9px; border: 1px solid transparent; background: #ffffff08; font-size: 15px; line-height: 1; }
+.category-icons button.icon-none { width: auto; padding: 0 9px; font-size: 12px; color: var(--muted); }
+.category-icons button.is-suggested { border-color: #8ddac355; }
+.category-icons button[aria-pressed=true] { border-color: #8ddac3; background: #75e1be1f; }
+.category-icons .icon-own { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; font-size: 12px; color: var(--muted); }
+.category-icons .icon-own input { width: 48px; padding: 5px 6px; font-size: 14px; text-align: center; }
+.category-move { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.category-move select { font-size: 12.5px; padding: 5px 8px; }
+.category-dialog { width: min(560px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 48px)); overflow: auto; padding: 18px 20px 20px; }
+.category-dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.category-dialog h2 { margin: 0; font-size: 17px; }
+.category-dialog .category-settings .setting-row { justify-content: flex-end; }
+.cat-filter .cat-manage { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.annual-icon { display: inline-grid; place-items: center; line-height: 1; flex: none; }

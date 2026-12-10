@@ -10,7 +10,7 @@ import {OVERLAP} from './commands';
  * and that are saved through the same validated path as typed input.
  */
 export const EDITABLE_FIELDS = ['title', 'kind', 'date', 'time', 'duration', 'done', 'category', 'priority', 'monthly', 'deadline', 'routine'] as const;
-export const MAX_ACTIONS = 8;
+export const MAX_ACTIONS = 40;
 
 type RawAction = {op?: unknown; id?: unknown; fields?: unknown};
 

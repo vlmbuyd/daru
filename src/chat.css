@@ -349,3 +349,4 @@
   @keyframes greet-in { from { opacity:0; transform:translateY(6px); filter:blur(2px); } }
   @keyframes speaking { 0%,100% {opacity:0} 50% {opacity:1;transform:translateY(-4px)} }
 }
+.agent .msg :is(.msg-text, .msg-changes, .reply) { -webkit-user-select: text; user-select: text; cursor: text; }

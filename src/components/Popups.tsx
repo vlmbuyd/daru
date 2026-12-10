@@ -1,4 +1,4 @@
-import {BirthdayIcon} from './DaruObjects';
+import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 import React, {useEffect, useRef, useState} from 'react';
 import {colorOf, endTime, koreanTime, longDate, nowMinutes, today, type Item} from '../domain';
 import {loadPrefs, PREFS_KEY} from '../prefs';
@@ -108,13 +108,13 @@ export function TodayWindow() {
           const live = p.current?.id === x.id;
           return (
             <li key={x.id} className={`today-row${x.done ? ' is-done' : ''}${live ? ' is-live' : ''}`} style={{'--i': i, '--c': colorOf(x, palette)} as React.CSSProperties}>
-              {isBirthday(x) ? <BirthdayIcon size={15} /> : x.kind !== 'note'
+              {isBirthday(x) ? <AnnualIcon item={x} size={15} /> : x.kind !== 'note'
                 ? <button type="button" className={`round-check${x.done ? ' is-on' : ''}`} aria-pressed={x.done} aria-label={`${x.title} ${x.done ? '완료 취소' : '완료'}`}
                     onClick={() => void toggle(x)}><Icon name="check" size={13} /></button>
                 : <span className="today-dot" aria-hidden="true" />}
               <button type="button" className="today-title" onClick={() => void window.daru?.openMain(x.id)} aria-label={`${x.title} 다루에서 열기`}>
                 <span>{x.title}</span>
-                <small>{x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : isBirthday(x) ? '오늘 생일' : '언제든'}{live ? ' · 지금' : ''}</small>
+                <small>{x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : isBirthday(x) ? (/(?:생일|생신)$/.test(x.title.trim()) ? '오늘 생일' : '매년 챙기는 날') : '언제든'}{live ? ' · 지금' : ''}</small>
               </button>
             </li>
           );

@@ -3,6 +3,7 @@ import {rememberUndo} from './undo';
 import type {DeadlineQuestion} from './deadlineChat';
 import type {Item} from './domain';
 import type {Draft} from './commands';
+import type {CategorySet} from './prefs';
 
 /** A quick follow-up the agent offers under its message. */
 export type Chip = {label: string; prompt?: string; action?: 'move-backlog' | 'brief' | 'organize'};
@@ -15,6 +16,8 @@ export type ChatEntry = {
   by?: string;
   changes?: string[];
   undo?: Undo;
+  /** Category names, colors and icons before Daru changed them. */
+  categoryUndo?: CategorySet;
   undoKey?: string;
   /** Record versions immediately after saving. Undo must not erase subsequent edits. */
   applied?: {id: string; updatedAt?: string}[];

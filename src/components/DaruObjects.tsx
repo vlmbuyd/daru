@@ -69,3 +69,9 @@ export function DaruObject({kind, size = 32}: {kind:ObjectKind; size?:number}) {
 }
 
 export const BirthdayIcon = ({size = 16}: {size?:number}) => <DaruObject kind="cake" size={size} />;
+
+/** Birthdays keep the cake; other days to remember get a ribbon. */
+export function AnnualIcon({item, size = 16}: {item: {title: string}; size?: number}) {
+  if (/(?:생일|생신)$/.test(item.title.trim())) return <BirthdayIcon size={size} />;
+  return <span className="annual-icon" aria-hidden="true" style={{fontSize: Math.round(size * 0.82), width: size, height: size}}>🎗️</span>;
+}

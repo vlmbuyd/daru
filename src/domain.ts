@@ -25,6 +25,8 @@ export type Item = {
   continuationOf?: string;
   sleepWakeDate?: string;
   studyLog?: Record<string, number>;
+  /** A day to remember every year, such as an anniversary. Birthdays are found by their title. */
+  yearly?: boolean;
 };
 
 export const TIME_ZONE = 'Asia/Seoul';
@@ -32,9 +34,12 @@ export const TIME_ZONE = 'Asia/Seoul';
 export const deadlineTime = (x: Item) => isDue(x) ? x.dueTime ?? x.time : x.time;
 export const isDue = (x: Pick<Item, 'deadline' | 'title'>) => x.deadline ?? /마감|제출\s*기한|납부\s*기한/.test(x.title);
 
-// Local all-day birthdays recur. Timed parties, gifts and imported events do not.
+// Local all-day days to remember recur every year: birthdays by their title, other days by the yearly flag.
+// Timed parties, gifts and imported events do not.
 export const isBirthday = (x: Item) => x.kind === 'event' && !x.time && !!x.date && !x.google &&
-  !x.seriesId && !x.routine && !isDue(x) && /.+\s(?:생일|생신)$/.test(x.title.trim());
+  !x.seriesId && !x.routine && !isDue(x) && (x.yearly === true || (x.yearly !== false && /.+\s(?:생일|생신)$/.test(x.title.trim())));
+/** Same rule under the name the 챙길 날 screen uses. */
+export const isAnnual = isBirthday;
 export const BIRTHDAY_PINK = '#F398BF';
 export const today = (now = new Date()) =>
   new Intl.DateTimeFormat('sv-SE', {timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
@@ -280,7 +285,7 @@ export function validate(items: unknown): asserts items is Item[] {
       || (x?.seriesId !== undefined && (typeof x.seriesId !== 'string' || !/^[a-f0-9-]{36}$/i.test(x.seriesId)))
       || (x?.sleepWakeDate !== undefined && (typeof x.sleepWakeDate !== 'string' || !validDate(x.sleepWakeDate)))
       || (x?.dueTime !== undefined && (typeof x.dueTime !== 'string' || !/^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(x.dueTime)))
-      || (x?.deadline !== undefined && typeof x.deadline !== 'boolean'))
+      || (x?.deadline !== undefined && typeof x.deadline !== 'boolean') || (x?.yearly !== undefined && typeof x.yearly !== 'boolean'))
       throw Error('분류 설정을 확인해 주세요.');
     if (!x || typeof x.id !== 'string' || ids.has(x.id) || typeof x.title !== 'string' || !x.title.trim() || x.title.length > 2000
       || !['task', 'event', 'note'].includes(x.kind) || typeof x.date !== 'string' || (x.date && !validDate(x.date))
@@ -373,6 +378,10 @@ export const previousDefaults: Record<string, string[]> = {
 };
 export type CategoryColors = Record<string, string>;
 export type CategoryLabels = Record<string, string>;
+/** One emoji per category, shown before titles. */
+export type CategoryIcons = Record<string, string>;
+const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u20E3|\p{Emoji_Modifier}|\u200D(?:\p{Extended_Pictographic}|\p{Regional_Indicator})|\p{Regional_Indicator})*$/u;
+export const isCategoryIcon = (value: unknown): value is string => typeof value === 'string' && value.length <= 16 && EMOJI.test(value);
 export const isCustomCategory = (key: string) => /^custom:[0-9a-f-]{36}$/.test(key);
 
 /** Older records used 생활 for 생활·식사. */

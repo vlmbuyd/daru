@@ -1,4 +1,4 @@
-import {BirthdayIcon} from './DaruObjects';
+import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 import React, {useLayoutEffect, useMemo, useState} from 'react';
 import {
   addDays, colorOf, endTime, inMonthView, longDate, monthDates, monthShift, rangeTitle,
@@ -90,11 +90,11 @@ export function CalendarSide(props: MiniProps & {onOpen: (item: Item) => void; o
     </MiniCalendar>
     {rows.length > 0 && <section className="mini-events"><h2>주요 일정</h2>
       {rows.map(x => <button key={x.id} type="button" className={x.done ? 'finished' : ''} onClick={() => props.onOpen(x)}>
-        {isBirthday(x) ? <BirthdayIcon size={15} /> : <i style={{background: colorOf(x, palette)}} />}<span><small>{shortDate(x.date)} {x.time}</small>{x.title}</span>
+        {isBirthday(x) ? <AnnualIcon item={x} size={15} /> : <i style={{background: colorOf(x, palette)}} />}<span><small>{shortDate(x.date)} {x.time}</small>{x.title}</span>
       </button>)}
     </section>}
     {props.onBirthdays && <button type="button" className="side-birthdays" onClick={props.onBirthdays}>
-      <BirthdayIcon size={14} />생일 관리</button>}
+      <BirthdayIcon size={14} />챙길 날</button>}
   </aside>;
 }
 
@@ -158,7 +158,7 @@ export function ChatSchedule({date, week, onWeek, onDate, items, palette, onOpen
             const time = isBirthday(x) ? '생일' : x.time ? x.time + '–' + endTime(x) : due ? '마감' : '시간 미정';
             const detail = (due && x.dueTime ? (x.time ? time + ' · ' : '') + x.dueTime + ' 마감' : time + (due && x.time ? ' 마감' : '')) + (isDailyPlan(x) ? ' 예정' : '');
             return <div key={x.id} className={`agenda-item${quiet ? ' is-routine' : ''}${x.done ? ' finished' : ''}`}>
-              {isBirthday(x) ? <BirthdayIcon size={16} /> : <input type="checkbox" aria-label={x.title + ' 완료'} checked={x.done} onChange={() => onToggle(x)} />}
+              {isBirthday(x) ? <AnnualIcon item={x} size={16} /> : <input type="checkbox" aria-label={x.title + ' 완료'} checked={x.done} onChange={() => onToggle(x)} />}
               <button type="button" aria-label={x.title + ' 수정'} aria-description={detail} title={x.title + ' · ' + detail} onClick={() => onOpen(x)}>
                 <span><RoutineIcon item={x} />{x.title}</span>
                 <small>{quiet ? time : detail}</small>

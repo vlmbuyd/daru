@@ -6,7 +6,6 @@ import {
   type CalendarMode, type Item,
 } from './domain';
 import {classify} from './rules';
-import {BirthdayIcon} from './components/DaruObjects';
 import {Birthdays} from './components/Birthdays';
 import {birthdaysNear, isBirthday} from './birthdays';
 import {saveOccurrences, type RepeatChoice} from './series';
@@ -30,7 +29,9 @@ import {CalendarSide, ChatSchedule, useCompactCalendar} from './components/Calen
 import {playDone} from './sound';
 import {hapticStep} from './haptics';
 import {storage, type ModelStatus} from './storage';
-import {loadPrefs, savePrefs, HOUR_MAX, type Prefs} from './prefs';
+import {CATEGORY_EVENT, PREFS_KEY, categorySet, loadPrefs, savePrefs, HOUR_MAX, type Prefs} from './prefs';
+import {CategoryIconsContext} from './components/CategoryIcon';
+import {CategoryDialog} from './components/CategoryDialog';
 import {makeScale} from './timeline';
 import {useDrag} from './useDrag';
 import {slideIn, useSwipe} from './swipe';
@@ -177,6 +178,31 @@ export function App() {
   useEffect(() => {
     void storage.location().then(setLocation);
   }, []);
+
+  // Category names, icons and colors can change from the chat or another window.
+  useEffect(() => {
+    const reload = (e: Event) => {
+      if (e instanceof StorageEvent && e.key !== PREFS_KEY && e.key !== null) return;
+      const next = categorySet(loadPrefs());
+      const now = prefsRef.current;
+      if (JSON.stringify(categorySet(now)) === JSON.stringify(next)) return;
+      prefsRef.current = {...now, ...next, panelCategory: Object.hasOwn(next.palette, now.panelCategory) ? now.panelCategory : ''};
+      setPrefs(prefsRef.current);
+    };
+    window.addEventListener(CATEGORY_EVENT, reload);
+    window.addEventListener('storage', reload);
+    return () => { window.removeEventListener(CATEGORY_EVENT, reload); window.removeEventListener('storage', reload); };
+  }, []);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const iconContext = useMemo(() => ({icons: prefs.categoryIcons, palette: prefs.palette}), [prefs.categoryIcons, prefs.palette]);
+  const saveCategories = (palette: Prefs['palette'], categoryLabels: Prefs['categoryLabels'], categoryIcons: Prefs['categoryIcons']) => setPref({
+    palette, categoryLabels, categoryIcons: Object.fromEntries(Object.entries(categoryIcons).filter(([k]) => Object.hasOwn(palette, k))),
+    panelCategory: Object.hasOwn(palette, prefsRef.current.panelCategory) ? prefsRef.current.panelCategory : '',
+  });
+  const saveItemsChecked = (next: Item[]) => {
+    if (items !== itemsRef.current) { showToast('일정이 변경됐어요. 다시 확인해 주세요.', undefined, true); return Promise.resolve(false); }
+    return commit(next);
+  };
 
   // Desktop only: show a rail button once a verified update is staged.
   const [updateReady, setUpdateReady] = useState('');
@@ -733,9 +759,6 @@ export function App() {
         <button type="button" className="icon-button" aria-label={`다음 ${pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
-        <button type="button" className="ghost small birthday-open" aria-label="생일 목록과 추가" title="생일 추가 및 관리" onClick={() => setBirthdays({})}>
-          <BirthdayIcon size={16}/><span>생일</span>
-        </button>
         {isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
@@ -769,6 +792,7 @@ export function App() {
   );
 
   return (
+    <CategoryIconsContext.Provider value={iconContext}>
     <div className={`app${panelVisible ? ' with-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       {status}
       <NavigationRail section={section} order={prefs.railOrder} onChoose={chooseSection}
@@ -835,7 +859,7 @@ export function App() {
           {panelVisible && !narrow && <PanelDivider width={prefs.panelWidth} onChange={panelWidth => setPref({panelWidth})} />}
           {panelVisible && (
             <TaskPanel review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
-              onView={panelView => { pending.dismiss(); setNudge(null); setPref({panelView, panelCategory: ''}); }} onCategory={panelCategory => setPref({panelCategory})} onClose={() => setPref({panelOpen: false})}
+              onView={panelView => { pending.dismiss(); setNudge(null); setPref({panelView, panelCategory: ''}); }} onCategory={panelCategory => setPref({panelCategory})} onManageCategories={() => setCategoriesOpen(true)} onClose={() => setPref({panelOpen: false})}
               onOpen={x => openEditor(x)} onToggleDone={toggleDone} profile={profile} onAdd={lines => addNotes('', lines)} onOrganize={organizePanel} onDelete={x => void deleteItem(x)} />
           )}
         </>}
@@ -860,13 +884,9 @@ export function App() {
         {section === 'routines' && <RoutinesView morning={prefs.morning} onMorningChange={morning => setPref({morning})}
           onMorningOpen={morning.show} onRun={r => { sayRoutine(r); openChat(); }} />}
         {section === 'settings' && (
-          <SettingsView categoryLabels={prefs.categoryLabels} onSave={next => {
-            if (items !== itemsRef.current) { showToast('일정이 변경됐어요. 다시 확인해 주세요.', undefined, true); return Promise.resolve(false); }
-            return commit(next);
-          }} items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
-            onPalette={(palette, categoryLabels) => setPref({
-              palette, categoryLabels, panelCategory: Object.hasOwn(palette, prefs.panelCategory) ? prefs.panelCategory : '',
-            })} sound={prefs.sound} onSound={sound => setPref({sound})}
+          <SettingsView categoryLabels={prefs.categoryLabels} categoryIcons={prefs.categoryIcons} onSave={saveItemsChecked}
+            items={items} ready={ready} location={location} palette={prefs.palette} busy={busy || !!editing}
+            onPalette={saveCategories} sound={prefs.sound} onSound={sound => setPref({sound})}
             haptics={prefs.haptics} onHaptics={haptics => setPref({haptics})}
             morning={prefs.morning} onMorningChange={morning => setPref({morning})} onMorningOpen={morning.show}
             tab={settingsTab} onTab={setSettingsTab}
@@ -929,7 +949,7 @@ export function App() {
           const records = itemsRef.current;
           if (!loaded.current || (before && !records.some(x => x.id === before.id && x.updatedAt === before.updatedAt))) return false;
           const updated = before ? records.flatMap(x => x.id !== before.id ? [x] : next ? [next] : []) : [...records, next!];
-          return commit(updated, next ? '생일을 저장했어요.' : '생일을 삭제했어요.');
+          return commit(updated, next ? '챙길 날을 저장했어요.' : '챙길 날을 지웠어요.');
         }} />}
       {morning.opened && <MorningBrief day={morning.opened} items={items} profile={profile} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
         onClose={morning.close} onSave={async (before, next) => {
@@ -943,6 +963,9 @@ export function App() {
           profile={profileReady ? profile : undefined} saveProfile={saveProfile}
           onSave={(next, repeat, category) => void saveEditor(next, repeat, category)} onDelete={x => void deleteItem(x)} onClose={closeEditor} />
       )}
+      {categoriesOpen && <CategoryDialog items={items} palette={prefs.palette} labels={prefs.categoryLabels} icons={prefs.categoryIcons}
+        busy={busy} onSave={saveCategories} onItems={saveItemsChecked} onClose={() => setCategoriesOpen(false)} />}
     </div>
+    </CategoryIconsContext.Provider>
   );
 }

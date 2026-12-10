@@ -1,6 +1,7 @@
+import {copyText} from '../clipboard';
 import React, {useEffect, useRef, useState} from 'react';
 import {Select} from './Select';
-import {today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
+import {today, type CategoryColors, type CategoryIcons, type CategoryLabels, type Item} from '../domain';
 import {CategorySettings} from './CategorySettings';
 import {MemoryField} from './MemoryField';
 import {ChatHistory} from './ChatHistory';
@@ -52,7 +53,8 @@ type Props = DaruControls & {
   location: string;
   palette: CategoryColors;
   categoryLabels: CategoryLabels;
-  onPalette: (palette: CategoryColors, categoryLabels: CategoryLabels) => void;
+  categoryIcons: CategoryIcons;
+  onPalette: (palette: CategoryColors, categoryLabels: CategoryLabels, categoryIcons: CategoryIcons) => void;
   model: ModelProps;
   busy: boolean;
   sound: boolean;
@@ -177,7 +179,7 @@ function McpField() {
   const quote = (v: string) => `'${v.replaceAll("'", "'\\''")}'`;
   const desktopConfig = JSON.stringify({mcpServers: {daru: {command: info.command, args: info.args, env: info.env}}}, null, 2);
   const codeCommand = `claude mcp add daru ${Object.entries(info.env).map(([k, v]) => `--env ${k}=${quote(v)}`).join(' ')} -- ${[info.command, ...info.args].map(quote).join(' ')}`;
-  const copy = (label: string, value: string) => void navigator.clipboard.writeText(value).then(() => setCopied(label)).catch(() => setCopied(''));
+  const copy = (label: string, value: string) => void copyText(value).then(() => setCopied(label)).catch(() => setCopied(''));
   return (
     <div className="mcp">
       <p className="muted">사용하는 앱에 맞는 설정을 복사해 주세요. 다른 앱에서도 로컬 서버 연결을 지원하면 같은 설정을 쓸 수 있어요.</p>
@@ -294,7 +296,7 @@ export function DaruSettings({onClose, ...controls}: DaruControls & {onClose?: (
   </aside>;
 }
 
-export function SettingsView({items, onSave, ready, location, palette, categoryLabels, onPalette, model, busy, sound, onSound, haptics, onHaptics, tab, onTab, morning, onMorningChange, onMorningOpen}: Props) {
+export function SettingsView({items, onSave, ready, location, palette, categoryLabels, categoryIcons, onPalette, model, busy, sound, onSound, haptics, onHaptics, tab, onTab, morning, onMorningChange, onMorningOpen}: Props) {
   const desktop = !!window.daru;
   const [manageHistory, setManageHistory] = useState(false);
   const connected = model.status?.connected === true;
@@ -354,7 +356,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
               <Toggle label="트랙패드 햅틱" on={haptics} onChange={onHaptics} />
             </div>
           </section>
-          <CategorySettings items={items} palette={palette} labels={categoryLabels} onSave={onPalette} onItems={onSave} busy={busy} />
+          <CategorySettings items={items} palette={palette} labels={categoryLabels} icons={categoryIcons} onSave={onPalette} onItems={onSave} busy={busy} />
         </>}
 
         {tab === 'account' && <>

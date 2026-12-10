@@ -86,7 +86,7 @@ test('time ranges read naturally in Korean', () => {
   assert.equal(timeRange('23:00', '24:00'), '오후 11:00–자정');
 });
 
-test('model may propose up to eight changes, only on shared items', () => {
+test('model may propose up to forty changes, only on shared items', () => {
   const shared = {...blank(BASE), title: '가상 일정'};
   const reply = JSON.stringify({message: '두 가지 제안', actions: [
     {op: 'update', id: shared.id, fields: {time: '10:00'}},
@@ -97,6 +97,6 @@ test('model may propose up to eight changes, only on shared items', () => {
   assert.equal(out.drafts?.[0].item.time, '10:00');
   assert.equal(shared.time, '', 'the original record is untouched until saved');
 
-  const tooMany = JSON.stringify({message: '', actions: Array.from({length: 9}, (_, i) => ({op: 'create', fields: {title: `가상 ${i}`}}))});
-  assert.ok((readSuggestion(tooMany, [shared]).drafts?.length ?? 0) <= 8);
+  const tooMany = JSON.stringify({message: '', actions: Array.from({length: 41}, (_, i) => ({op: 'create', fields: {title: `가상 ${i}`}}))});
+  assert.ok((readSuggestion(tooMany, [shared]).drafts?.length ?? 0) <= 40);
 });

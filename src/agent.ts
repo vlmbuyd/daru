@@ -5,7 +5,8 @@
  */
 import {recalled, historyOverview, periodRecap} from './recall';
 import {isDue, addDays, categoryLabel, categoryName, deadlineTime, endTime, koreanTime, nowMinutes, overlaps, timeRange, today, weekdayName, type Item} from './domain';
-import {inputCategoryLabels} from './prefs';
+import {categorySet, inputCategoryLabels, type CategorySet} from './prefs';
+import {applyCategoryOps, categoryCommand, moveToCategory, readCategoryOps, resolveMove, type CategoryCommand} from './categoryOps';
 import {applyDrafts, needsReview, openIssues, planInput, type Draft} from './commands';
 import {describeDraft, modelCategories, readSuggestion} from './modelActions';
 import {backlog, byTime, organize, overdue, plan, urgency, urgencyLabel} from './rules';
@@ -44,6 +45,8 @@ export type AgentReply = {
   remember?: string;
   guidance?: ReplyGuidance | null;
   localOnly?: boolean;
+  /** Category names, colors and icons to save, with the set to restore on undo. */
+  categories?: {next: CategorySet; previous: CategorySet};
 };
 
 const daysLate = (date: string, now: string) => Math.round((Date.parse(now) - Date.parse(date)) / 86400000);
@@ -215,7 +218,9 @@ function payloadFor(input: string, items: Item[], now: string, profile?: Profile
   let shared = records;
   const about = profile ? profileForAgent(profile) : {};
   const reply_preferences = profile?.replyGuidance?.enabled ? profile.replyGuidance.text : undefined;
-  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], ...about, reply_preferences,
+  const icons = categorySet().categoryIcons;
+  const category_details = [...allowed].map(([name, key]) => ({name, ...(icons[key] ? {icon: icons[key]} : {}), builtin: !key.startsWith('custom:')}));
+  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], category_details, ...about, reply_preferences,
     ...(asked.ranges.length ? {requested_ranges: asked.ranges} : {}), history, records: shared.map(shape)});
   let text = build();
   while (text.length > 48000 && shared.length > 10) {
@@ -266,13 +271,25 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
       signal?.throwIfAborted();
       const current = modelCategories(inputCategoryLabels());
       for (const [name, key] of allowed) if (current.get(name) !== key) allowed.delete(name);
+      const ops = readCategoryOps(reply);
+      const before = categorySet();
+      const sorted = ops ? applyCategoryOps(before, ops) : undefined;
+      if (sorted && !('error' in sorted)) {
+        for (const [name, key] of sorted.names) allowed.set(name, key);
+        for (const [name, key] of allowed) if (sorted.removed.includes(key)) allowed.delete(name);
+      }
+      const categories = sorted && !('error' in sorted) ? {categories: {next: sorted.set, previous: before}} : {};
+      const categoryLines = sorted && !('error' in sorted) ? sorted.lines : [];
+      const categoryNote = sorted && 'error' in sorted ? `\n\n분류는 바꾸지 못했어요. ${sorted.error}` : '';
       const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (다루 채팅)`, allowed);
       const remember = suggestion.remember;
-      if (!suggestion.drafts?.length) return {text: suggestion.text, by: label, ...(remember ? {remember} : {})};
-      if (suggestion.drafts.some(d => d.remove)) return reviewDelete(suggestion.drafts);
+      if (!suggestion.drafts?.length) return {text: suggestion.text + categoryNote, by: label, ...categories,
+        ...(categoryLines.length ? {changes: categoryLines} : {}), ...(remember ? {remember} : {})};
+      if (suggestion.drafts.some(d => d.remove)) return {...reviewDelete(suggestion.drafts), ...categories};
       const result = apply(items, suggestion.drafts);
       if ('blocked' in result) return {text: `${suggestion.text}\n\n적용하지 못했어요. ${result.blocked}`, by: label, error: true};
-      return {text: result.review ? '저장하기 전에 일정과 시간을 확인해 주세요.' : suggestion.text, by: label, ...result, ...(remember ? {remember} : {})};
+      return {text: (result.review ? '저장하기 전에 일정과 시간을 확인해 주세요.' : suggestion.text) + categoryNote, by: label, ...result, ...categories,
+        ...(result.changes ? {changes: [...categoryLines, ...result.changes]} : {}), ...(remember ? {remember} : {})};
     } catch (e) {
       return {text: (e as Error).message, by: label, error: true};
     } finally { signal?.removeEventListener('abort', cancel); }
@@ -281,6 +298,8 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
 
   // Daru on its own.
   input = input.trim();
+  const asked = categoryCommand(input, categorySet());
+  if (asked) return categoryReply(asked, items);
   const remember = input.match(REMEMBER)?.[1]?.trim();
   if (remember) return {text: `기억할게요. 설정 → 기억에서 확인하고 수정할 수 있어요.\n· ${remember}`, by: '다루', remember};
   const single = !input.includes('\n') && !NOTE.test(input);
@@ -334,6 +353,47 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const saved = planned.drafts.map(d => d.item);
   const head = saved.length === 1 ? `‘${saved[0].title}’ 저장했어요.` : `${saved.length}개 저장했어요.`;
   return {text: head, by: '다루', ...result};
+}
+
+/** A category request Daru understood without a model: change the categories and move records. */
+function categoryReply(command: CategoryCommand, items: Item[]): AgentReply {
+  if (command.reply !== undefined) return {text: command.reply, by: '다루'};
+  const previous = categorySet();
+  let set = previous;
+  const changes: string[] = [], said: string[] = [];
+  if (command.ops?.length) {
+    const result = applyCategoryOps(set, command.ops);
+    if ('error' in result) return {text: result.error, by: '다루'};
+    set = result.set;
+    changes.push(...result.lines);
+    for (const op of command.ops) {
+      const name = op.new_name ?? op.name;
+      if (op.op === 'create') said.push(`‘${op.icon ? op.icon + ' ' : ''}${name}’ 분류를 만들었어요.`);
+      else if (op.op === 'delete') said.push(`‘${op.name}’ 분류를 지웠어요. 이 분류였던 일정은 미분류로 보여요.`);
+      else if (op.icon !== undefined && !op.new_name && !op.color) said.push(op.icon ? `‘${name}’ 분류 아이콘을 ${op.icon}로 바꿨어요.` : `‘${name}’ 분류 아이콘을 없앴어요.`);
+      else said.push(`‘${name}’ 분류를 바꿨어요.`);
+    }
+  }
+  let moved: Pick<AgentReply, 'next' | 'undo'> = {};
+  if (command.move) {
+    const target = resolveMove(set, command.move);
+    if ('error' in target) {
+      if (!changes.length) return {text: target.error, by: '다루'};
+      said.push(target.error);
+    } else {
+      const {next, previous: before} = moveToCategory(items, set.palette, target.to, target.match);
+      const name = categoryLabel(target.to, set.categoryLabels);
+      if (before.length) {
+        moved = {next, undo: {previous: before, added: []}};
+        changes.push(`${target.label} ${before.length}개 → ${name}`);
+        said.push(`${target.label} ${before.length}개를 ‘${name}’ 분류로 옮겼어요.`);
+      } else said.push(`‘${name}’로 옮길 일정이 없어요.`);
+    }
+  }
+  if (command.note) said.push(command.note);
+  else if (command.ops?.some(op => op.op === 'create')) said.push('할 일 패널의 ‘관리’나 설정 → 분류에서 색과 아이콘을 고칠 수 있어요.');
+  return {text: said.join('\n'), by: '다루', ...(changes.length ? {changes} : {}), ...moved,
+    ...(set !== previous ? {categories: {next: set, previous}} : {})};
 }
 
 /** Undo that restores earlier versions and removes added records, keeping other later edits. */

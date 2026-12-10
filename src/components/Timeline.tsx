@@ -8,7 +8,7 @@ import {isDue} from '../reminders';
 import {isBirthday} from '../birthdays';
 import {byTime} from '../rules';
 import {Icon} from './Icon';
-import {BirthdayIcon} from './DaruObjects';
+import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 import {RoutineIcon} from './RoutineIcon';
 import {DAY, NEXT_MORNING, inFold, type Fold, type Scale} from '../timeline';
 import type {Drag} from '../useDrag';
@@ -188,7 +188,7 @@ function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy,
                         return (
                           <div key={x.id} className={`tl-lane-card${x.done ? ' is-done' : ''}${x.id === dragId ? ' is-dragging' : ''}`}
                             style={toneStyle(x, palette)}>
-                            {isBirthday(x) ? <BirthdayIcon size={15} /> : <input type="checkbox" checked={x.done} disabled={busy} aria-label={`${title} 완료`}
+                            {isBirthday(x) ? <AnnualIcon item={x} size={15} /> : <input type="checkbox" checked={x.done} disabled={busy} aria-label={`${title} 완료`}
                               onChange={() => onToggleDone(x)} />}
                             <button type="button" className="tl-lane-title" title={title} aria-label={`${title} 수정`} disabled={busy}
                               onPointerDown={e => { if (!isBirthday(x)) drag.begin(e, x, 'move', 'allday'); }} onClick={() => onOpen(x)}>

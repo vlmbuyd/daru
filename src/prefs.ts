@@ -1,4 +1,4 @@
-import {categories, compactCategory, isCustomCategory, previousDefaults, retunedColors, type CategoryColors, type CategoryLabels} from './domain';
+import {categories, compactCategory, isCategoryIcon, isCustomCategory, previousDefaults, retunedColors, type CategoryColors, type CategoryIcons, type CategoryLabels} from './domain';
 
 const beforeAppointments: CategoryColors = {
   공부: '#7392E2', 취업: '#AC8BDB', 프로젝트: '#55B38F', '생활·식사': '#AA9886',
@@ -38,6 +38,7 @@ export type Prefs = {
   haptics: boolean;
   palette: CategoryColors;
   categoryLabels: CategoryLabels;
+  categoryIcons: CategoryIcons;
   /** 2: colors share one tone. Older saved colors that were defaults or swatches follow it. */
   paletteVersion: number;
 };
@@ -51,7 +52,7 @@ export function defaultPrefs(): Prefs {
   return {
     railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
-    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {}, paletteVersion: 2,
+    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {}, categoryIcons: {}, paletteVersion: 2,
   };
 }
 
@@ -107,6 +108,10 @@ export function loadPrefs(): Prefs {
         used.add(compactCategory(label));
       }
     }
+    if (saved.categoryIcons && typeof saved.categoryIcons === 'object') {
+      for (const [key, icon] of Object.entries(saved.categoryIcons))
+        if (Object.hasOwn(next.palette, key) && isCategoryIcon(icon)) next.categoryIcons[key] = icon;
+    }
     if (typeof saved.panelCategory === 'string' && Object.hasOwn(next.palette, saved.panelCategory)) next.panelCategory = saved.panelCategory;
     return next;
   } catch {
@@ -135,4 +140,17 @@ export function savePrefs(prefs: Prefs) {
     unsavedPrefs = prefs;
     return false;
   }
+}
+
+/** Names, colors and icons of the categories, shared by every window. */
+export type CategorySet = Pick<Prefs, 'palette' | 'categoryLabels' | 'categoryIcons'>;
+export const CATEGORY_EVENT = 'daru-categories';
+export const categorySet = (p: Prefs = unsavedPrefs ?? loadPrefs()): CategorySet =>
+  ({palette: {...p.palette}, categoryLabels: {...p.categoryLabels}, categoryIcons: {...p.categoryIcons}});
+
+/** Saves category changes made outside the settings screen, for example from the chat. */
+export function saveCategorySet(set: CategorySet) {
+  const ok = savePrefs({...(unsavedPrefs ?? loadPrefs()), ...set});
+  window.dispatchEvent(new Event(CATEGORY_EVENT));
+  return ok !== false;
 }

@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('daru', {
   onItemOpen: listen('item:open'),
   openMain: id => ipcRenderer.invoke('window:open-main', id),
   openChat: () => ipcRenderer.invoke('window:open-chat'),
+  copyText: text => ipcRenderer.invoke('clipboard:write', text),
   hideWindow: () => ipcRenderer.invoke('window:hide'),
   onRecordsChanged: listen('records:changed'),
   getProfile: () => ipcRenderer.invoke('profile:get'),

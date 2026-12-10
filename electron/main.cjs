@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage, screen, Notification} = require('electron');
+const {app, BrowserWindow, ipcMain, globalShortcut, shell, safeStorage, screen, Notification, clipboard, Menu} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -190,12 +190,32 @@ else app.whenReady().then(async () => {
   function harden(w) {
     w.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
     w.webContents.on('will-navigate', e => e.preventDefault());
-    w.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+    w.webContents.session.setPermissionRequestHandler((_w, permission, cb) => cb(permission === 'clipboard-sanitized-write'));
+    // Electron shows no menu on right-click by itself: offer the usual text commands.
+    w.webContents.on('context-menu', (_e, p) => {
+      const items = p.isEditable
+        ? [{role: 'cut', label: '잘라내기', enabled: p.editFlags.canCut}, {role: 'copy', label: '복사', enabled: p.editFlags.canCopy},
+          {role: 'paste', label: '붙여넣기', enabled: p.editFlags.canPaste}, {type: 'separator'}, {role: 'selectAll', label: '모두 선택'}]
+        : p.selectionText.trim() ? [{role: 'copy', label: '복사'}] : [];
+      if (items.length) Menu.buildFromTemplate(items).popup({window: w});
+    });
+  }
+  // Floating panels may get keys while the app menu is not active: handle the edit shortcuts here.
+  function editKeys(w) {
+    const roles = {c: 'copy', x: 'cut', v: 'paste', a: 'selectAll', z: 'undo'};
+    w.webContents.on('before-input-event', (e, input) => {
+      if (input.type !== 'keyDown' || !input.meta || input.control || input.alt) return;
+      const key = String(input.key).toLowerCase();
+      const role = input.shift && key === 'z' ? 'redo' : !input.shift && roles[key];
+      if (!role) return;
+      e.preventDefault();
+      w.webContents[role]();
+    });
   }
 
   function create() {
     win = new BrowserWindow({
-      width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '다루', backgroundColor: '#121317',
+      width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '다루', backgroundColor: '#121317', acceptFirstMouse: true,
       webPreferences: {preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true},
     });
     harden(win);
@@ -221,11 +241,12 @@ else app.whenReady().then(async () => {
     const w = new BrowserWindow({
       show: false, frame: false, transparent: true, backgroundColor: '#00000000', vibrancy: 'hud', visualEffectState: 'active',
       type: 'panel', alwaysOnTop: true, fullscreenable: false, minimizable: false, maximizable: false, skipTaskbar: true,
-      hasShadow: true, roundedCorners: true, title: kind === 'chat' ? '다루 채팅' : '오늘 할 일', ...options,
+      hasShadow: true, roundedCorners: true, acceptFirstMouse: true, title: kind === 'chat' ? '다루 채팅' : '오늘 할 일', ...options,
       webPreferences: {preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true},
     });
     w.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true, skipTransformProcessType: true});
     harden(w);
+    editKeys(w);
     w.loadFile(INDEX, {hash: kind});
     w.on('close', e => { if (!quitting) { e.preventDefault(); w.hide(); } });
     return w;
@@ -296,6 +317,12 @@ else app.whenReady().then(async () => {
   ipcMain.handle('window:open-settings', (e, tab) => {
     trusted(e);
     showMain(() => win.webContents.send('settings:open', typeof tab === 'string' ? tab : undefined));
+  });
+  ipcMain.handle('clipboard:write', (e, text) => {
+    trusted(e);
+    if (typeof text !== 'string' || text.length > 200000) return false;
+    clipboard.writeText(text);
+    return true;
   });
   ipcMain.handle('window:open-chat', e => {
     trusted(e);

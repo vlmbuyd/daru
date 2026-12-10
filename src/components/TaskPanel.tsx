@@ -1,3 +1,4 @@
+import {CategoryIcon} from './CategoryIcon';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {addDays, endTime, categoryKey, categoryLabel, colorOf, daysBetween, deadlineTime, isDue, nowMinutes, shortDate, today, weekdayName, type CategoryColors, type CategoryLabels, type Item} from '../domain';
@@ -10,7 +11,7 @@ import {useImeEnter} from '../useImeEnter';
 import type {Drag} from '../useDrag';
 import {CategoryTag, Flags, dateLabel, toneStyle} from './cards';
 import {Icon} from './Icon';
-import {BirthdayIcon} from './DaruObjects';
+import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 import {isBirthday, birthdaysNear} from '../birthdays';
 import {PendingReview, type ReviewProps} from './PendingReview';
 
@@ -21,6 +22,8 @@ type Props = {
   profile: Profile;
   palette: CategoryColors;
   categoryLabels: CategoryLabels;
+  /** Opens the category manager. */
+  onManageCategories?: () => void;
   view: PanelView;
   category: string;
   busy: boolean;
@@ -191,11 +194,11 @@ export function TaskPanel(props: Props) {
         e.preventDefault();
         setMenu({item: x, x: Math.min(e.clientX, window.innerWidth - 168), y: Math.min(e.clientY, window.innerHeight - 96)});
       }}>
-      {isBirthday(x) ? <BirthdayIcon size={15} /> : x.kind === 'task'
+      {isBirthday(x) ? <AnnualIcon item={x} size={15} /> : x.kind === 'task'
         ? <input type="checkbox" className="check" checked={x.done} disabled={busy} aria-label={x.title + ' 완료'} onChange={() => props.onToggleDone(x)} />
         : <span className="task-dot" style={{background: colorOf(x, palette)}} aria-hidden="true" />}
       <button type="button" className="task-title" aria-label={x.title + ' 수정'} onClick={() => props.onOpen(x)}>
-        <span className="task-name" title={x.title}>{x.title}</span>
+        <span className="task-name" title={x.title}><CategoryIcon item={x} />{x.title}</span>
         <span className="task-meta">{meta}<CategoryTag item={x} labels={categoryLabels} /><Flags item={x} /></span>
       </button>
     </li>;
@@ -222,10 +225,12 @@ export function TaskPanel(props: Props) {
         </button>;
       })}
     </div>
-    {!review && (present.length > 1 || !!category) && <div className="cat-filter" role="group" aria-label="분류">
-      <button type="button" aria-pressed={!category} onClick={() => props.onCategory('')}>전체</button>
-      {present.map(c => <button type="button" key={c} aria-pressed={category === c} onClick={() => props.onCategory(category === c ? '' : c)}>
-        <i style={{background: palette[c]}} aria-hidden="true" />{categoryLabel(c, categoryLabels)}</button>)}
+    {!review && <div className="cat-filter" role="group" aria-label="분류">
+      {(present.length > 1 || !!category) && <button type="button" aria-pressed={!category} onClick={() => props.onCategory('')}>전체</button>}
+      {(present.length > 1 || !!category) && present.map(c => <button type="button" key={c} aria-pressed={category === c} onClick={() => props.onCategory(category === c ? '' : c)}>
+        <i style={{background: palette[c]}} aria-hidden="true" /><CategoryIcon categoryKey={c} />{categoryLabel(c, categoryLabels)}</button>)}
+      {props.onManageCategories && <button type="button" className="cat-manage" aria-label="분류 관리" title="분류 이름, 아이콘, 색 바꾸기" onClick={props.onManageCategories}>
+        <Icon name="sliders" size={13} />관리</button>}
     </div>}
     <div className="panel-list" ref={scroll}>
       {review && view === 'backlog' ? <Triage rows={review} busy={busy} onCancel={() => setReview(undefined)} onSave={props.onOrganize} /> : <>

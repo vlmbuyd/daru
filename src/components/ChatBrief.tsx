@@ -4,7 +4,7 @@ import {isDue, commitment, quietRoutine} from '../reminders';
 import {byTime} from '../rules';
 import {activityTitle, retrospective} from '../insights';
 import {birthdayList, isBirthday} from '../birthdays';
-import {BirthdayIcon, DaruObject} from './DaruObjects';
+import {AnnualIcon, BirthdayIcon, DaruObject} from './DaruObjects';
 import {Icon} from './Icon';
 
 type Props = {
@@ -71,7 +71,7 @@ export function ChatBrief({items, day, minute, onOpen, onToggle, onWeek}: Props)
       {!!rows.length && <ul>{shown.map(x => {
         const timing = briefTiming(x, day, minute);
         return <li key={x.id}>
-          {isBirthday(x) ? <BirthdayIcon size={19}/> : <input type="checkbox"
+          {isBirthday(x) ? <AnnualIcon item={x} size={19} /> : <input type="checkbox"
             aria-label={x.title + (isDue(x) ? ' 마감 완료' : ' 완료 처리')} checked={x.done} onChange={() => onToggle(x)} />}
           <button type="button" className="brief-item" onClick={() => onOpen(x)} title={x.title + ' 수정'} aria-label={x.title + ' 열기'}>
             <span>{x.title}</span>

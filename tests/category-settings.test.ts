@@ -233,9 +233,9 @@ test('editing and deleting categories updates the schedule, month, statistics, f
     click('저장');
     assert.equal(loadPrefs().categoryLabels[key], '책 읽기');
     click('책 읽기 분류 수정');
-    click('분류 삭제');
+    click('분류 지우기');
     assert.match(ui.getByRole('group', {name: '분류 삭제 확인'}).textContent!, /1개/);
-    click('분류 삭제');
+    click('분류 지우기');
     assert.equal(categoryKey(assigned().category, loadPrefs().palette), '미분류');
     assert.equal(assigned().title, item.title);
     click('통계');
@@ -259,8 +259,8 @@ test('a color set and every name change at once, and colors picked on single ite
   const ui = render(React.createElement(CategorySettings, {items:[own], palette:start, labels:{}, busy:false,
     onSave: (palette, labels) => { saved = {palette, labels}; }, onItems: async next => { items = next; return true; }}));
   try {
-    fireEvent.click(ui.getByRole('button', {name:/한꺼번에 바꾸기/}));
-    const bulk = within(ui.getByRole('group', {name:'분류 한꺼번에 바꾸기'}));
+    fireEvent.click(ui.getByRole('button', {name:/한 번에 편집/}));
+    const bulk = within(ui.getByRole('group', {name:'분류 한 번에 편집'}));
     fireEvent.click(bulk.getByRole('button', {name:/파스텔/}));
     assert.equal(bulk.getByRole('button', {name:/파스텔/}).getAttribute('aria-pressed'), 'true');
     fireEvent.change(bulk.getByLabelText('취업 이름'), {target:{value:'공부'}});

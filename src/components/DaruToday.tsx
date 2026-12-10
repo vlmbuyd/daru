@@ -3,7 +3,7 @@ import {colorOf, minutes, nowMinutes, today, type Item} from '../domain';
 import {byTime} from '../rules';
 import {isBirthday, birthdaysNear} from '../birthdays';
 import {isDue, quietRoutine} from '../reminders';
-import {BirthdayIcon} from './DaruObjects';
+import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 
 type Props = {
   items: Item[];
@@ -51,7 +51,7 @@ export function DaruToday({items, name, onOpen, onToggle, onAsk, starters}: Prop
       {shown.length > 0 && <ul className="today-cards" aria-label="오늘 할 일">
         {shown.map((x, i) => <li key={x.id} style={{'--i': i, '--c': colorOf(x)} as React.CSSProperties}>
           <button type="button" onClick={() => onOpen?.(x)} aria-label={x.title + ' 열기'}>
-            {isBirthday(x) ? <BirthdayIcon size={16} /> : <i aria-hidden="true" />}
+            {isBirthday(x) ? <AnnualIcon item={x} size={16} /> : <i aria-hidden="true" />}
             <time>{x.time || (x.kind === 'task' ? '할 일' : '하루 종일')}</time>
             <span>{x.title}</span>
           </button>
