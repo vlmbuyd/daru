@@ -1,14 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {mkdtemp, writeFile, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, writeFile, readFile, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const {createChatGPT} = createRequire(import.meta.url)('../electron/chatgpt.cjs');
 
 test('restores a saved subscription session, refreshes once, and uses the account model catalog', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'daru-chatgpt-'));
+  // A session saved by an older Daru through the keychain moves to an owner-only file.
   const credentialFile = join(directory, 'chatgpt-session.enc');
+  const sessionFile = join(directory, 'chatgpt-session.json');
   const mockStorage = {
     isEncryptionAvailable: () => true,
     encryptString: (value: string) => Buffer.from('test:' + value),
@@ -40,12 +42,34 @@ test('restores a saved subscription session, refreshes once, and uses the accoun
     const [catalog]=await Promise.all([model.listModels(),model.listModels()]);
     assert.deepEqual(catalog,[{id:'gpt-visible',name:'Visible'}]);
     assert.equal(calls.filter(url=>url.endsWith('/token')).length,1);
-    assert.equal(JSON.parse(mockStorage.decryptString(await readFile(credentialFile))).refresh,'rotated');
+    assert.equal(JSON.parse(await readFile(sessionFile,'utf8')).refresh,'rotated');
+    assert.equal((await stat(sessionFile)).mode & 0o777, 0o600);
+    await assert.rejects(readFile(credentialFile), /ENOENT/);
     const history=[{role:'user',content:'테스트'}];
     await assert.rejects(model.ask(history,'gpt-hidden'),/모델/);
     assert.equal(await model.ask(history,'gpt-visible'),'응답');
     assert.equal((await model.signOut()).remoteRevoked,true);
-    assert.deepEqual(JSON.parse(mockStorage.decryptString(await readFile(credentialFile))),{client:previous.client,subject:previous.subject,email:previous.email});
+    assert.deepEqual(JSON.parse(await readFile(sessionFile,'utf8')),{client:previous.client,subject:previous.subject,email:previous.email});
     assert.equal((await model.status()).connected,false);
   } finally {await rm(directory,{recursive:true,force:true});}
+});
+
+test('sign-in files never touch the keychain once moved, and a broken old file is skipped', async () => {
+  const {createSecretFile} = createRequire(import.meta.url)('../electron/secretFile.cjs');
+  const dir = await mkdtemp(join(tmpdir(), 'daru-secret-'));
+  let keychain = 0;
+  const storage = {isEncryptionAvailable: () => { keychain++; return true; }, decryptString: (b: Buffer) => { keychain++; return b.toString(); }};
+  try {
+    const empty = createSecretFile(dir, 'x', storage);
+    assert.equal(await empty.read(), undefined);
+    assert.equal(keychain, 0);
+    await writeFile(join(dir, 'x.enc'), '{"a":1}');
+    assert.deepEqual(await createSecretFile(dir, 'x', storage).read(), {a: 1});
+    const asked = keychain;
+    assert.deepEqual(await createSecretFile(dir, 'x', storage).read(), {a: 1});
+    assert.equal(keychain, asked);
+    await createSecretFile(dir, 'x', storage).remove();
+    await writeFile(join(dir, 'x.enc'), 'not json');
+    assert.equal(await createSecretFile(dir, 'x', storage).read(), undefined);
+  } finally { await rm(dir, {recursive: true, force: true}); }
 });

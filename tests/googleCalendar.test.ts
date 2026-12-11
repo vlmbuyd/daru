@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {blank, validate, type Item} from '../src/domain';
@@ -133,7 +133,9 @@ test('Google calendar desktop sign-in, read-only permission, date bounds, pages 
   assert.equal(closed(), true);
   assert.equal(status.writable, false);
   assert.equal(status.account, account);
-  assert.ok(!(await readFile(join(dir, 'google-calendar.enc'), 'utf8')).includes('fixture-renew'));
+  // Saved without the keychain, readable by this Mac user only.
+  assert.equal(JSON.parse(await readFile(join(dir, 'google-calendar.json'), 'utf8')).account, account);
+  assert.equal((await stat(join(dir, 'google-calendar.json'))).mode & 0o777, 0o600);
   await assert.rejects(google.send({...blank(date), title: '테스트'}), /수정 권한/);
   await assert.rejects(google.list('2026-02-30', date), /기간/);
   const restored = open();

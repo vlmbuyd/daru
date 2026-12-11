@@ -2,6 +2,7 @@ const http = require('node:http');
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { promises: fs } = require('node:fs');
 const path = require('node:path');
+const { createSecretFile } = require('./secretFile.cjs');
 
 const issuer = 'https://auth.openai.com';
 const resource = 'https://api.openai.com/v1';
@@ -11,20 +12,14 @@ const tokenEndpoint = issuer + '/api/accounts/oauth/token';
 const random = () => randomBytes(32).toString('base64url');
 
 function createChatGPT(app, shell, safeStorage, request = fetch) {
-  const credentialsPath = path.join(app.getPath('userData'), 'chatgpt-session.enc');
+  const secret = createSecretFile(app.getPath('userData'), 'chatgpt-session', safeStorage);
   let session;
   let pending = false;
   let renewal;
   let catalog = [];
-  const storageAvailable = () => safeStorage?.isEncryptionAvailable() === true
-    && safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
   const initialized = (async () => {
-    if (!storageAvailable()) return;
-    try {
-      const bytes = await fs.readFile(credentialsPath);
-      const saved = JSON.parse(safeStorage.decryptString(bytes));
-      if (validClient(saved.client) && typeof saved.subject === 'string') session = saved;
-    } catch {}
+    const saved = await secret.read();
+    if (validClient(saved?.client) && typeof saved.subject === 'string') session = saved;
   })();
   const validClient = client => typeof client === 'string' && /^oaiapp_[a-zA-Z0-9_-]+$/.test(client);
   async function status() {
@@ -33,18 +28,11 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
       connected: !!session?.token && (session.expires > Date.now() || !!session.refresh),
       pending,
       account: session?.email,
-      persistent: storageAvailable(),
+      persistent: true,
     };
   }
   async function save(next) {
-    if (storageAvailable()) {
-      await fs.mkdir(path.dirname(credentialsPath), { recursive: true });
-      const temporary = credentialsPath + '.' + randomUUID();
-      try {
-        await fs.writeFile(temporary, safeStorage.encryptString(JSON.stringify(next)), { mode: 0o600 });
-        await fs.rename(temporary, credentialsPath);
-      } finally { await fs.rm(temporary, { force: true }); }
-    }
+    await secret.write(next);
     session = next;
   }
   function tokenRequest(fields) {
@@ -268,7 +256,7 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
       }
       if (forget || !previous) {
         session = undefined;
-        await fs.rm(credentialsPath, { force: true });
+        await secret.remove();
       } else await save(registration(previous));
       catalog = [];
     } finally { pending = false; }

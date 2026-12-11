@@ -1,7 +1,8 @@
-const {createHash, randomBytes, randomUUID} = require('node:crypto');
+const {createHash, randomBytes} = require('node:crypto');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
+const {createSecretFile} = require('./secretFile.cjs');
 
 const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
@@ -120,28 +121,16 @@ function outgoing(item, account) {
 
 function createGoogleCalendar({app, shell, safeStorage, request = fetch, createServer = http.createServer,
   clientFile = process.env.DARU_GOOGLE_CLIENT_FILE}) {
-  const file = path.join(app.getPath('userData'), 'google-calendar.enc');
-  const encrypted = () => safeStorage?.isEncryptionAvailable() && safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
+  const secret = createSecretFile(app.getPath('userData'), 'google-calendar', safeStorage);
   let session, pending = false;
   const ready = (async () => {
-    if (!encrypted()) return;
-    try {
-      const saved = JSON.parse(safeStorage.decryptString(await fs.readFile(file)));
-      if (saved?.client?.client_id && saved.account && saved.refresh) session = saved;
-    } catch { /* No usable account saved on this Mac. */ }
+    const saved = await secret.read();
+    if (saved?.client?.client_id && saved.account && saved.refresh) session = saved;
   })();
 
   async function save(next) {
-    if (!encrypted()) throw Error('Mac 키체인을 사용할 수 없어요. 잠금을 해제한 뒤 다시 연결해 주세요.');
-    const temp = file + '.' + randomUUID();
-    try {
-      await fs.mkdir(path.dirname(file), {recursive: true});
-      await fs.writeFile(temp, safeStorage.encryptString(JSON.stringify(next)), {mode: 0o600});
-      await fs.rename(temp, file);
-      session = next;
-    } finally {
-      await fs.rm(temp, {force: true});
-    }
+    await secret.write(next);
+    session = next;
   }
 
   async function status() {
@@ -186,7 +175,7 @@ function createGoogleCalendar({app, shell, safeStorage, request = fetch, createS
     });
     const data = await response.json().catch(() => ({}));
     if (data.error === 'invalid_grant' && fields.grant_type === 'refresh_token') {
-      await fs.rm(file, {force: true});
+      await secret.remove();
       session = undefined;
       throw linkError();
     }
@@ -200,7 +189,6 @@ function createGoogleCalendar({app, shell, safeStorage, request = fetch, createS
 
   async function connect({readOnly = false} = {}) {
     await run(async () => {
-      if (!encrypted()) throw Error('Mac 키체인을 사용할 수 없어요. 잠금을 해제하고 다시 시도해 주세요.');
       const client = await config();
       const scope = readOnly ? SCOPE + '.readonly' : SCOPE;
       const grant = await token(client, await authorize(client, scope, shell, createServer));
@@ -218,7 +206,7 @@ function createGoogleCalendar({app, shell, safeStorage, request = fetch, createS
   async function disconnect() {
     const remoteRevoked = await run(async () => {
       const previous = session;
-      await fs.rm(file, {force: true});
+      await secret.remove();
       session = undefined;
       if (!previous) return true;
       try {

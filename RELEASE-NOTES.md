@@ -2,6 +2,12 @@
 
 [최신 버전 다운로드](https://github.com/vlmbuyd/daru/releases/latest) | [이전 버전 다운로드](https://github.com/vlmbuyd/daru/releases)
 
+## 0.22.1 (2026-12-11)
+
+### 업데이트 후 키체인 암호 창이 뜨지 않습니다
+
+업데이트한 뒤 다루를 처음 열 때마다 ‘daru-desktop Safe Storage’ 키체인 암호를 묻던 창을 없앴습니다. ChatGPT와 Google 캘린더 로그인 정보는 이제 Mac 키체인 대신 이 Mac 사용자만 읽을 수 있는 파일로 앱 데이터 폴더에 저장됩니다. 기존 로그인 정보는 이번 업데이트 후 첫 실행에서 한 번만 옮겨 오므로, 그때 마지막으로 한 번 암호를 물을 수 있습니다.
+
 ## 0.22.0 (2026-12-11)
 
 ### 다루 답변에 JSON이 섞여 나오지 않습니다
