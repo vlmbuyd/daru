@@ -4,7 +4,9 @@
 
 ## 연결 상태
 
-소스와 로컬 화면 검증은 준비되어 있습니다. 실제 Supabase 프로젝트 생성, Google과 카카오 공급자 설정, Cloudflare 배포 연결, 두 계정의 접근 제한과 기기 간 동기화 검증은 아직 끝나지 않았습니다. 공개 주소가 정해지면 README와 아래 설정에 반영합니다.
+[plop 웹](https://plop-8be.pages.dev/)을 Cloudflare Pages에 배포했습니다. GitHub의 `vlmbuyd/plop` 저장소에만 접근을 허용했고, main에 푸시하면 자동 배포됩니다. 공개 환경에서 비서 꾸미기, 첫 할 일 저장과 체험 공간 진입을 확인했습니다.
+
+Supabase 프로젝트 생성과 Google, 카카오 공급자 설정은 아직 끝나지 않았습니다. 현재 로그인 버튼은 비활성 상태입니다. 계정 설정 후 두 계정의 접근 제한과 기기 간 동기화를 검증합니다.
 
 ## Supabase
 
@@ -17,8 +19,8 @@
 
 ## Cloudflare Pages
 
-1. Workers & Pages에서 Git 저장소 `vlmbuyd/plop`을 연결합니다. 운영 브랜치는 `main`, 빌드 명령은 `npm run build:web`, 출력 폴더는 `dist`입니다. Node 24를 사용합니다.
-2. 환경 변수 `SUPABASE_URL`과 `SUPABASE_PUBLISHABLE_KEY`를 설정합니다. 두 값은 `/api/config`에서 클라이언트에 전달됩니다.
+1. Workers & Pages에서 Git 저장소 `vlmbuyd/plop`을 연결합니다. 운영 브랜치는 `main`, 빌드 명령은 `npm run build:web`, 출력 폴더는 `dist`입니다. 저장소의 `.node-version`으로 Node 24를 지정합니다.
+2. `wrangler.toml`의 `[vars]`에 공개 설정인 `SUPABASE_URL`과 `SUPABASE_PUBLISHABLE_KEY`를 넣습니다. 이 프로젝트는 Wrangler 설정을 사용하므로 일반 환경 변수는 대시보드에서 편집할 수 없습니다. 두 값은 `/api/config`에서 클라이언트에 전달됩니다.
 3. `wrangler.toml`의 Workers AI 바인딩 이름은 `AI`입니다. Free 요금제를 유지합니다. 바인딩이 없으면 로그인과 일정 관리만 활성화되고 AI는 준비 중으로 표시됩니다.
 4. 운영 주소를 Supabase와 소셜 로그인 앱 설정에 반영하고 재배포합니다. `/api/config`, `/api/agent`, `/privacy.html`이 SPA 대체 페이지로 바뀌지 않는지 확인합니다.
 

@@ -4,6 +4,8 @@
 <p align="center">떠오르는 일을 던져두면 AI 비서와 함께 정리하고 시간표에 배치하는 웹과 Mac 앱입니다.</p>
 
 <p align="center">
+  <a href="https://plop-8be.pages.dev/"><strong>웹에서 체험하기</strong></a>
+  &nbsp; | &nbsp;
   <a href="https://github.com/vlmbuyd/plop/releases/latest"><strong>Mac용 plop 다운로드</strong></a>
   &nbsp; | &nbsp; <a href="RELEASE-NOTES.md">릴리스 노트</a>
 </p>
@@ -11,6 +13,8 @@
 plop은 사용 중 6시간마다 업데이트를 확인합니다. 앱을 열거나 창으로 돌아올 때는 마지막 확인에서 1시간이 지났으면 다시 확인합니다. 직접 확인하려면 **설정 → 업데이트 → 지금 확인**을 누르세요.
 
 ## 웹에서 시작하기
+
+[공개 웹](https://plop-8be.pages.dev/)에서 로그인 없이 비서를 꾸미고 첫 할 일을 추가할 수 있습니다. Google과 카카오 로그인, 기기 간 동기화는 계정 설정 중이며 아직 사용할 수 없습니다.
 
 Google 또는 카카오로 로그인한 뒤 비서의 이름, 색, 작은 장식을 고릅니다. 첫 할 일을 입력하고 Enter를 누르면 오늘 할 일에 추가됩니다. 로그인 없이 쓰는 체험 공간은 계정의 기록과 분리되어 있습니다. 새 시크릿 창에서는 랜딩과 온보딩부터 확인할 수 있습니다.
 
