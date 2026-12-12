@@ -5,7 +5,9 @@ import {useModalFocus} from '../useModalFocus';
 import {emptyProfile} from '../profile';
 import {defaultPrefs, PREFS_KEY} from '../prefs';
 import {dailyKeys} from '../daily';
-import {cloudClient, initializeCloud, setCloudAccountActive, cloudAIAvailable} from '../cloud/client';
+import {cloudClient, initializeCloud, cloudConfig, setCloudAccountActive, cloudAIAvailable} from '../cloud/client';
+import {readLoginProviders, type LoginProvider, type LoginStatus} from '../cloud/providers';
+import {CloudLogin} from './CloudLogin';
 import {captureSnapshot, prepareCloudWorkspace, startSync, useSyncStatus} from '../cloud/sync';
 import {setWorkspaceScope, workspaceScope, workspaceStorage} from '../workspaceStorage';
 import {getPersona, savePersona} from '../persona';
@@ -14,7 +16,8 @@ import {Mascot, MASCOT_TINTS} from './Mascot';
 
 export function PlopRoot() {
   const desktop=!!window.daru;
-  const [ready,setReady]=useState(desktop), [configured,setConfigured]=useState(false), [session,setSession]=useState<Session|null>(null);
+  const [ready,setReady]=useState(desktop), [session,setSession]=useState<Session|null>(null);
+  const [providers,setProviders]=useState<LoginProvider[]>([]), [loginStatus,setLoginStatus]=useState<LoginStatus>('checking');
   const [demo,setDemo]=useState(location.hash==='#try'), [onboard,setOnboard]=useState(false), [account,setAccount]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState('');
   const [linked,setLinked]=useState(''), [persona,setPersona]=useState(getPersona), [copied,setCopied]=useState(false);
   const stopSync=useRef<(()=>void)|null>(null), sync=useSyncStatus();
@@ -44,7 +47,8 @@ export function PlopRoot() {
       if(value && !demo){const owner=workspaceStorage.getItem('plop.cloud.owner');setLinked(owner||''); if(!desktop||owner===value.user.id)stopSync.current=startSync(value.user.id);}
     };
     void initializeCloud().then(async client=>{
-      if(!alive)return;setConfigured(!!client);
+      if(!alive)return;
+      void refreshLoginProviders(()=>alive);
       if(!client){apply(null);return;}
       const {data:listener}=client.auth.onAuthStateChange((event,value)=>{if(event==='SIGNED_IN'||event==='SIGNED_OUT'){
         generation++;stopSync.current?.();stopSync.current=null;
@@ -52,11 +56,19 @@ export function PlopRoot() {
       }});
       unsubscribe=()=>listener.subscription.unsubscribe();if(!alive)unsubscribe();
       const {data}=await client.auth.getSession();if(generation===0)await apply(data.session);
-    }).catch(()=>{setReady(true);setError('로그인 연결을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');});
+    }).catch(()=>{setLoginStatus('unavailable');setReady(true);setError('로그인 연결을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');});
     return()=>{alive=false;generation++;unsubscribe();stopSync.current?.();};
   },[demo,desktop]);
-  useEffect(()=>{const open=()=>{setPersona(getPersona());setAccount(true);};window.addEventListener('plop-account',open);return()=>window.removeEventListener('plop-account',open);},[]);
-  async function login(provider:'google'|'kakao'){
+  useEffect(()=>{const open=()=>{setPersona(getPersona());setAccount(true);void refreshLoginProviders();};window.addEventListener('plop-account',open);return()=>window.removeEventListener('plop-account',open);},[]);
+  async function refreshLoginProviders(active:()=>boolean=()=>true){
+    const config=cloudConfig();
+    if(!config){if(active()){setProviders([]);setLoginStatus('unconfigured');}return;}
+    setLoginStatus('checking');setProviders([]);
+    const enabled=await readLoginProviders(config.url,config.publishableKey);
+    if(active()){setProviders(enabled||[]);setLoginStatus(enabled?'ready':'unavailable');}
+  }
+  async function login(provider:LoginProvider){
+    if(!providers.includes(provider))return;
     const client=cloudClient();if(!client)return;setBusy(true);setError('');
     try{
       if(desktop){
@@ -85,10 +97,10 @@ export function PlopRoot() {
   function disconnect(){stopSync.current?.();stopSync.current=null;workspaceStorage.removeItem('plop.cloud.owner');setLinked('');}
   function downloadBackup(){void captureSnapshot().then(value=>{const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='plop-backup.json';a.click();URL.revokeObjectURL(url);setCopied(true);});}
   if(!ready)return <main className="plop-loading"><Mascot size={64} mood="thinking"/><p>{error||'하루를 준비하고 있어요.'}</p>{error&&<button onClick={()=>location.reload()}>다시 연결하기</button>}</main>;
-  if(!desktop&&!session&&!demo)return <PlopLanding configured={configured} busy={busy} error={error} onLogin={p=>void login(p)} onDemo={enterDemo}/>;
+  if(!desktop&&!session&&!demo)return <PlopLanding providers={providers} loginStatus={loginStatus} onRetry={()=>void refreshLoginProviders()} busy={busy} error={error} onLogin={p=>void login(p)} onDemo={enterDemo}/>;
   if((!desktop||onboard&&account)&&onboard)return <PlopOnboarding demo={demo} onDone={()=>{setOnboard(false);setAccount(false);}} onExit={()=>{if(demo){location.hash='';setDemo(false);}else{savePersona({...getPersona(),onboarded:true});setOnboard(false);setAccount(false);}}}/>;
   renderedScope.current=workspaceScope();
-  return <><div style={{display:'contents'}} inert={account}><Suspense fallback={<main className="plop-loading">하루를 열고 있어요.</main>}><App key={desktop?'desktop':session?.user.id||'demo'} initialSection={desktop?'calendar':'chat'}/></Suspense></div>{demo&&<div className="plop-demo-bar"><span>체험 공간</span><button onClick={()=>{location.hash='';setDemo(false);}}>로그인하고 시작하기 →</button></div>}{account&&<div className="modal-backdrop plop-account-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAccount(false);}}><section ref={accountRef} role="dialog" aria-modal="true" aria-label="나의 plop" className="plop-account"><header><h2>나의 plop</h2><button aria-label="닫기" onClick={()=>setAccount(false)}>×</button></header><div className="account-persona"><Mascot size={84} tint={MASCOT_TINTS[persona.tint]} shape={persona.shape} material={persona.material}/><PersonaEditor value={persona} onChange={p=>{setPersona(p);savePersona(p);}}/></div><section className="plop-account-sync"><h3>어디서든 이어서</h3>{session?<><p>{session.user.email||'연결한 계정'}</p><p role="status">{sync.message}</p>{desktop&&linked!==session.user.id?<><p>이 Mac의 일정과 기억, 비서 설정을 계정에 합칩니다. 연결 전 기록도 이 Mac에 보관해요.</p><button className="plop-primary" disabled={busy} onClick={()=>void connect()}>연결하고 동기화</button></>:desktop?<button onClick={disconnect}>동기화 연결 끊기</button>:null}<button onClick={()=>void logout()} disabled={busy}>로그아웃</button></>:<><p>Google 또는 카카오 계정으로 로그인하면 웹과 Mac의 일정을 이어서 쓸 수 있어요.</p>{configured?<div className="plop-login"><button disabled={busy} onClick={()=>void login('google')}>Google로 로그인</button><button disabled={busy} className="login-kakao" onClick={()=>void login('kakao')}>카카오로 로그인</button></div>:<p>로그인 연결을 준비 중이에요. 지금 기록은 이 기기에 안전하게 남아 있어요.</p>}</>}{error&&<p role="alert">{error}</p>}</section><div className="plop-account-actions"><button onClick={downloadBackup}>{copied?'백업을 내려받았어요':'내 기록 내려받기'}</button><button onClick={()=>setOnboard(true)}>비서 소개 다시 보기</button></div></section></div>}</>;
+  return <><div style={{display:'contents'}} inert={account}><Suspense fallback={<main className="plop-loading">하루를 열고 있어요.</main>}><App key={desktop?'desktop':session?.user.id||'demo'} initialSection={desktop?'calendar':'chat'}/></Suspense></div>{demo&&<div className="plop-demo-bar"><span>체험 공간</span><button onClick={()=>{location.hash='';setDemo(false);}}>로그인하고 시작하기 →</button></div>}{account&&<div className="modal-backdrop plop-account-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAccount(false);}}><section ref={accountRef} role="dialog" aria-modal="true" aria-label="나의 plop" className="plop-account"><header><h2>나의 plop</h2><button aria-label="닫기" onClick={()=>setAccount(false)}>×</button></header><div className="account-persona"><Mascot size={84} tint={MASCOT_TINTS[persona.tint]} shape={persona.shape} material={persona.material}/><PersonaEditor value={persona} onChange={p=>{setPersona(p);savePersona(p);}}/></div><section className="plop-account-sync"><h3>어디서든 이어서</h3>{session?<><p>{session.user.email||'연결한 계정'}</p><p role="status">{sync.message}</p>{desktop&&linked!==session.user.id?<><p>이 Mac의 일정과 기억, 비서 설정을 계정에 합칩니다. 연결 전 기록도 이 Mac에 보관해요.</p><button className="plop-primary" disabled={busy} onClick={()=>void connect()}>연결하고 동기화</button></>:desktop?<button onClick={disconnect}>동기화 연결 끊기</button>:null}<button onClick={()=>void logout()} disabled={busy}>로그아웃</button></>:<><p>Google 또는 카카오 계정으로 로그인하면 웹과 Mac의 일정을 이어서 쓸 수 있어요.</p><div className="plop-login"><CloudLogin providers={providers} status={loginStatus} busy={busy} onLogin={p=>void login(p)} onRetry={()=>void refreshLoginProviders()}/></div></>}{error&&<p role="alert">{error}</p>}</section><div className="plop-account-actions"><button onClick={downloadBackup}>{copied?'백업을 내려받았어요':'내 기록 내려받기'}</button><button onClick={()=>setOnboard(true)}>비서 소개 다시 보기</button></div></section></div>}</>;
 }
 function demoId(){let id=sessionStorage.getItem('plop.demo.id');if(!id){id=crypto.randomUUID();sessionStorage.setItem('plop.demo.id',id);}return id;}
 

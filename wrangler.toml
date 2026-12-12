@@ -2,5 +2,10 @@ name = "plop"
 compatibility_date = "2026-12-01"
 pages_build_output_dir = "dist"
 
+# Public browser configuration. Database access is protected by Auth and RLS.
+[vars]
+SUPABASE_URL = "https://kdyffntyyochlgbmihtg.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_vRcHLSJH82e-O0f26-YEfw_MvI_Ggih"
+
 [ai]
 binding = "AI"

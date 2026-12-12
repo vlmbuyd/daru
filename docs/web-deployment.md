@@ -6,7 +6,11 @@
 
 [plop 웹](https://plop-8be.pages.dev/)을 Cloudflare Pages에 배포했습니다. GitHub의 `vlmbuyd/plop` 저장소에만 접근을 허용했고, main에 푸시하면 자동 배포됩니다. 공개 환경에서 비서 꾸미기, 첫 할 일 저장과 체험 공간 진입을 확인했습니다.
 
-Supabase 프로젝트 생성과 Google, 카카오 공급자 설정은 아직 끝나지 않았습니다. 현재 로그인 버튼은 비활성 상태입니다. 계정 설정 후 두 계정의 접근 제한과 기기 간 동기화를 검증합니다.
+서울 리전의 Supabase Free 프로젝트 `kdyffntyyochlgbmihtg`를 만들고 운영 SQL을 적용했습니다. 계정별 RLS, 직접 쓰기 차단, 변경 번호 충돌과 AI 요청 제한을 실제 DB에서 검증했습니다. 임시 계정과 기록은 같은 트랜잭션에서 모두 롤백했습니다. 공개 REST 경로에서도 비로그인 조회와 쓰기가 401로 차단됩니다.
+
+Google과 카카오는 인증키가 없어 비활성 상태입니다. 앱이 Auth 설정을 조회해 사용할 수 있는 로그인만 활성화하며, 조회에 실패하면 다시 확인할 수 있습니다. 실제 계정 로그인과 Mac, 웹의 왕복 동기화는 아직 검증하지 않았습니다.
+
+Site URL은 `https://plop-8be.pages.dev`이며, 허용 콜백은 웹의 `/`와 `http://127.0.0.1:*/auth/callback/**`입니다. 공개 URL과 publishable key는 Wrangler와 GitHub Actions 변수에 설정했습니다.
 
 ## Supabase
 

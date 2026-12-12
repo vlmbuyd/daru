@@ -1,3 +1,5 @@
+import {CloudLogin} from './CloudLogin';
+import type {LoginProvider, LoginStatus} from '../cloud/providers';
 import React, {useEffect, useState} from 'react';
 import {Mascot, MASCOT_TINTS} from './Mascot';
 import {getPersona, savePersona, type Persona} from '../persona';
@@ -14,8 +16,8 @@ export function Pond({persona, children}: {persona?: Persona; children?: React.R
   const p = persona || getPersona();
   return <div className="plop-pond"><div className="plop-orbit orbit-one"/><div className="plop-orbit orbit-two"/><div className="plop-orbit orbit-three"/><div className="pond-friend"><Mascot size={180} tint={MASCOT_TINTS[p.tint]} shape={p.shape} material={p.material} mood="happy"/></div>{children}</div>;
 }
-type LoginProps = {onLogin: (provider:'google'|'kakao') => void; busy: boolean; error: string; configured: boolean; onDemo: () => void};
-export function PlopLanding({onLogin,busy,error,configured,onDemo}: LoginProps) {
+type LoginProps = {onLogin: (provider:'google'|'kakao') => void; busy: boolean; error: string; providers: LoginProvider[]; loginStatus: LoginStatus; onRetry: () => void; onDemo: () => void};
+export function PlopLanding({onLogin,busy,error,providers, loginStatus, onRetry,onDemo}: LoginProps) {
   const [thought,setThought] = useState(''), [dropped,setDropped] = useState<string[]>(['금요일 발표 준비','엄마 생신 선물','읽고 싶었던 책']);
   const drop = () => {if(!thought.trim())return; setDropped(rows => [...rows.slice(-3),thought.trim().slice(0,60)]); setThought('');};
   const ime = useImeEnter(drop);
@@ -26,7 +28,7 @@ export function PlopLanding({onLogin,busy,error,configured,onDemo}: LoginProps) 
       <div className="hero-play"><Pond>{dropped.map((x,i) => <div className={`pond-note note-${i % 4}`} key={x+i}>{x}<span>↘</span></div>)}</Pond><form className="plop-drop-input" onSubmit={e => {e.preventDefault();drop();}}><span aria-hidden="true">＋</span><input aria-label="생각 던져보기" value={thought} maxLength={100} placeholder="지금 떠오른 생각을 던져보세요" onChange={e=>setThought(e.target.value)} {...ime} onKeyDown={e=>{if(ime.onKeyDown(e))e.preventDefault();}}/><button aria-label="생각 던지기">↵</button></form><small>Enter를 누르면, 퐁당. 정리는 함께해요.</small></div>
     </section>
     <section className="plop-how" id="how"><div className="plop-section-intro"><span className="plop-eyebrow">정리부터 시작하지 않아도 돼요</span><h2>해야 할 일은 많아도,<br/>시작은 가볍게.</h2></div><div className="plop-steps"><article><span>01 / D R O P</span><h3>생각나는 대로 던지기</h3><p>문장을 다듬거나 분류를 고민하지 마세요. 입력한 생각을 할 일로 모아둬요.</p></article><article><span>02 / P L A N</span><h3>이야기하며 하루 만들기</h3><p>“오늘 이 중에 뭘 할까?” 비서와 이야기하고, 시간표에서 직접 옮겨보세요.</p></article><article><span>03 / R E M E M B E R</span><h3>잊지 않고 함께 챙기기</h3><p>다가오는 약속과 마감을 살피고, 지난 기록에서 당신이 보낸 시간을 돌아봐요.</p></article></div></section>
-    <section id="start" className="plop-start"><div><span className="plop-eyebrow">작은 시작, 가벼워지는 하루</span><h2>당신의 비서는<br/>어떤 이름인가요?</h2><p>이름과 모습을 고르고, 첫 번째 생각을 던져보세요.</p></div><div className="plop-login"><button className="login-google" disabled={busy || !configured} onClick={()=>onLogin('google')}><b aria-hidden="true">G</b> Google로 시작하기</button><button className="login-kakao" disabled={busy || !configured} onClick={()=>onLogin('kakao')}><b aria-hidden="true">●</b> 카카오로 시작하기</button>{!configured && <p className="plop-login-note">로그인 연결을 준비 중이에요. 체험 공간은 지금 열어볼 수 있어요.</p>}{error && <p role="alert">{error}</p>}<small>로그인하면 일정과 비서 설정을 기기 간에 이어서 쓸 수 있어요.</small><button className="plop-text-button" onClick={onDemo}>먼저 체험하기 →</button></div></section>
+    <section id="start" className="plop-start"><div><span className="plop-eyebrow">작은 시작, 가벼워지는 하루</span><h2>당신의 비서는<br/>어떤 이름인가요?</h2><p>이름과 모습을 고르고, 첫 번째 생각을 던져보세요.</p></div><div className="plop-login"><CloudLogin providers={providers} status={loginStatus} busy={busy} onLogin={onLogin} onRetry={onRetry} welcome/>{error && <p role="alert">{error}</p>}<small>로그인하면 일정과 비서 설정을 기기 간에 이어서 쓸 수 있어요.</small><button className="plop-text-button" onClick={onDemo}>먼저 체험하기 →</button></div></section>
     <footer className="plop-footer"><PlopMark/><span>생각을 던지면, 하루가 가벼워져요.</span><a href="/privacy.html">기록과 개인정보</a><a href="https://github.com/vlmbuyd/plop">프로젝트 보기 ↗</a></footer>
   </main>;
 }
