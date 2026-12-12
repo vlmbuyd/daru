@@ -88,6 +88,7 @@ test('a delayed first sync cannot write data into the next signed-in account',as
 test('stopping synchronization during a network read prevents committing with a changed account',async t=>{
  const dom=new JSDOM('',{url:'https://plop.test'});
  Object.assign(globalThis,{window:dom.window,document:dom.window.document,Event:dom.window.Event,StorageEvent:dom.window.StorageEvent});
+ t.mock.getter(globalThis,'navigator',()=>dom.window.navigator);
  const {cloudClient}=await import('../src/cloud/client');const client=cloudClient()!;
  let finish!:(value:unknown)=>void,commits=0;
  const pending=new Promise(resolve=>{finish=resolve;});
@@ -99,4 +100,33 @@ test('stopping synchronization during a network read prevents committing with a 
  finish({data:null,error:null});await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(commits,0);assert.equal(workspaceStorage.getItem('daru.preview.records.v1'),null);
  setWorkspaceScope('');dom.window.close();
+});
+
+test('typing during an acknowledged sync keeps the newer edit without creating a false conflict copy',async t=>{
+ const dom=new JSDOM('',{url:'https://plop.test'});
+ Object.assign(globalThis,{window:dom.window,document:dom.window.document,Event:dom.window.Event,StorageEvent:dom.window.StorageEvent});
+ t.mock.getter(globalThis,'navigator',()=>dom.window.navigator);
+ const {cloudClient}=await import('../src/cloud/client');const client=cloudClient()!;
+ const {startSync,checkedSnapshot}=await import('../src/cloud/sync');
+ const item={...blank(),id:'slow-network-task',title:'발표'};
+ const base=checkedSnapshot({...emptySnapshot(),records:[item]});
+ let server={revision:1,body:base},commits=0;
+ t.mock.method(client,'from',()=>({select:(columns:string)=>({eq:()=>({maybeSingle:async()=>({data:columns==='revision'?{revision:server.revision}:server,error:null})})})}) as any);
+ t.mock.method(client,'rpc',(async(_name:string,args:any)=>{
+   assert.equal(args.expected_revision,server.revision);
+   server={revision:server.revision+1,body:args.next_body};commits++;
+   if(commits===1)workspaceStorage.setItem('daru.preview.records.v1',JSON.stringify([{...item,title:'발표 최종 준비'}]));
+   return {data:server.revision,error:null};
+ }) as any);
+ setWorkspaceScope('slow-network');
+ workspaceStorage.setItem('plop.sync.base.slow-network',JSON.stringify(base));
+ workspaceStorage.setItem('daru.preview.records.v1',JSON.stringify([{...item,title:'발표 준비'}]));
+ const stop=startSync('slow-network');
+ try {
+   const until=Date.now()+4000;
+   while(commits<2&&Date.now()<until)await new Promise(resolve=>setTimeout(resolve,20));
+   assert.equal(commits,2);
+   assert.deepEqual(server.body.records.map(x=>[x.id,x.title]),[['slow-network-task','발표 최종 준비']]);
+   assert.equal(workspaceStorage.getItem('plop.sync.conflict-backup'),null);
+ } finally {stop();setWorkspaceScope('');dom.window.close();}
 });

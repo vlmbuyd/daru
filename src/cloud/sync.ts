@@ -8,6 +8,7 @@ import {PERSONA_KEY, cleanPersona} from '../persona';
 import {workspaceStorage, workspaceScope, WORKSPACE_CHANGED} from '../workspaceStorage';
 import {PREFS_KEY} from '../prefs';
 import {sharedPrefs, applySharedPrefs} from './sharedPrefs';
+import {remoteSnapshotReader} from './remoteSnapshot';
 type State = {phase: 'off' | 'syncing' | 'saved' | 'offline' | 'conflict'; message: string};
 let state: State = {phase: 'off', message: '이 기기에 저장 중'}, listeners = new Set<() => void>();
 const report = (next: State) => { state = next; listeners.forEach(fn => fn()); };
@@ -56,6 +57,11 @@ export function startSync(userId: string) {
   if (!client) return () => {};
   const baseKey = `plop.sync.base.${userId}`;
   const scope = workspaceScope();
+  const remoteReader = remoteSnapshotReader(async includeBody => {
+    const {data, error} = await client.from('plop_workspaces').select(includeBody ? 'body,revision' : 'revision').eq('user_id', userId).maybeSingle();
+    if (error) throw error;
+    return data as {revision: number; body?: unknown} | null;
+  }, checkedSnapshot);
   let stopped = false, busy = false, applying = false, timer: ReturnType<typeof setTimeout> | undefined;
   const active = () => !stopped && workspaceScope() === scope;
   let base: Snapshot;
@@ -68,26 +74,31 @@ export function startSync(userId: string) {
     try {
       report({phase:'syncing', message:'다른 기기와 맞추는 중'});
       for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
-        const {data, error} = await client!.from('plop_workspaces').select('body,revision').eq('user_id',userId).maybeSingle();
+        const {snapshot: remote, revision: remoteRevision} = await remoteReader.read();
         if (!active()) return;
-        if (error) throw error;
-        const remote = data?.revision ? checkedSnapshot(data.body) : emptySnapshot();
         const local = checkedSnapshot(await captureSnapshot());
         if (!active()) return;
         const {snapshot, conflicts} = mergeSnapshots(base, local, remote);
         checkedSnapshot(snapshot);
         const {data: revision, error: commitError} = JSON.stringify(snapshot) === JSON.stringify(remote)
-          ? {data:data?.revision || 0, error:null}
-          : await client!.rpc('plop_commit', {expected_user:userId, expected_revision:data?.revision || 0, next_body:snapshot});
+          ? {data:remoteRevision, error:null}
+          : await client!.rpc('plop_commit', {expected_user:userId, expected_revision:remoteRevision, next_body:snapshot});
         if (commitError) throw commitError;
         if (revision === -1) continue;
         if (!active()) return;
+        remoteReader.committed(revision, snapshot);
         // A person may type while the network is slow. Never replace those edits.
         const latest = checkedSnapshot(await captureSnapshot());
         if (!active()) return;
-        if (JSON.stringify(local) !== JSON.stringify(latest)) {schedule(); return;}
-        applying = true;
         if (conflicts) workspaceStorage.setItem('plop.sync.conflict-backup', JSON.stringify({at:new Date().toISOString(), local, remote}));
+        if (JSON.stringify(local) !== JSON.stringify(latest)) {
+          // Our acknowledged edits are now part of the server snapshot. Use the
+          // captured local version as the ancestor of any edits typed meanwhile.
+          base = local;
+          workspaceStorage.setItem(baseKey, JSON.stringify(base));
+          schedule(); return;
+        }
+        applying = true;
         if (JSON.stringify(local) !== JSON.stringify(snapshot)) await applySnapshot(snapshot, active);
         if (!active()) return;
         base = snapshot;

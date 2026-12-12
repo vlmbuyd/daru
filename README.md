@@ -22,7 +22,7 @@
 
 [비서 꾸미기](docs/images/plop-persona.gif) | [하루 목록](docs/images/plop-list.gif) | [사용 안내](docs/guide.md) | [새 버전 소식](RELEASE-NOTES.md)
 
-웹은 로그인 없이 체험할 수 있습니다. Google과 카카오 로그인, 기기 간 동기화는 연결 준비 중입니다. Mac 앱은 로컬에 기록을 저장합니다.
+웹은 로그인 없이 체험할 수 있습니다. Google과 카카오 로그인, 기기 간 동기화는 연결 준비 중입니다. Mac 앱은 로컬에 기록을 저장합니다. [데이터 저장 구조](docs/architecture.md)를 확인할 수 있습니다.
 
 <details>
 <summary>개발과 기여</summary>
