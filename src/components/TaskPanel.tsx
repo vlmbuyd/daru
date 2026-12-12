@@ -258,16 +258,16 @@ export function TaskPanel(props: Props) {
       {props.onManageCategories && <button type="button" className="cat-manage" aria-label="분류 관리" title="분류 이름, 아이콘, 색 바꾸기" onClick={props.onManageCategories}>
         <Icon name="sliders" size={13} />관리</button>}
     </div>}
-    {collectionOnly && <p className="pool-help">날짜로 끌어 놓거나 +로 {shortDate(date)}에 담으세요.</p>}
+    {collectionOnly && <p className="pool-help">날짜로 끌어 놓아 계획에 넣으세요.</p>}
     <div className="panel-list" ref={scroll} data-list-scroll={collectionOnly ? '' : undefined}>
       {collectionOnly ? <div className="pool-content" data-list-date="">
-        <Accordion title="던져 둔 일" count={notesShown.length} open>
+        <Accordion title="날짜 미정" count={notesShown.length} open={notesShown.length > 0}>
           <p className="pool-caption">아직 날짜를 정하지 않은 일이에요.</p>
           <ul className="task-list">{notesShown.map(row)}</ul>
           {!notesShown.length && <p className="pool-empty">떠오른 일을 아래에 던져 두세요.</p>}
         </Accordion>
-        <Accordion title="지난 미완료" count={lateShown.length} open>
-          <p className="pool-caption">예정된 날이 지나도 남겨 두었어요.</p>
+        <Accordion title="지난 할 일" count={lateShown.length} open={lateShown.length > 0}>
+          <p className="pool-caption">날짜가 지났지만 아직 끝내지 않은 일이에요.</p>
           <ul className="task-list">{lateShown.map(row)}</ul>
           {!lateShown.length && <p className="pool-empty">미뤄진 일이 없어요.</p>}
         </Accordion>
@@ -279,7 +279,7 @@ export function TaskPanel(props: Props) {
           setReview(suggestReview(props.items, props.profile, now, nowMinutes(), lateShown));
           if (scroll.current) scroll.current.scrollTop = 0;
         }}><Icon name="spark" size={15} />미완료 정리<span>{lateShown.length}개</span></button>}
-        {view === 'backlog' && notesShown.length > 0 && <p className="capture-help">던져 둔 생각과 밀린 일이에요. 시간표로 끌어 놓으면 할 일이 되고,
+        {view === 'backlog' && notesShown.length > 0 && <p className="capture-help">시간표로 끌어 놓으면 날짜와 시간이 정해져요.
           <b> 패널 오른쪽 끝으로 끌어 놓으면 버려져요.</b></p>}
         {view === 'today' && shown.some(x => !x.time && !x.done) && <p className="capture-help">시간표로 끌어 놓으면 시간이 정해져요.</p>}
         {view === 'upcoming' ? <>
@@ -290,7 +290,7 @@ export function TaskPanel(props: Props) {
           </section>}
           {days.map(daySection)}
         </> : view === 'backlog' ? <>
-          {section('던져 둔 생각', notesShown)}
+          {section('날짜 미정', notesShown)}
           {section('지난 할 일', lateShown)}
         </> : section('', shown)}
         {!shown.length && !idea && !reviewRows.length && <div className="panel-empty"><p>{empty}</p></div>}
@@ -302,10 +302,10 @@ export function TaskPanel(props: Props) {
       <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(1, draft.split('\n').length))} aria-label="생각나는 일"
         placeholder="떠오른 일을 던져 두세요" value={draft}
         onChange={e => setDraft(e.target.value)} />
-      <PlopRipple signal={ripple.signal}/><button type="button" className="capture-send" aria-label="메모에 담기" title="미완료에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
+      <PlopRipple signal={ripple.signal}/><button type="button" className="capture-send" aria-label="메모에 담기" title="날짜 없이 저장 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
         <Icon name="send" size={14} />
       </button>
-      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : (collectionOnly ? '날짜 없이 모아 둬요 · ⇧Enter 줄 바꿈' : '미완료에 모여요 · ⇧Enter 줄 바꿈')}</small>
+      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : (collectionOnly ? '날짜 없이 모아 둬요 · ⇧Enter 줄 바꿈' : '날짜 없이 저장 · ⇧Enter 줄 바꿈')}</small>
     </div>
     {menu && createPortal(<div className="row-menu" role="menu" aria-label={menu.item.title} style={{left: menu.x, top: menu.y}} onPointerDown={e => e.stopPropagation()}>
       <button type="button" role="menuitem" onClick={() => { setMenu(undefined); props.onOpen(menu.item); }}>열기</button>

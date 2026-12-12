@@ -9,7 +9,7 @@ test('list dragging commits once on drop, supports undo, date transfers, inbox a
  window.HTMLElement.prototype.scrollIntoView=()=>{};
  Object.defineProperty(window,'innerWidth',{value:1366});
  const React=await import('react');const {render,fireEvent,waitFor,cleanup}=await import('@testing-library/react');const {App}=await import('../src/App');
- const date=today(),nextDay=addDays(date,1),key='daru.preview.records.v1';
+ const date=today(),nextDay=addDays(date,new Date(date+'T12:00:00').getDay()===0?-1:1),key='daru.preview.records.v1';
  const a={...blank(date),title:'첫 번째',time:'10:00'},b={...blank(date),title:'두 번째'},done={...blank(date),title:'끝낸 일',done:true},memo={...blank(''),title:'떠오른 생각',kind:'note' as const},late={...blank(addDays(date,-3)),title:'지난 일'};
  localStorage.setItem(key,JSON.stringify([a,b,done,memo,late]));localStorage.setItem(PREFS_KEY,JSON.stringify({taskLayout:'list',listPanelOpen:true,morning:{enabled:false},sound:false}));
  const ui=render(React.createElement(App));
@@ -23,14 +23,14 @@ test('list dragging commits once on drop, supports undo, date transfers, inbox a
  const drop=(x:number,y:number)=>fireEvent.pointerUp(globalThis.window,{clientX:x,clientY:y,pointerId:1});
  try{
   await waitFor(()=>assert.ok(row(a.id)));await new Promise(r=>setTimeout(r,40));
-  assert.ok(ui.getByText('완료한 일'));assert.ok(ui.getByText('던져 둔 일'));assert.ok(ui.getByText('지난 미완료'));
-  assert.equal(ui.getAllByRole('tab').length,2);
+  assert.ok(ui.getByText('완료한 일'));assert.ok(ui.getByText('날짜 미정'));assert.ok(ui.getByText('지난 할 일'));
+  assert.equal(ui.getByRole('group',{name:'할 일 보기 방식'}).querySelectorAll('button').length,3);
   rect(ui.container.querySelector('.task-list-scroll'),100,100,800,650);rect(ui.container.querySelector('.list-day-content'),100,200,800,500);rect(row(a.id),120,250,750,50);rect(row(b.id),120,310,750,50);
   begin(row(b.id));move(300,240);assert.equal(item(b.id).listOrder,undefined);drop(300,240);
   await waitFor(()=>assert.equal(item(b.id).listOrder,0));assert.equal(item(a.id).listOrder,1);assert.equal(item(a.id).time,'10:00');
   undo();await waitFor(()=>assert.equal(item(b.id).listOrder,undefined));
   begin(row(b.id));move(300,240);fireEvent.keyDown(globalThis.window,{key:'Escape'});drop(300,240);fireEvent.click(document.body);assert.equal(item(b.id).listOrder,undefined);
-  fireEvent.click(ui.getByRole('tab',{name:'주간 보드'}));
+  fireEvent.click(ui.getByRole('button',{name:'주간 보드'}));
   rect(ui.container.querySelector('.task-list-scroll'),100,100,800,650);
   const target=ui.container.querySelector(`[data-list-date="${nextDay}"]`);rect(target,600,200,200,300);
   begin(row(a.id));move(650,300);drop(650,300);await waitFor(()=>assert.equal(item(a.id).date,nextDay));assert.equal(item(a.id).time,'10:00');

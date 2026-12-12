@@ -59,7 +59,6 @@
   .cal-title {font-size:14px}
   .cal-tools {gap:3px}
   .cal-tools .ghost {padding-inline:7px;font-size:12px}
-  .list-topbar {padding:8px 8px 14px}
   .list-tabs button {min-width:90px;padding-inline:12px}
   .task-page-inner,.task-page.is-week-board .task-page-inner {padding-inline:8px}
   .list-week button {height:72px;gap:5px}
@@ -76,7 +75,6 @@
   .chat-plan-timeline {min-height:80px}
   .mobile-chat-tabs button {padding-block:5px}
   .list-week button {height:65px;padding-block:5px}
-  .list-topbar {padding-bottom:8px}
 }
 @media (pointer:coarse) {
   .list-tabs button,.calendar-layout button,.list-grip,.pool-add,.panel-head .icon-button {min-height:40px}

@@ -13,10 +13,10 @@ import type {Drag} from '../useDrag';
 /** A fixed event/deadline must never be redated by planning today's work. */
 export const canPlanItem = (x: Item, date: string) => !x.done && !x.google?.readOnly && !x.routine && !isDaily(x) && !routineIcon(x)
   && !isDue(x) && (x.kind==='task'||x.kind==='note') && (!x.date || x.date<=date);
-export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,drag,review,onOpen,onToggle,onCapture,onBring,onAsk,onCalendar,hidden,children}:{
+export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,drag,review,onOpen,onToggle,onCapture,onBring,onCalendar,hidden,children}:{
   review:ReviewProps;date:string;onDate:(d:string)=>void;view:'day'|'week';onView:(v:'day'|'week')=>void;focusSignal:number;
   items:Item[];palette:CategoryColors;drag:Drag;onOpen:(x:Item)=>void;onToggle:(x:Item)=>void;
-  onCapture:(text:string)=>Promise<string>;onBring:(x:Item)=>Promise<boolean>;onAsk:()=>void;onCalendar:()=>void;hidden?:boolean;children:React.ReactNode;
+  onCapture:(text:string)=>Promise<string>;onBring:(x:Item)=>Promise<boolean>;onCalendar:()=>void;hidden?:boolean;children:React.ReactNode;
 }) {
   const [draft,setDraft]=useState(''),[query,setQuery]=useState(''),[hint,setHint]=useState(''),[working,setWorking]=useState(false);
   const saving=useRef(false),input=useRef<HTMLInputElement>(null);
@@ -49,7 +49,7 @@ export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,d
     </header>
     <div className="chat-plan-body">
       <section className="chat-task-tray" data-task-drop="" data-returning={drag.view?.returning||undefined} aria-label="시간 미정 할 일">
-        <header><h2>{date===today()?'오늘 할 일':'이날 할 일'}</h2><span className="chat-task-count">{open.length}</span></header>
+        <header><h2>{'시간 미정'}</h2><span className="chat-task-count">{open.length}</span></header>
         <form className="chat-plan-capture plop-drop" onSubmit={e=>{e.preventDefault();void capture();}}>
           <PlopRipple signal={ripple.signal}/><input ref={input} aria-label="할 일 담기" placeholder="할 일을 툭 던져두세요" value={draft} disabled={working} onChange={e=>setDraft(e.target.value)} {...ime}/>
           <button type="submit" className="icon-button" aria-label="계획에 담기" disabled={!draft.trim()||working}><Icon name="plus" size={16}/></button>
@@ -58,16 +58,15 @@ export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,d
           <p className="chat-drop-hint" role="status">{drag.view?.returning?'놓으면 시간 미정으로 바뀌어요':hint||'시간표로 끌어 놓아 배치해 보세요.'}</p>
           <ul>{rows(open)}</ul>
           {!open.length&&<p className="chat-tray-empty">생각나는 일을 던져 두세요.</p>}
-          <Accordion className="plan-disclosure" title="미뤄 둔 일과 메모" count={pool.length}>
-            <input type="search" aria-label="미뤄 둔 일 검색" placeholder="제목으로 찾기" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <Accordion className="plan-disclosure" title="할 일 가져오기" count={pool.length}>
+            <input type="search" aria-label="가져올 할 일 검색" placeholder="제목으로 찾기" value={query} onChange={e=>setQuery(e.target.value)}/>
             <ul className="chat-plan-pool">{pool.map(x=><li key={x.id}><div><span>{x.title}</span><small>{x.date||'날짜 미정'}</small></div>
-              <button type="button" className="icon-button" aria-label={x.title+' 이날 할 일에 추가'} disabled={working} onClick={async()=>{if(saving.current)return;saving.current=true;setWorking(true);try{if(!await onBring(x))setHint('일정이 변경됐어요. 다시 확인해 주세요.');}finally{saving.current=false;setWorking(false);}}}><Icon name="plus" size={16}/></button></li>)}</ul>
+              <button type="button" className="icon-button" aria-label={x.title+' 선택한 날에 추가'} disabled={working} onClick={async()=>{if(saving.current)return;saving.current=true;setWorking(true);try{if(!await onBring(x))setHint('일정이 변경됐어요. 다시 확인해 주세요.');}finally{saving.current=false;setWorking(false);}}}><Icon name="plus" size={16}/></button></li>)}</ul>
             {!pool.length&&<p>가져올 일이 없어요.</p>}
           </Accordion>
-          {!!review.rows.length&&<Accordion className="plan-disclosure chat-review" title="마치셨나요?" count={review.rows.length}><PendingReview {...review}/></Accordion>}
+          {!!review.rows.length&&<Accordion className="plan-disclosure chat-review" title="완료 확인" count={review.rows.length}><PendingReview {...review} compact/></Accordion>}
           {!!done.length&&<Accordion className="plan-disclosure" title="완료한 일" count={done.length}><ul>{rows(done)}</ul></Accordion>}
         </div>
-        <button type="button" className="chat-plan-ask" onClick={onAsk}><Icon name="spark" size={16}/>비서와 계획 정리하기</button>
       </section>
       <div className="chat-plan-timeline">{children}</div>
     </div>

@@ -8,7 +8,6 @@
 .list-week button span {font-size:11px}.list-week strong {font-size:20px;font-weight:550}.list-week i {flex:none;width:4px;height:4px;border-radius:50%;background:transparent}.list-week i.has-items{background:var(--now);opacity:.6}
 .list-week button[aria-pressed=true] {background:#86dfc810;border-color:#86dfc832;color:var(--text)}
 .list-week .is-today strong{color:var(--now)}
-.list-topbar {display:flex;justify-content:center;flex:none;padding:8px 16px 20px}
 .list-capture{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#86dfc806;border:1px solid #86dfc837;border-radius:16px;min-height:56px}
 .list-capture input{width:100%;min-width:0;padding:0;background:none;border:0;outline:none;font-size:14px;color:var(--text)}
 .list-capture:focus-within{border-color:#86dfc884;box-shadow:0 0 0 3px #86dfc809}
@@ -36,8 +35,6 @@
 
 .task-page.is-week-board .task-page-inner {max-width:1440px;padding-inline:24px}
 .week-board {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
-.board-week-nav {display:flex;align-items:center;gap:12px;margin:0 0 18px;font-size:13px;color:var(--muted)}
-.board-week-nav small {margin-left:auto;color:var(--faint)}
 .week-card {position:relative;padding:14px 10px;min-height:215px;border:1px solid var(--line);border-radius:18px;background:#ffffff02}
 .week-card.is-selected {border-color:#86dfc850}
 .week-card.is-today {background:linear-gradient(150deg,#86dfc809,transparent 60%)}
@@ -51,10 +48,9 @@
 .board-empty {padding:24px 8px;text-align:center;font-size:12px;color:var(--faint)}
 @container task-content (max-width:1050px) {.week-board{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container task-content (max-width:780px) {.week-board{grid-template-columns:repeat(2,minmax(0,1fr))}.task-page-inner,.task-page.is-week-board .task-page-inner{padding-inline:16px}}
-@container task-content (max-width:470px) {.week-board{grid-template-columns:minmax(0,1fr)}.list-week{gap:2px;margin-bottom:20px}.list-week button{height:78px}.board-week-nav{flex-wrap:wrap}.board-week-nav small{width:100%;margin-left:0}.list-feedback{flex-wrap:wrap}}
+@container task-content (max-width:470px) {.week-board{grid-template-columns:minmax(0,1fr)}.list-week{gap:2px;margin-bottom:20px}.list-week button{height:78px}.list-feedback{flex-wrap:wrap}}
 
 .task-page.is-week-board .week-card {min-height:190px}
-.task-page.is-week-board .board-week-nav {margin-bottom:12px}
 
 
 .list-day-content {position:relative;min-height:180px}
@@ -83,3 +79,5 @@
 .collection-panel .task:hover .pool-add,.collection-panel .task:focus-within .pool-add {opacity:1}
 .app.with-panel .collection-panel .capture {margin:12px 0 6px}
 @media (hover:none) {.collection-panel .pool-add{opacity:1}}
+
+.capture-date {flex:none;max-width:100px;font-size:12px;color:var(--now);white-space:nowrap}

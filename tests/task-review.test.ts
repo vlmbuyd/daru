@@ -63,7 +63,7 @@ test('panel captures multiple notes without dates, previews and undoes a cleanup
     await panel.findByText('발표 연습');
     // Thrown-in thoughts land in 미완료 together with the tasks that slipped.
     assert.equal(panel.getByRole('tab',{name:/미완료/}).getAttribute('aria-selected'), 'true');
-    assert.ok(panel.getByText('던져 둔 생각') && panel.getByText('지난 할 일'));
+    assert.ok(panel.getByText('날짜 미정') && panel.getByText('지난 할 일'));
     assert.equal(read().filter(x => x.kind === 'note' && !x.date).length, 2);
     fireEvent.click(panel.getByRole('tab', {name:/미완료/}));
     fireEvent.click(panel.getByText('미완료 정리'));

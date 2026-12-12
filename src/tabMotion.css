@@ -10,8 +10,53 @@
   .motion-tabs button:active {transform:scale(.96);transition-duration:240ms,100ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
 }
 /* The view switch belongs to the workspace, outside changing toolbar and panel widths. */
-.workspace.has-calendar {grid-template-rows:48px minmax(0,1fr);row-gap:0}
-.calendar-viewbar {grid-column:1/-1;display:flex;justify-content:center;align-items:flex-start;min-width:0}
-.calendar-viewbar .motion-tabs {padding:3px;gap:2px}
-.calendar-viewbar .motion-tabs button {min-width:84px;min-height:32px;padding:6px 18px}
-@media(max-width:759px) {.workspace.has-calendar{grid-template-rows:44px minmax(0,1fr)}.calendar-viewbar .motion-tabs button{min-width:80px;padding-inline:14px}}
+.workspace.has-calendar {grid-template-rows:64px minmax(0,1fr);row-gap:0}
+.workspace > .cal-head {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding:0 8px 10px;align-items:center}
+.cal-date-tools {display:flex;align-items:center;gap:6px;min-width:0}
+.cal-date-tools .cal-title {font-size:16px;flex:1}
+.workspace > .cal-head .cal-tools {width:auto;justify-content:flex-end;margin:0;flex-wrap:nowrap;min-width:0}
+.cal-head .motion-tabs {padding:3px;gap:2px}
+.cal-head .motion-tabs button {min-width:88px;min-height:34px;padding:7px 14px}
+@media(max-width:1099px) {
+  .workspace.has-calendar {grid-template-rows:100px minmax(0,1fr)}
+  .workspace > .cal-head {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:44px 42px;gap:0 8px;padding:0 4px 10px}
+  .cal-head .motion-tabs {grid-column:1/-1;grid-row:1;justify-self:center}
+  .cal-date-tools {grid-column:1;grid-row:2}
+  .workspace > .cal-head .cal-tools {grid-column:2;grid-row:2}
+  .cal-date-tools .cal-nav {margin:0}
+}
+@media(max-width:599px) {
+  .cal-head .motion-tabs button {min-width:76px;padding-inline:10px}
+  .cal-date-tools {position:relative;flex-wrap:wrap;gap:0 4px}
+  .cal-date-tools .cal-title {flex-basis:100%;font-size:12px;line-height:18px}
+  .cal-date-tools .cal-nav .icon-button {width:24px;height:24px;padding:3px}
+  .cal-date-tools .cal-nav .ghost {padding:2px 6px;font-size:11px}
+  .cal-date-tools .mini-toggle {display:none}
+  .cal-tools .panel-open span {display:none}
+}
+/* Controls have the same shape wherever a task is completed. */
+:is(.list-task,.chat-task-tray li[data-item-id],.task,.today-row) input[type=checkbox] {width:16px;height:16px;border-radius:50%;flex:none}
+.list-task input[type=checkbox]:checked {background:color-mix(in srgb,var(--c-bd) 55%,#8b919b);border-color:transparent;--chk:#16181d}
+.list-task input[type=checkbox]:checked::after {border-color:var(--chk)}
+/* Today's routine cards stay quiet, but planned and completed remain distinguishable. */
+.ev.is-current-date[data-routine]:not(.is-done) .ev-face {background:color-mix(in srgb,var(--routine-bg) 84%,#929aa6);color:#d2d7de;border-color:#7f89976b;box-shadow:inset 0 1px #ffffff0c}
+.ev.is-current-date[data-routine].is-planned .ev-face {border-style:dashed}
+.ev.is-current-date[data-routine]:not(.is-done) input.ev-check {border-color:#a3adb9;background:#ffffff09}
+.ev.is-current-date[data-routine].is-done .ev-face {background:color-mix(in srgb,var(--routine-bg) 75%,#1b1d22);color:#9ba3af;box-shadow:inset 0 0 0 1px #7f899727}
+.ev.is-current-date[data-routine].is-done input.ev-check:checked {background:#84958e}
+.reminder-settings {display:grid;gap:14px;min-width:0}
+.reminder-controls {display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px}
+.reminder-controls .inline {gap:8px;white-space:normal}
+.reminder-settings .notice-sample {width:100%;max-width:360px;align-items:flex-start;margin:0}
+.reminder-settings .notice-sample>div {display:grid;gap:4px;min-width:0}
+.reminder-settings .notice-sample strong {font-size:13px}
+.reminder-settings .notice-sample small {display:block;color:var(--faint);font-size:11px;line-height:1.5}
+.reminder-settings .setting-help {max-width:54ch;font-size:12px;line-height:1.65;margin:0;word-break:keep-all;overflow-wrap:break-word}
+.reminder-test {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.reminder-test button {flex:none}
+.reminder-test [role=status] {font-size:12px;color:var(--muted);line-height:1.5}
+.settings .setting-row {gap:12px;align-items:flex-start}
+.settings .setting-row > :last-child {flex-shrink:0}
+.settings .setting-row p {word-break:keep-all;overflow-wrap:break-word}
+.settings .small-note {word-break:keep-all;overflow-wrap:break-word}
+@media(max-width:599px) {.reminder-controls{display:grid;grid-template-columns:minmax(0,1fr) auto}.reminder-controls>label:last-child{grid-column:1/-1}.reminder-test{align-items:flex-start;flex-direction:column}}

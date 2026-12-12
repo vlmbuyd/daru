@@ -131,18 +131,18 @@ test('manual planning reopens with briefing off, brings notes and backlog, and p
   setup([old,note,due],false);
   const ui=render(React.createElement(App));
   try {
-    fireEvent.click(await ui.findByRole('button',{name:'오늘 계획'}));
+    fireEvent.click(await ui.findByRole('button',{name:'플롭'}));
     const planner=within(await ui.findByRole('region',{name:'함께 보는 시간표'}));
     assert.equal(ui.queryByRole('dialog'),null);
-    fireEvent.click(planner.getByText('미뤄 둔 일과 메모'));
-    fireEvent.click(planner.getByRole('button',{name:'오래 남은 일 이날 할 일에 추가'}));
+    fireEvent.click(planner.getByText('할 일 가져오기'));
+    fireEvent.click(planner.getByRole('button',{name:'오래 남은 일 선택한 날에 추가'}));
     await waitFor(()=>assert.equal(read()[0].date,day));
-    fireEvent.click(planner.getByRole('button',{name:'떠오른 아이디어 이날 할 일에 추가'}));
+    fireEvent.click(planner.getByRole('button',{name:'떠오른 아이디어 선택한 날에 추가'}));
     await waitFor(()=>assert.equal(read()[1].kind,'task'));
     assert.equal(read().length,3);assert.deepEqual(read()[2],due);
-    assert.equal(planner.queryByRole('button',{name:'지원 마감 이날 할 일에 추가'}),null);
+    assert.equal(planner.queryByRole('button',{name:'지원 마감 선택한 날에 추가'}),null);
     fireEvent.click(planner.getByRole('button',{name:'시간표에서 크게 보기'}));
-    fireEvent.click(ui.getByRole('button',{name:'오늘 계획'}));
+    fireEvent.click(ui.getByRole('button',{name:'플롭'}));
     assert.ok(await ui.findByRole('region',{name:'함께 보는 시간표'}));
   } finally {cleanup();}
 });

@@ -82,7 +82,7 @@ test('chat keeps an actual timetable and task tray beside the draft while settin
     await waitFor(()=>assert.ok(JSON.parse(localStorage.getItem(dataKey)!)[1].done));
     assert.deepEqual(JSON.parse(localStorage.getItem(dataKey)!)[0],birthday);
     Object.defineProperty(window,'innerWidth',{value:360,configurable:true});
-    fireEvent.click(within(schedule).getByRole('button',{name:'비서와 계획 정리하기'}));
+    fireEvent.click(ui.getByRole('button',{name:'대화'}));
     await waitFor(()=>assert.equal(schedule.hidden,true));
     assert.ok(!ui.container.querySelector('.chat-workspace.is-planning'));
     go('설정');

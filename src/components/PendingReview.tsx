@@ -12,11 +12,11 @@ export type ReviewProps = {
   onDismiss: (row: PendingRow) => void;
 };
 
-export function PendingReview({rows, onDone, onEdit, onDismiss}: ReviewProps) {
+export function PendingReview({rows, onDone, onEdit, onDismiss, compact = false}: ReviewProps & {compact?: boolean}) {
   const [expanded, setExpanded] = useState(false);
   if (!rows.length) return null;
   return <section className="pending-review" aria-label="예정 시간이 지난 일정">
-    <h3><Icon name="clock" size={14} />마치셨나요? <span>{rows.length}건</span></h3>
+    {!compact && <h3><Icon name="clock" size={14} />완료 확인 <span>{rows.length}건</span></h3>}
     <ul>{(expanded ? rows : rows.slice(0, 2)).map(row => {
       const {item, key, end} = row;
       const skip = isDailyPlan(item);

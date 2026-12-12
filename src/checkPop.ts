@@ -7,8 +7,8 @@ export function installCheckPop(root: Document = document) {
   root.addEventListener('change', e => {
     const box = e.target;
     if (!(box instanceof HTMLInputElement) || box.type !== 'checkbox' || !box.checked) return;
-    if (!box.closest('.ev, .task, .m-entry, .tl-lane-card, .brief-card li, .today-row, .agenda-item')) return;
-    const card = box.closest<HTMLElement>('.ev, .task, .m-entry, .tl-lane-card, .brief-card li, .today-row, .agenda-item');
+    if (!box.closest('.list-task, .today-cards li, .chat-task-tray li[data-item-id], .ev, .task, .m-entry, .tl-lane-card, .brief-card li, .today-row, .agenda-item')) return;
+    const card = box.closest<HTMLElement>('.list-task, .today-cards li, .chat-task-tray li[data-item-id], .ev, .task, .m-entry, .tl-lane-card, .brief-card li, .today-row, .agenda-item');
     for (const el of [box, card]) {
       if (!el) continue;
       el.classList.remove('just-checked');

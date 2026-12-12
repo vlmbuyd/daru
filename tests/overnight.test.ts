@@ -65,7 +65,7 @@ test('early hours share real records across columns, including drag, resize, edi
   const dialog = () => within(ui.getByRole('dialog'));
   const save = async (title: string) => {
     set(dialog().getByLabelText('제목'), title);
-    fireEvent.click(dialog().getByRole('button', {name: /저장$/}));
+    fireEvent.click(dialog().getByRole('button', {name: /저장$|^완료$/}));
     await waitFor(() => assert.equal(Boolean(ui.queryByRole('dialog')), false));
   };
   const drag = (target: Element, from: number, to: number) => {

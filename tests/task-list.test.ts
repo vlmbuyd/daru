@@ -4,7 +4,7 @@ import {JSDOM} from 'jsdom';
 import {blank,type Item} from '../src/domain';
 import {defaultPrefs} from '../src/prefs';
 const dom=new JSDOM('<!doctype html><body/>',{url:'https://list.invalid',pretendToBeVisual:true});
-Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,localStorage:dom.window.localStorage,requestAnimationFrame:dom.window.requestAnimationFrame});
+Object.assign(globalThis,{window:dom.window,Event:dom.window.Event,StorageEvent:dom.window.StorageEvent,cancelAnimationFrame:dom.window.cancelAnimationFrame,document:dom.window.document,HTMLElement:dom.window.HTMLElement,localStorage:dom.window.localStorage,requestAnimationFrame:dom.window.requestAnimationFrame});
 Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
 const React=await import('react');
 const {render,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
@@ -26,7 +26,7 @@ test('lightweight list captures once, preserves new typing during save, and uses
  const input=ui.getByLabelText('목록에 할 일 던지기') as HTMLInputElement;
  fireEvent.change(input,{target:{value:'새 작업'}});fireEvent.keyDown(input,{key:'Enter'});fireEvent.keyDown(input,{key:'Enter'});assert.equal(captures,1);
  fireEvent.change(input,{target:{value:'다음 작업'}});finish('');await waitFor(()=>assert.equal(input.value,'다음 작업'));
- assert.equal(ui.queryByRole('button',{name:'비서와 정리하기'}),null);assert.equal(ui.getAllByRole('tab').length,2);
+ assert.equal(ui.queryByRole('button',{name:'비서와 정리하기'}),null);assert.equal(ui.queryByRole('tablist'),null);
  cleanup();
 });
 
@@ -52,7 +52,7 @@ test('app capture uses the selected date and stays shared across list and timeta
   await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].done,true));
   fireEvent.click(ui.getByRole('button',{name:'시간표'}));
   assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!).length,1);
-  fireEvent.click(ui.getByRole('button',{name:'목록'}));
+  fireEvent.click(ui.getByRole('button',{name:'하루 목록'}));
   assert.ok(ui.getByText('완료한 일'));
  } finally {cleanup();}
 });
@@ -60,36 +60,37 @@ test('app capture uses the selected date and stays shared across list and timeta
 test('weekly board keeps all seven dates visible and edits the shared records',()=>{
  let selected='';const prefs=defaultPrefs();
  const rows=[task('월요일 발표','2026-12-07'),task('일요일 독서','2026-12-13')];
- const ui=render(React.createElement(TaskListView,{date:day,items:rows,palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen(){},onToggle(){},onCapture:async()=>''}));
- fireEvent.click(ui.getByRole('tab',{name:'주간 보드'}));
+ const ui=render(React.createElement(TaskListView,{scope:'week',date:day,items:rows,palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen(){},onToggle(){},onCapture:async()=>''}));
  assert.ok(ui.getByRole('checkbox',{name:'월요일 발표 완료'}));assert.ok(ui.getByRole('checkbox',{name:'일요일 독서 완료'}));
  assert.equal(ui.getAllByRole('region',{name:/2026-12-\d+ 보드/}).length,7);
  fireEvent.click(ui.getByRole('button',{name:'2026-12-13에 할 일 담기'}));assert.equal(selected,'2026-12-13');
- fireEvent.click(ui.getByRole('button',{name:'보드 다음 주'}));assert.equal(selected,'2026-12-19');cleanup();
+ cleanup();
 });
 
-test('fixed top tabs support keyboard switching while keeping the capture draft and selected date',()=>{
- const prefs=defaultPrefs();let selected='';
- const ui=render(React.createElement(TaskListView,{date:day,items:[],palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen(){},onToggle(){},onCapture:async()=>''}));
+test('one view control switches day, week and timetable while preserving the list draft and selected date',async()=>{
+ localStorage.clear();localStorage.setItem('daru.preview.prefs.v1',JSON.stringify({taskLayout:'list',morning:{enabled:false}}));
+ const {App}=await import('../src/App');
+ const ui=render(React.createElement(App));
  try {
-  const tabs=ui.getByRole('tablist',{name:'목록 보기'});
-  assert.equal(tabs.getAttribute('aria-orientation'),'horizontal');
-  const input=ui.getByRole('textbox',{name:'목록에 할 일 던지기'}) as HTMLInputElement;
+  const input=await ui.findByRole('textbox',{name:'목록에 할 일 던지기'}) as HTMLInputElement;
+  const group=ui.getByRole('group',{name:'할 일 보기 방식'});
+  assert.equal(group.querySelectorAll('button').length,3);
+  assert.equal(ui.container.querySelector('.list-topbar'),null);
+  assert.equal(ui.queryByRole('button',{name:'오늘 계획'}),null);
   fireEvent.change(input,{target:{value:'작성 중인 생각'}});
-  const panel=ui.getByRole('tabpanel',{name:'이날 할 일'});panel.scrollTop=300;
-  const dayTab=ui.getByRole('tab',{name:'이날 할 일'});dayTab.focus();
+  const panel=ui.getByRole('region',{name:'하루 목록'});panel.scrollTop=300;
+  const dayTab=ui.getByRole('button',{name:'하루 목록'});dayTab.focus();
   fireEvent.keyDown(dayTab,{key:'ArrowRight'});
-  const weekTab=ui.getByRole('tab',{name:'주간 보드'});
-  assert.equal(document.activeElement,weekTab);assert.equal(weekTab.getAttribute('aria-selected'),'true');
-  assert.ok(ui.getByRole('tabpanel',{name:'주간 보드'}));assert.equal(panel.scrollTop,0);
-  assert.equal(input.value,'작성 중인 생각');assert.equal(selected,'');
+  const weekTab=ui.getByRole('button',{name:'주간 보드'});
+  assert.equal(document.activeElement,weekTab);assert.equal(weekTab.getAttribute('aria-pressed'),'true');
+  assert.ok(ui.getByRole('region',{name:'주간 보드'}));assert.equal(panel.scrollTop,0);
+  assert.equal(input.value,'작성 중인 생각');
   fireEvent.keyDown(weekTab,{key:'ArrowLeft'});assert.equal(document.activeElement,dayTab);
-  fireEvent.keyDown(dayTab,{key:'ArrowLeft'});assert.equal(ui.getByRole('tab',{name:'주간 보드'}).getAttribute('aria-selected'),'true');
-  fireEvent.keyDown(document.activeElement!,{key:'End'});assert.equal(ui.getByRole('tab',{name:'주간 보드'}).getAttribute('aria-selected'),'true');
-  fireEvent.keyDown(document.activeElement!,{key:'Home'});assert.equal(dayTab.getAttribute('aria-selected'),'true');
+  fireEvent.keyDown(dayTab,{key:'End'});assert.equal(ui.getByRole('button',{name:'시간표'}).getAttribute('aria-pressed'),'true');
+  fireEvent.click(weekTab);
+  assert.equal(JSON.parse(localStorage.getItem('daru.preview.prefs.v1')!).listScope,'week');
  } finally {cleanup();}
 });
-
 
 test('move handles reorder and redate using the keyboard without toggling completion',()=>{
  const prefs=defaultPrefs();const a=task('A'),b=task('B');const moves:unknown[]=[];

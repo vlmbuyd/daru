@@ -1,18 +1,16 @@
-import React, {useId, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {addDays, categoryKey, categoryLabel, mondayOf, shortDate, today, weekdayName, type Item, type CategoryColors, type CategoryLabels} from '../domain';
 import {isDaily, routineIcon} from '../daily';
 import {useImeEnter} from '../useImeEnter';
 import {Flags, toneStyle} from './cards';
 import {Icon} from './Icon';
 import {Accordion} from './Accordion';
-import {MotionTabs} from './MotionTabs';
 import {useTabScreenMotion} from '../useTabMotion';
 import {PlopRipple, usePlopRipple} from './PlopRipple';
 import {canArrange, compareListItems, type ListDrop} from '../listOrder';
 import type {Drag} from '../useDrag';
 
 export type ListScope = 'day' | 'week';
-const scopes = [{key:'day', label:'이날 할 일'}, {key:'week', label:'주간 보드'}] as const;
 export function listRecords(items: Item[], date: string, scope: ListScope) {
   return items.filter(x => scope === 'day' ? x.date === date : x.date >= mondayOf(date) && x.date <= addDays(mondayOf(date),6))
     .sort((a,b) => a.date.localeCompare(b.date) || compareListItems(a,b));
@@ -20,6 +18,7 @@ export function listRecords(items: Item[], date: string, scope: ListScope) {
 const routine = (x: Item) => !!(x.routine || isDaily(x) || routineIcon(x));
 
 type Props = {
+  scope?: ListScope;
   ready?: boolean;
   date: string; items: Item[]; palette: CategoryColors; labels: CategoryLabels;
   drag?: Drag;
@@ -27,26 +26,24 @@ type Props = {
   onDate: (date: string) => void; onOpen: (item: Item) => void; onToggle: (item: Item) => void;
   onCapture: (text: string, date: string) => Promise<string>;
 };
-export function TaskListView({date,items,palette,labels,ready=true,drag,onMove,onDate,onOpen,onToggle,onCapture}: Props) {
-  const [scope,setScope] = useState<ListScope>('day');
-  const tabsId = useId(), content = useRef<HTMLDivElement>(null);
+export function TaskListView({scope='day',date,items,palette,labels,ready=true,drag,onMove,onDate,onOpen,onToggle,onCapture}: Props) {
+  const content = useRef<HTMLDivElement>(null);
   const [text,setText] = useState(''), [message,setMessage] = useState('');
   const [working,setWorking] = useState(false);
   const saving = useRef(false), input = useRef<HTMLInputElement>(null);
   const ripple = usePlopRipple();
   useTabScreenMotion(content, scope === 'day' ? 0 : 1);
   const week = Array.from({length:7},(_,i)=>addDays(mondayOf(date),i));
-  function selectScope(next: ListScope) {
-    if (next === scope) return;
-    setScope(next);setMessage('');
+  useEffect(() => {
+    setMessage('');
     if (content.current) content.current.scrollTop = 0;
-  }
+  }, [scope]);
   async function capture() {
     if (!ready || !text.trim() || saving.current) return;
     const raw = text; saving.current=true;setWorking(true);
     try {
       const error = await onCapture(raw,date);
-      setMessage(error || '퐁당, 담았어요.');
+      setMessage(error || '할 일을 추가했어요.');
       if (!error) { setText(current => current === raw ? '' : current); ripple.play(); }
     } catch { setMessage('저장하지 못했어요. 다시 시도해 주세요.'); }
     finally { saving.current=false;setWorking(false);input.current?.focus({preventScroll:true}); }
@@ -77,22 +74,21 @@ export function TaskListView({date,items,palette,labels,ready=true,drag,onMove,o
     return <>
       <h3 className="list-section-label">할 일 <small>{open.length}</small></h3>
       <ul className="list-open-tasks">{open.map(row)}</ul>
-      {!open.length&&<p className="list-empty">{done.length?'할 일을 마쳤어요':'일을 던지거나 여기로 끌어 놓으세요.'}</p>}
+      {!open.length&&<p className="list-empty">{done.length?'할 일을 모두 마쳤어요.':'할 일을 추가하거나 여기로 끌어 놓으세요.'}</p>}
       {!!done.length&&<Accordion title="완료한 일" count={done.length}><ul>{done.map(row)}</ul></Accordion>}
       {!!daily.length&&<Accordion title="매일 하는 일" count={daily.length}><ul>{daily.map(row)}</ul></Accordion>}
     </>;
   }
   return <section className={'task-page'+(scope==='week'?' is-week-board':'')} aria-label="할 일 목록">
-    <div className="list-topbar"><MotionTabs className="list-tabs" label="목록 보기" labels={scopes.map(x=>x.label)} value={scope==='day'?0:1}
-      onChange={i=>selectScope(scopes[i].key)} idPrefix={tabsId} panelId={`${tabsId}-panel`}/></div>
-    <div ref={content} className="task-list-scroll" data-list-scroll="" role="tabpanel" tabIndex={0} id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${scope==='day'?0:1}`}>
+    <div ref={content} className="task-list-scroll" data-list-scroll="" role="region" tabIndex={0} aria-label={scope==='day'?'하루 목록':'주간 보드'}>
       <div className="task-page-inner">
         {scope==='day'?<nav className="list-week" aria-label="목록 날짜 선택">{week.map(d=><button type="button" key={d} data-list-date={d} aria-pressed={d===date} aria-label={d+' 할 일'} className={d===today()?'is-today':''} onClick={()=>onDate(d)}>
           <span>{weekdayName(d)}</span><strong>{Number(d.slice(-2))}</strong><i aria-hidden="true" className={items.some(x=>x.date===d&&!x.done)?'has-items':''}/>
-        </button>)}</nav>:<div className="board-week-nav"><button type="button" className="icon-button" aria-label="보드 이전 주" onClick={()=>onDate(addDays(date,-7))}><Icon name="left" size={16}/></button><span>{shortDate(week[0])} – {shortDate(week[6])}</span><button type="button" className="icon-button" aria-label="보드 다음 주" onClick={()=>onDate(addDays(date,7))}><Icon name="right" size={16}/></button><small>{shortDate(date)}에 담아요</small></div>}
+        </button>)}</nav>:null}
         <form className="list-capture plop-drop" onSubmit={e=>{e.preventDefault();void capture();}}>
           <PlopRipple signal={ripple.signal}/><span className="plop-drop-dot" aria-hidden="true"/>
-          <input ref={input} aria-label="목록에 할 일 던지기" placeholder="할 일을 툭, Enter로 담아요" value={text} onChange={e=>setText(e.target.value)} {...ime}/>
+          <label className="capture-date" htmlFor="list-task-input">{date===today()?'오늘':shortDate(date)}</label>
+          <input id="list-task-input" ref={input} aria-label="목록에 할 일 던지기" placeholder="할 일을 툭 던져두세요" value={text} onChange={e=>setText(e.target.value)} {...ime}/>
           <button type="submit" className="icon-button" aria-label="목록에 담기" disabled={!ready||!text.trim()||working}><Icon name="send" size={17}/></button>
         </form>
         <div className="list-feedback" role="status">{message}</div>

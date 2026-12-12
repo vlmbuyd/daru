@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 930" role="img" aria-labelledby="title desc"><title id="title">plop 저장과 연결 구조</title><desc id="desc">실선은 현재 Mac 로컬 저장과 웹 체험 경로입니다. 점선은 아직 연결되지 않은 Supabase 로그인과 동기화 경로입니다.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="none" stroke="#79c6b6" stroke-width="1.6"/></marker><marker id="later" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="none" stroke="#dfb47b" stroke-width="1.6"/></marker></defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;fill:#e6eceb}.small{font-size:17px;fill:#a6b4b4}.label{font-size:19px;font-weight:600}.node{fill:#202b30;stroke:#3b5357;stroke-width:1.4}.pending .node{fill:#302c26;stroke:#8c7556;stroke-dasharray:6 5}.path{fill:none;stroke:#79c6b6;stroke-width:2.3;marker-end:url(#arrow)}.future{fill:none;stroke:#dfb47b;stroke-width:2;stroke-dasharray:7 6;marker-end:url(#later)}</style><rect width="1320" height="930" rx="24" fill="#131d23"/>
+<text x="44" y="55" font-size="30">plop의 기록, 어디에 남을까요?</text>
+<text x="44" y="88" class="small">2026.12.13 기준 · 웹 배포 완료 / 실제 DB 연결과 마이그레이션은 준비 중</text>
+<path class="path" d="M860 50h55"/>
+<text x="930" y="56" class="small">현재 연결</text>
+<path class="future" d="M1065 50h55"/>
+<text x="1134" y="56" class="small">연결 예정</text>
+<g>
+<rect class="node" x="44" y="132" width="355" height="124" rx="16"/>
+<text x="67" y="168" class="label">Mac 앱 · Electron</text>
+<text x="67" y="198" class="small">내 할 일 · 시간표 · 비서 대화</text>
+<text x="67" y="225" class="small">웹과 같은 화면·일정 처리 코드</text>
+</g>
+<g>
+<rect class="node" x="44" y="325" width="355" height="124" rx="16"/>
+<text x="67" y="361" class="label">이 Mac의 로컬 저장</text>
+<text x="67" y="391" class="small">할 일·기억·루틴·분류를 먼저 저장</text>
+<text x="67" y="418" class="small">기존 데이터 폴더와 백업 유지</text>
+</g>
+<path class="path" d="M220 257v65"/>
+<text x="238" y="299" class="small">즉시 저장</text>
+<g>
+<rect class="node" x="480" y="132" width="355" height="124" rx="16"/>
+<text x="503" y="168" class="label">웹 앱 · React</text>
+<text x="503" y="198" class="small">Cloudflare Pages에서 화면 배포</text>
+<text x="503" y="225" class="small">현재 로그인 없는 체험 공간</text>
+</g>
+<g>
+<rect class="node" x="480" y="325" width="355" height="124" rx="16"/>
+<text x="503" y="361" class="label">이 브라우저의 저장소</text>
+<text x="503" y="391" class="small">체험 데이터는 Mac 기록과 분리</text>
+<text x="503" y="418" class="small">연결 후에도 기기에 먼저 저장</text>
+</g>
+<path class="path" d="M657 257v65"/>
+<text x="675" y="299" class="small">즉시 저장</text>
+<g class="pending">
+<rect class="node" x="918" y="132" width="355" height="317" rx="16"/>
+<text x="941" y="168" class="label">Supabase · 운영 연결 전</text>
+<text x="941" y="198" class="small">Google·카카오 로그인</text>
+<text x="941" y="225" class="small"></text>
+<text x="941" y="252" class="small">계정별 PostgreSQL 기록</text>
+<text x="941" y="279" class="small">RLS로 본인 데이터만 접근</text>
+<text x="941" y="306" class="small"></text>
+<text x="941" y="333" class="small">공통 기록 + 기기 + 서버를 비교</text>
+<text x="941" y="360" class="small">충돌본 보관 후 병합</text>
+</g>
+<g class="pending"><path class="future" d="M838 386h75"/><path class="future" d="M399 420h30v69h666v-35"/></g>
+<text x="970" y="491" class="small">양방향 동기화 예정</text>
+<rect x="44" y="532" width="1229" height="162" rx="16" fill="#19282d"/>
+<text x="67" y="567" class="label">기기 밖으로 나가는 AI 요청은 별도 경로예요</text>
+<text x="67" y="602" font-size="20">질문 + 관련 일정·기억</text>
+<path class="path" d="M326 596h71"/>
+<text x="417" y="602" font-size="20">선택한 AI</text>
+<path class="path" d="M550 596h70"/>
+<text x="639" y="602" font-size="20">변경안 검증</text>
+<path class="path" d="M783 596h70"/>
+<text x="875" y="602" font-size="20">기록 반영 · 필요할 때 확인</text>
+<text x="67" y="653" class="small">Mac: 연결한 모델 이용  /  웹: Functions → Workers AI 코드 준비, 로그인 연결 후 사용</text>
+<g>
+<rect class="node" x="44" y="732" width="595" height="149" rx="16"/>
+<text x="67" y="768" class="label">각 기기에 남기는 것</text>
+<text x="67" y="798" class="small">화면 배치 · 패널 폭 · 소리·알림 설정</text>
+<text x="67" y="825" class="small">채팅 내역 · 외부 서비스 인증 정보</text>
+<text x="67" y="852" class="small">음성 받아쓰기는 Mac에서 처리</text>
+</g>
+<g class="pending">
+<rect class="node" x="659" y="732" width="614" height="149" rx="16"/>
+<text x="682" y="768" class="label">클라우드 연결 후 함께 맞출 것</text>
+<text x="682" y="798" class="small">할 일 · 일정 · 개인 기억 · 루틴</text>
+<text x="682" y="825" class="small">분류 이름·색·아이콘 · 비서 이름·모습</text>
+<text x="682" y="852" class="small">첫 연결 전 백업 → 병합 → 두 기기에서 확인</text>
+</g>
+</svg>

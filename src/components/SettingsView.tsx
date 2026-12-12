@@ -64,9 +64,10 @@ type Props = DaruControls & {
   onTab: (tab: SettingsTab) => void;
 };
 
-function RemindersField() {
+export function RemindersField() {
   const desktop = window.daru;
   const [value, setValue] = useState<Reminders>();
+  const [testing, setTesting] = useState(false), [testMessage, setTestMessage] = useState('');
   useEffect(() => { void desktop?.getReminders?.().then(setValue).catch(() => {}); }, []);
   if (!desktop || !value) return null;
   const apply = async (next: Reminders) => {
@@ -74,13 +75,13 @@ function RemindersField() {
     setValue(saved);
     rememberUndo(async () => {
       const now = await desktop.getReminders();
-      if (now.on !== saved.on || now.lead !== saved.lead) return 'stale';
+      if (now.on !== saved.on || now.lead !== saved.lead || now.atStart !== saved.atStart) return 'stale';
       setValue(await desktop.setReminders(value));
     });
   };
   return (
-    <div className="setting-row">
-      <div className="row">
+    <div className="reminder-settings">
+      <div className="reminder-controls">
       <label className="inline"><input type="checkbox" checked={value.on} onChange={e => void apply({...value, on: e.target.checked})} />시작 전에 알림</label>
       <label className="inline">
         <Select aria-label="알림 시점" value={value.lead} disabled={!value.on} onChange={e => void apply({...value, lead: Number(e.target.value)})}>
@@ -88,13 +89,19 @@ function RemindersField() {
         </Select>
       </label>
       <label className="inline"><input type="checkbox" checked={value.atStart !== false} disabled={!value.on}
-        onChange={e => void apply({...value, atStart: e.target.checked})} />정각에도 알림</label>
+        onChange={e => void apply({...value, atStart: e.target.checked})} />시작할 때도 알림</label>
       </div>
-      <p className="muted setting-help">모아에서 가져온 채용 마감은 3일 전과 당일 오전 9시 이후 한 번씩 알려 드려요.
-        {desktop.testReminder && <> <button type="button" className="link" onClick={() => void desktop.testReminder!().then(ok => { if (!ok) alert('이 Mac에서는 알림을 보낼 수 없어요. 시스템 설정 → 알림에서 플롭을 허용해 주세요.'); })}>알림 보내 보기</button></>}</p>
       {value.on && <div className="notice-sample" aria-label="알림 예시">
-        <Mascot size={26} /><div><strong>{value.lead}분 뒤 시작해요{value.atStart !== false ? ' · 정각에 한 번 더' : ''}</strong><span>팀 회의</span></div>
+        <Mascot size={26} /><div><strong>팀 회의</strong><span>{value.lead}분 뒤 시작해요.</span>
+          {value.atStart !== false && <small>시작 시각에도 알려 드려요.</small>}</div>
       </div>}
+      <p className="muted setting-help">모아에서 가져온 채용 마감은 3일 전과 당일 오전 9시 이후에 알려 드려요.</p>
+      {desktop.testReminder && <div className="reminder-test"><button type="button" className="ghost small" disabled={testing} onClick={async () => {
+        setTesting(true);setTestMessage('');
+        try { setTestMessage(await desktop.testReminder!() ? '테스트 알림을 보냈어요.' : 'Mac 시스템 설정 → 알림에서 plop의 알림을 허용해 주세요.'); }
+        catch {setTestMessage('알림을 보내지 못했어요. 다시 시도해 주세요.');}
+        finally {setTesting(false);}
+      }}>{testing ? '보내는 중…' : '테스트 알림 보내기'}</button><span role="status">{testMessage}</span></div>}
     </div>
   );
 }
@@ -275,7 +282,7 @@ export function DaruSettings({items,onClose,onNavigate}: {items:Item[];onClose?:
     <details className="daru-setting-detail"><summary>플롭이 기억하는 내용</summary><MemoryField items={items} /></details>
     <details className="daru-setting-detail"><summary>다른 AI에서 플롭 사용하기 <small>MCP</small></summary><McpField /></details>
     {onNavigate&&<button type="button" className="ghost small" onClick={()=>onNavigate('account')}>AI 계정 연결 관리</button>}
-    <p className="muted small-note">하루 브리핑 시각은 ‘오늘 계획’에서, 반복 알림은 ‘루틴’에서 바꿀 수 있어요.</p>
+    <p className="muted small-note">브리핑 시각과 반복 일정은 ‘루틴’에서 바꿀 수 있어요.</p>
   </>;
   if(!onClose)return <div className="daru-controls">{content}</div>;
   return <aside id="daru-preferences" className="daru-controls daru-preferences" aria-label="플롭 설정"
