@@ -5,6 +5,8 @@ import {useImeEnter} from '../useImeEnter';
 import {Flags, toneStyle} from './cards';
 import {Icon} from './Icon';
 import {Accordion} from './Accordion';
+import {MotionTabs} from './MotionTabs';
+import {useTabScreenMotion} from '../useTabMotion';
 import {PlopRipple, usePlopRipple} from './PlopRipple';
 import {canArrange, compareListItems, type ListDrop} from '../listOrder';
 import type {Drag} from '../useDrag';
@@ -32,6 +34,7 @@ export function TaskListView({date,items,palette,labels,ready=true,drag,onMove,o
   const [working,setWorking] = useState(false);
   const saving = useRef(false), input = useRef<HTMLInputElement>(null);
   const ripple = usePlopRipple();
+  useTabScreenMotion(content, scope === 'day' ? 0 : 1);
   const week = Array.from({length:7},(_,i)=>addDays(mondayOf(date),i));
   function selectScope(next: ListScope) {
     if (next === scope) return;
@@ -80,16 +83,9 @@ export function TaskListView({date,items,palette,labels,ready=true,drag,onMove,o
     </>;
   }
   return <section className={'task-page'+(scope==='week'?' is-week-board':'')} aria-label="할 일 목록">
-    <div className="list-topbar"><nav className="list-tabs" role="tablist" aria-label="목록 보기" aria-orientation="horizontal" onKeyDown={e=>{
-      const index=scopes.findIndex(x=>x.key===scope);
-      const next=e.key==='ArrowRight'?(index+1)%scopes.length:e.key==='ArrowLeft'?(index+scopes.length-1)%scopes.length:e.key==='Home'?0:e.key==='End'?scopes.length-1:-1;
-      if(next<0)return;
-      e.preventDefault();selectScope(scopes[next].key);
-      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({preventScroll:true});
-    }}>
-      {scopes.map(({key,label})=><button type="button" role="tab" key={key} id={`${tabsId}-${key}`} aria-controls={`${tabsId}-panel`} aria-selected={scope===key} tabIndex={scope===key?0:-1} onClick={()=>selectScope(key)}>{label}</button>)}
-    </nav></div>
-    <div ref={content} className="task-list-scroll" data-list-scroll="" role="tabpanel" tabIndex={0} id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${scope}`}>
+    <div className="list-topbar"><MotionTabs className="list-tabs" label="목록 보기" labels={scopes.map(x=>x.label)} value={scope==='day'?0:1}
+      onChange={i=>selectScope(scopes[i].key)} idPrefix={tabsId} panelId={`${tabsId}-panel`}/></div>
+    <div ref={content} className="task-list-scroll" data-list-scroll="" role="tabpanel" tabIndex={0} id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${scope==='day'?0:1}`}>
       <div className="task-page-inner">
         {scope==='day'?<nav className="list-week" aria-label="목록 날짜 선택">{week.map(d=><button type="button" key={d} data-list-date={d} aria-pressed={d===date} aria-label={d+' 할 일'} className={d===today()?'is-today':''} onClick={()=>onDate(d)}>
           <span>{weekdayName(d)}</span><strong>{Number(d.slice(-2))}</strong><i aria-hidden="true" className={items.some(x=>x.date===d&&!x.done)?'has-items':''}/>

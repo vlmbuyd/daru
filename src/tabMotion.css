@@ -1,0 +1,17 @@
+.motion-tabs {position:relative;display:flex;flex:none;align-items:stretch;gap:4px;padding:5px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface-3) 65%,transparent);box-shadow:0 4px 16px #0000000c;isolation:isolate}
+.motion-tab-indicator {position:absolute;top:0;left:0;border-radius:999px;background:var(--surface-3);border:1px solid var(--line);box-shadow:0 2px 6px #0000001c;pointer-events:none;z-index:-1}
+.motion-tabs button {position:relative;min-width:108px;min-height:37px;padding:8px 20px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
+.motion-tabs button:hover,.motion-tabs button[data-active=true] {color:var(--text)}
+.motion-tabs button:focus-visible {outline-offset:2px}
+@media (prefers-reduced-motion:no-preference) {
+  .motion-tab-indicator {transition:translate 0s cubic-bezier(.22,1,.36,1),width 0s cubic-bezier(.22,1,.36,1)}
+  .motion-tab-indicator[data-sliding=true] {transition-duration:240ms}
+  .motion-tabs button {transition:color 240ms cubic-bezier(.22,1,.36,1),transform 200ms cubic-bezier(.34,1.56,.64,1)}
+  .motion-tabs button:active {transform:scale(.96);transition-duration:240ms,100ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
+}
+/* The view switch belongs to the workspace, outside changing toolbar and panel widths. */
+.workspace.has-calendar {grid-template-rows:48px minmax(0,1fr);row-gap:0}
+.calendar-viewbar {grid-column:1/-1;display:flex;justify-content:center;align-items:flex-start;min-width:0}
+.calendar-viewbar .motion-tabs {padding:3px;gap:2px}
+.calendar-viewbar .motion-tabs button {min-width:84px;min-height:32px;padding:6px 18px}
+@media(max-width:759px) {.workspace.has-calendar{grid-template-rows:44px minmax(0,1fr)}.calendar-viewbar .motion-tabs button{min-width:80px;padding-inline:14px}}

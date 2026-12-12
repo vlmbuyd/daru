@@ -1,4 +1,6 @@
 import {arrangeList, type ListDrop} from './listOrder';
+import {MotionTabs} from './components/MotionTabs';
+import {useTabScreenMotion} from './useTabMotion';
 import {TaskListView} from './components/TaskListView';
 import {workspaceStorage as localStorage} from './workspaceStorage';
 import {NAVIGATE_EVENT, VIEWS, type NavTarget} from './agentTools';
@@ -524,6 +526,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   }
 
   const paneRef = useRef<HTMLDivElement>(null);
+  useTabScreenMotion(paneRef, section === 'calendar' ? (listLayout ? 0 : 1) : -1);
 
   function navigate(direction: number) {
     if (listLayout) { jumpTo(addDays(taskDate, direction)); return; }
@@ -915,10 +918,6 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
             )}
           </div>
         )}
-        <div className="calendar-layout" role="group" aria-label="할 일 보기 방식">
-          <button type="button" aria-pressed={listLayout} onClick={() => setPref({taskLayout: 'list'})}>목록</button>
-          <button type="button" aria-pressed={!listLayout} onClick={() => setPref({taskLayout: 'time'})}>시간표</button>
-        </div>
         {!listLayout && <><label className="sr-only" htmlFor="view-mode">보기</label>
         <Select id="view-mode" aria-label="보기" className="view-select" title={`보기 바꾸기 (${MODES.map(m => keys[m as KeyAction] ? `${keys[m as KeyAction]} ${modeLabels[m]}` : '').filter(Boolean).join(', ')})`} value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
           {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{m === mode && reducedDays ? ` (현재 ${dayCount}일)` : keys[m as KeyAction] ? ` (${keys[m as KeyAction]})` : ''}</option>)}
@@ -953,8 +952,9 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
         </div>
       )}
 
-      <main className="workspace">
+      <main className={'workspace'+(section==='calendar'?' has-calendar':'')}>
         {section === 'calendar' && <>
+          <div className="calendar-viewbar"><MotionTabs className="calendar-layout" label="할 일 보기 방식" labels={['목록','시간표']} value={listLayout?0:1} onChange={i=>setPref({taskLayout:i===0?'list':'time'})}/></div>
           <section className={"calendar" + (listLayout ? " is-list" : "")} aria-label="캘린더" ref={calendarRef}>
             {header}
             {profileReady && profile.name === undefined && <NameField welcome />}

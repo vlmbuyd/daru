@@ -23,6 +23,7 @@ import './shortcuts.css';
 import './googleCalendar.css';
 import './remote.css';
 import './responsive.css';
+import './tabMotion.css';
 
 // The same bundle serves the main window and the two small windows the global shortcuts open.
 const kind = window.daru ? location.hash.slice(1) : '';
