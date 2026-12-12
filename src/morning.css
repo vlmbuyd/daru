@@ -144,3 +144,18 @@
   .pl-day { min-height: 480px; }
 }
 .pl input { user-select: text; -webkit-user-select: text; }
+
+.pl-settings { padding: 10px 26px; flex: none; max-height: 32vh; overflow: auto; }
+.pl-settings .morning-settings { padding: 0; }
+.pl-pool { border: 1px solid #ffffff16; border-radius: 12px; padding: 12px; }
+.pl-pool summary { cursor: pointer; font-size: 13px; color: #b8dfd3; }
+.pl-pool input { width: 100%; margin: 12px 0 6px; }
+.pl-pool ul { max-height: 260px; overflow: auto; }
+.pl-pool li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #ffffff08; font-size: 13px; }
+.pl-pool li > span { flex: 1; }
+.pl-pool small { display: block; color: var(--muted); font-size: 11px; }
+.pl-advice { padding: 10px 12px; border-radius: 12px; background: #8ddac30a; }
+
+.morning > header .morning-progress { position: static; transform: none; margin-left: auto; margin-right: 14px; }
+
+.morning > header > .link { margin-left: 16px; }

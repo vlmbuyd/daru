@@ -136,8 +136,8 @@ type LaneProps = Pick<Props, 'dates' | 'items' | 'palette' | 'busy' | 'ready' | 
 function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy, ready, drag, onCreate, onOpen, onToggleDone}: LaneProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState('');
-  const label = due ? '마감' : '할 일';
-  const name = due ? '마감과 중요한 일' : '시간 미정 할 일';
+  const label = due ? '챙길 일' : '할 일';
+  const name = due ? '챙길 일과 이벤트' : '시간 미정 할 일';
   const dragId = drag.view?.source === 'panel' ? undefined : drag.view?.id;
   const lane = due ? 'due' : 'task';
   const groups = new Map<string, Item[]>();
@@ -189,13 +189,13 @@ function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy,
                         const time = deadlineTime(x);
                         const title = time ? `${time} ${x.title}` : x.title;
                         return (
-                          <div key={x.id} className={`tl-lane-card${x.done ? ' is-done' : ''}${x.id === dragId ? ' is-dragging' : ''}`}
+                          <div key={x.id} className={`tl-lane-card${x.priority === '높음' ? ' is-important' : ''}${x.done ? ' is-done' : ''}${x.id === dragId ? ' is-dragging' : ''}`}
                             style={toneStyle(x, palette)}>
                             {isBirthday(x) ? <AnnualIcon item={x} size={15} /> : <input type="checkbox" checked={x.done} disabled={busy} aria-label={`${title} 완료`}
                               onChange={() => onToggleDone(x)} />}
                             <button type="button" className="tl-lane-title" title={title} aria-label={`${title} 수정`} disabled={busy}
                               onPointerDown={e => { if (!isBirthday(x)) drag.begin(e, x, 'move', 'allday'); }} onClick={() => onOpen(x)}>
-                              <RoutineIcon item={x} />{time && <time>{time} </time>}{x.title}
+                              {x.priority === '높음' && <span className="lane-important" aria-label="중요">✦</span>}<RoutineIcon item={x} />{time && <time>{time} </time>}{x.title}
                             </button>
                           </div>
                         );
@@ -504,14 +504,12 @@ export function Timeline(props: Props) {
         <div className="tl-strip" style={strip}>
         {all.map(d => (
           <div key={d} {...offscreen(d)} className={`tl-day${d === now.date ? ' is-today' : ''}${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? ' is-weekend' : ''}`}>
-            <button type="button" className="day-link" aria-current={d === now.date ? 'date' : undefined} onClick={() => props.onAgenda(d)} aria-label={`${longDate(d)} 하루 보기`}>
+            <button type="button" className="day-link" aria-current={d === now.date ? 'date' : undefined} onClick={() => props.onTaskDate(d)} aria-pressed={d === props.taskDate} aria-label={`${longDate(d)} 할 일 보기`}>
               <span>{weekdayName(d)}</span><strong>{Number(d.slice(8))}</strong>
             </button>
-            <button type="button" className="tl-task-count" aria-pressed={d === props.taskDate}
-              aria-label={`${longDate(d)} 할 일 보기, 미완료 ${props.taskCounts.get(d) ?? 0}개`}
-              title={`${shortDate(d)} 할 일 보기`} onClick={() => props.onTaskDate(d)}>
+            <span className="tl-task-count" aria-label={`미완료 ${props.taskCounts.get(d) ?? 0}개`}>
               <Icon name="check" size={12} /><span>{Math.min(props.taskCounts.get(d) ?? 0, 99)}{(props.taskCounts.get(d) ?? 0) > 99 ? '+' : ''}</span>
-            </button>
+            </span>
           </div>
         ))}
         </div>

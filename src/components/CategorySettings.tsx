@@ -173,7 +173,7 @@ export function CategorySettings({items, palette, labels, icons = {}, onSave, on
   const close = () => { setDraft(undefined); setRemoving(false); setTarget(''); };
   const open = (key: string) => { setMoved(''); setDraft({key, name: name(key), color: palette[key] ?? nextColor(palette), icon: icons[key] ?? ''}); };
   const clean = draft?.name.trim().normalize('NFC') ?? '';
-  const duplicate = keys.some(key => key !== draft?.key && compactCategory(name(key)) === compactCategory(clean));
+  const duplicate = keys.some(key => key !== draft?.key && (compactCategory(name(key)) === compactCategory(clean) || compactCategory(key) === compactCategory(clean)));
   const error = duplicate ? '이미 있는 분류 이름이에요.' : /#/.test(clean) ? '#은 뺄게요. 이름만 적어 주세요.' : '';
 
   function save(e: React.FormEvent) {

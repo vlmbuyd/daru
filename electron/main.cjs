@@ -35,6 +35,10 @@ function seoulNow() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
   const store = new Store(app.getPath('userData'));
+  const moa = require('./moaBridge.cjs').createMoaBridge({dataDir:app.getPath('userData'), moaFile:path.join(app.getPath('appData'), 'Moa', 'Library', 'state.json')});
+  const syncMoa = () => moa.sync().catch(e => console.warn('Moa sync:', e.message));
+  void syncMoa();
+  const moaTimer = setInterval(syncMoa, 15 * 60 * 1000);
   const dataFile = name => path.join(app.getPath('userData'), name);
   let win, chatWin, todayWin, quitting = false;
   app.on('before-quit', () => { quitting = true; });
@@ -489,7 +493,7 @@ else app.whenReady().then(async () => {
   }
   setTimeout(() => void runRoutines(), 4000);
 
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); fs.unwatchFile(store.file); clearInterval(reminderTimer); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); fs.unwatchFile(store.file); clearInterval(reminderTimer); clearInterval(moaTimer); });
 
   create();
   app.on('activate', () => { if (!win || win.isDestroyed()) create(); else if (!win.isVisible()) win.show(); });

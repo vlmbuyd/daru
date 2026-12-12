@@ -97,8 +97,9 @@ test('reject invalid, ineligible or duplicate rows without silently moving them 
     task('기상', {routine:true}), task('점심 식사'), task('다음 일정', {date:addDays(day, 1)}),
     task('예전 일', {date:addDays(day, -2)}), task('기록', {date:''})];
   const rejected = plan({items, selected:[...items.map(x => x.id), 'missing']});
-  assert.equal(rejected.errors.length, items.length + 1);
-  assert.deepEqual(rejected.proposals, []);
+  assert.equal(rejected.errors.length, 5);
+  assert.deepEqual(rejected.proposals.map(p => p.item.title), ['메모','다음 일정','예전 일','기록']);
+  assert.ok(rejected.proposals.every(p => p.item.date === day && p.item.kind === 'task'));
   for (const lines of ['내일 제출', '다음 주 정리', '2027-01-03 수업', '2027.1.3 산책', '1.3 산책', '3시 회의',
     '메모: 확인 필요', '지각 점검 5분', '1시간', '오늘', '#공부', '25:00 회의', '14:30~13:30 회의', '오후 3시까지',
     '작업 30분 45분', '2시간 후 회의', '오후 2시부터 4시까지 회의 30분']) {

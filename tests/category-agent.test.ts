@@ -26,12 +26,12 @@ test('Daru adds a category with a fitting icon, renames it and moves records by 
   assert.deepEqual(categoryCommand('커피챗 분류 지워 줘', set), {ops: [{op: 'delete', name: '커피챗'}]});
 
   const items = [{...blank(now), title: '선배 커피챗', category: '개인 약속'}, {...blank(now), title: '회의록 정리', category: '프로젝트'}];
-  const moved = await local('커피챗 들어간 일정을 회의로 옮겨 줘', items);
-  assert.equal(moved.next!.find(x => x.title === '선배 커피챗')!.category, '회의');
+  const moved = await local('커피챗 들어간 일정을 학습·성장으로 옮겨 줘', items);
+  assert.equal(moved.next!.find(x => x.title === '선배 커피챗')!.category, '공부');
   assert.equal(moved.next!.find(x => x.title === '회의록 정리')!.category, '프로젝트');
   assert.equal(moved.undo!.previous.length, 1);
-  const all = await local('프로젝트 분류 일정을 회의로 옮겨 줘', items);
-  assert.equal(all.next!.find(x => x.title === '회의록 정리')!.category, '회의');
+  const all = await local('프로젝트 분류 일정을 학습·성장으로 옮겨 줘', items);
+  assert.equal(all.next!.find(x => x.title === '회의록 정리')!.category, '공부');
 });
 
 test('a split request makes the new category and explains how records get sorted', async () => {

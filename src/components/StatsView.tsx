@@ -3,8 +3,8 @@ import {DatePicker} from './SchedulePickers';
 import {ReviewPicker} from './ReviewPicker';
 import {addDays, categories, categoryKey, categoryLabel, isCustomCategory, validDate, longDate, mondayOf, rangeProgress, shortDate, today, type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {
-  activityTitle, clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, peakWindow,
-  periodOf, retrospective, shiftReview, summarize, topTopics, weekdayPattern, type Scope,
+  clockWord, entriesOf, focusByDate, focusLevel, focusStreak, FOCUS, hm, hourPattern, hours, peakWindow,
+  periodOf, retrospective, narrativeRecap, shiftReview, summarize, topTopics, weekdayPattern, type Scope,
 } from '../insights';
 import {Icon} from './Icon';
 import {Mascot} from './Mascot';
@@ -21,72 +21,22 @@ type ReviewProps = {
   select: (date:string) => void;
 };
 
-function Review({current, prior, period, cur, prev, day, name, color, select}: ReviewProps) {
+function Review({current, prior, period, cur, prev, name, color, select}: ReviewProps) {
   const [limit, setLimit] = useState(5);
-  const {highlights, completed, logged} = current;
-  const lead = highlights.find(x => x.done);
-  const caption = activityTitle;
-  // The period in one line: what you kept coming back to, then how much got done.
-  const focus = highlights[0] && (highlights[0].days.size > 1 || highlights[0].timed + highlights[0].logged >= 60) ? highlights[0] : undefined;
-  const themes = highlights.slice(0, 3).filter(x => x.days.size > 1 || x.timed + x.logged >= 60);
-  const spent = focus && (focus.timed + focus.logged ? hm(focus.timed + focus.logged) + '을' : focus.days.size + '일을');
-  const finished = highlights.filter(x => x.done);
-  const heading = period.scope === 'day' && finished.length
-    ? finished.slice(0, 3).map(x => caption(x.title)).join(' · ') + (finished.length > 3 ? ' 외 ' + (finished.length - 3) + '가지' : '')
-    : focus ? '주로 ‘' + caption(focus.title) + '’에 ' + spent + (completed ? ' 썼고, 모두 ' + completed + '건을 마쳤어요.' : ' 썼어요.')
-    : lead ? '‘' + caption(lead.title) + '’' + (completed > 1 ? ' 등 ' + completed + '건을 마쳤어요.' : ' 완료했어요.')
-    : logged ? '공부한 시간 ' + hm(logged) + '을 직접 기록했어요.'
-    : cur.focus ? '집중 시간 ' + hm(cur.focus) + '을 기록했어요.'
-    : cur.sleep.nights ? '취침 기록이 ' + cur.sleep.nights + '일 있어요.' : '이 기간에는 주요 활동 기록이 없어요.';
+  const {highlights, completed} = current;
+  const recap = narrativeRecap(current);
   const counts = !cur.focus && (completed > 0 || !!prior.completed && !prev.focus);
   const ranked = (counts ? [...current.byCategory] : Object.entries(cur.byCategory)).filter(([,value]) => value > 0).sort((a,b) => b[1] - a[1]);
   const breakdown = counts ? '분류별 완료 건수' : '집중 시간의 변화';
   const unit = counts ? (n:number) => n + '건' : hm;
   const top = ranked[0];
-  const examples = counts && top ? highlights.filter(x => x.category === top[0] && x.done && x !== lead).slice(0, 2) : [];
-  const repeated = highlights.filter(x => x.days.size > 1).sort((a,b) => b.days.size - a.days.size)[0];
-  const topDays = [...cur.perDay].sort((a,b) => b[1] - a[1]);
-  const description = period.scope === 'day' && completed ? completed + '건을 마쳤어요.' : counts && top
-    ? name(top[0]) + '에서 ' + (examples.length ? examples.map(x => '‘' + caption(x.title) + '’').join(', ') + ' 등 ' : '') + top[1] + '건을 마쳤어요.'
-    : repeated
-    ? '‘' + caption(repeated.title) + '’' + (repeated.timed + repeated.logged ? '에 ' + repeated.days.size + '일 동안 ' + hm(repeated.timed + repeated.logged) + '을 기록했어요.' : '을 ' + repeated.days.size + '일에 걸쳐 마쳤어요.')
-    : topDays.length >= 2 && topDays[0][1] > topDays[1][1]
-      ? shortDate(topDays[0][0]) + '에 ' + hm(topDays[0][1]) + '으로 집중 시간이 가장 길었어요.'
-      : logged && lead ? '직접 더한 공부 시간은 ' + hm(logged) + '이에요.'
-      : cur.focus && lead ? '이 기간에 기록한 집중 시간은 ' + hm(cur.focus) + '이에요.'
-      : !highlights.length && !cur.sleep.nights && !cur.focus ? '완료한 일정이 여기에 모여요.' : '';
   const previous = period.prevLabel.replace(' 이맘때', ' 같은 기간');
-  const dates = period.dates.filter(d => d <= day);
-  const range = (group:string[]) => {
-    const start = group[0], end = group.at(-1)!;
-    const label = (s:string) => (s.slice(0,4) !== day.slice(0,4) || period.scope === 'year' ? s.slice(0,4)+'.' : '') + Number(s.slice(5,7)) + '.' + Number(s.slice(8));
-    return start === end ? label(start) : label(start) + ' – ' + label(end);
-  };
-  const compare = (title:string, a:number, b:number, unit:(value:number)=>string) => {
-    const delta = a-b, max = Math.max(a,b,1);
-    const change = !b ? '이전 기록 없음' : !a ? '현재 기록 없음' : !delta ? '변화 없음' : (delta > 0 ? '+' : '−') + unit(Math.abs(delta));
-    return <div className="rv-comparison">
-      <div><span>{title}</span><strong>{unit(a)}</strong><small>{change}</small></div>
-      <div className="rv-bars" role="img" aria-label={period.label + ' ' + unit(a) + ', ' + previous + ' ' + unit(b)}>
-        <i style={{width:100*a/max + '%'}}/><i style={{width:100*b/max + '%'}}/>
-      </div>
-    </div>;
-  };
   return <div className="rv" aria-label="활동 회고" role="region">
     <section className="rv-overview">
       <div className="rv-copy">
         <h2><Mascot size={33} mood={highlights.length ? 'happy' : 'idle'}/>{period.label} 돌아보기</h2>
-        <p aria-live="polite">{heading}</p>
-        {description && <div>{description}</div>}
-        {period.scope !== 'day' && themes.length > 1 && <ul className="rv-themes" aria-label="이 기간의 주요 활동">
-          {themes.map(x => <li key={x.title}><i style={{background: color(x.category)}} />{caption(x.title)}<small>{x.timed + x.logged ? hm(x.timed + x.logged) : x.days.size + '일'}</small></li>)}
-        </ul>}
+        <div className="rv-narrative" aria-live="polite">{recap.map(line => <p key={line}>{line}</p>)}</div>
       </div>
-      <section className="rv-compare" aria-label="이전 기간과 비교">
-        <div className="rv-legend"><span>{range(dates)}</span><span>{range(period.prev)}</span></div>
-        {compare('주요 일정 완료', completed, prior.completed, n => n + '건')}
-        {counts ? compare('일을 마친 날',current.completedDays,prior.completedDays,n => n + '일') : compare('집중 시간',cur.focus,prev.focus,hm)}
-      </section>
     </section>
     <div className="rv-sections">
       <section className="rv-highlights" aria-label="주요 활동">

@@ -141,7 +141,7 @@ export function useDrag(options: Options) {
           // Moving a deadline between days keeps its precise time. The task row has no time.
           preview = {...s.item, date: allday.date, time: allday.due ? s.item.time : '', updatedAt: new Date().toISOString()};
           // Moving along the lane keeps what put the item there; something new dropped in becomes a deadline.
-          if (allday.due && !isDue(s.item) && s.source !== 'allday') preview.deadline = true;
+          if (allday.due && !isDue(s.item) && s.source !== 'allday') preview.priority = '높음';
           if (!allday.due && isDue(s.item)) {
             preview.deadline = false;
             delete preview.dueTime;
@@ -231,7 +231,7 @@ export function useDrag(options: Options) {
       return;
     }
     const next = s.preview;
-    if (commit && next && (next.kind !== s.item.kind || next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline)) {
+    if (commit && next && (next.kind !== s.item.kind || next.date !== s.item.date || next.time !== s.item.time || next.duration !== s.item.duration || next.deadline !== s.item.deadline || next.priority !== s.item.priority)) {
       opts.current.onCommit(next, s.item);
     }
   }

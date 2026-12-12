@@ -26,7 +26,7 @@
 .mini-events i, .agenda-item i { width: 3px; height: 24px; border-radius: 3px; flex: none; }
 .mini-events button span, .agenda-item button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-events small, .agenda-item small { display: block; color: var(--muted); font-size: 11px; }
-.finished span { text-decoration: line-through; opacity: 0.6; }
+.finished span { text-decoration: none; opacity: 0.6; }
 @media (max-width: 759px) {
   .mini-toggle + .cal-title { flex-basis: calc(100% - 40px); }
 }

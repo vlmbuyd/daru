@@ -18,8 +18,8 @@ type Block = {start: number; end: number; title: string};
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const nextQuarter = (minute: number) => Math.ceil(minute / 15) * 15;
 export const titleKey = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const selectable = (x: Item, day: string) => x.kind === 'task' && !x.done && !x.routine && !isDaily(x) && !x.google?.readOnly
-  && !routineIcon(x) && (x.date === day || x.date === addDays(day, -1));
+const selectable = (x: Item, day: string) => (x.kind === 'task' || x.kind === 'note') && !x.done && !x.routine && !isDaily(x) && !x.google?.readOnly
+  && !routineIcon(x) && validDate(day);
 
 function block(item: Item, offset = 0): Block {
   const start = minutes(item.time) + offset;
@@ -122,10 +122,10 @@ export function planMorning({items, profile, day, now, start, selected, lines}: 
   for (const id of selected) {
     const before = byId.get(id);
     if (!before || !selectable(before, day)) {
-      errors.push('어제나 오늘의 미완료 할 일을 다시 선택해 주세요.');
+      errors.push('아직 끝내지 않은 할 일이나 메모를 다시 선택해 주세요.');
       continue;
     }
-    add({before, item: {...before, date: day, time: before.date === day ? before.time : ''}});
+    add({before, item: {...before, kind: before.kind === 'note' ? 'task' : before.kind, date: day, time: before.date === day ? before.time : ''}});
   }
   for (const [index, raw] of lines.split(/\r?\n/).entries()) {
     if (!raw.trim()) continue;

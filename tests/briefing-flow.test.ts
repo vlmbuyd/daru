@@ -142,3 +142,25 @@ for (const answer of ['아직 남겨 두기', '네']) test('chat asks before mar
     assert.equal(askAboutDeadlines(read(), day), undefined);
   } finally { cleanup(); }
 });
+
+test('오늘 계획 can reopen with automatic briefing disabled and can bring old tasks and undated notes into today', async t => {
+  t.mock.timers.enable({apis:['Date'],now});
+  const old={...blank('2026-11-01'),title:'오래 남은 일',category:'프로젝트'};
+  const note={...blank(''),title:'떠오른 아이디어',kind:'note' as const};
+  setup([old,note],false);
+  const ui=render(React.createElement(App));
+  try {
+    fireEvent.click(await ui.findByRole('button',{name:'오늘 계획'}));
+    const modal=within(await ui.findByRole('dialog',{name:'오늘 무엇을 할까요?'}));
+    fireEvent.click(modal.getByRole('button',{name:'브리핑 시각'}));
+    assert.ok(modal.getByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}));
+    fireEvent.click(modal.getByRole('button',{name:'오래 남은 일 오늘에 담기'}));
+    fireEvent.click(modal.getByRole('button',{name:'떠오른 아이디어 오늘에 담기'}));
+    fireEvent.click(modal.getByRole('button',{name:'시간표에 저장'}));
+    await waitFor(()=>assert.ok(!ui.queryByRole('dialog')));
+    assert.equal(read().length,2);
+    assert.ok(read().every(x=>x.date===day && x.kind==='task'));
+    fireEvent.click(ui.getByRole('button',{name:'오늘 계획'}));
+    assert.ok(await ui.findByRole('dialog',{name:'오늘 무엇을 할까요?'}));
+  } finally {cleanup();}
+});

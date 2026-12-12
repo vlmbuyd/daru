@@ -16,7 +16,8 @@ type RawAction = {op?: unknown; id?: unknown; fields?: unknown};
 
 /** Only display names leave the app. Map a reply to the exact keys offered in this turn. */
 export function modelCategories(labels: CategoryLabels) {
-  const keys = [...Object.keys(categories), ...Object.keys(labels).filter(isCustomCategory)];
+  const grouped = labels.공부 === '학습·성장' || labels.프로젝트 === '일·프로젝트';
+  const keys = [...Object.keys(categories).filter(k => !grouped || !['취업','회의'].includes(k)), ...Object.keys(labels).filter(isCustomCategory)];
   return new Map(keys.map(key => [categoryLabel(key, labels), key]));
 }
 const defaults = modelCategories({});
@@ -33,11 +34,13 @@ export function actionToDraft(action: RawAction, shared: Item[], all: Item[], in
     || Object.keys(fields).some(key => !(EDITABLE_FIELDS as readonly string[]).includes(key))) return undefined;
   // Older replies may still use the stored name of a built-in category.
   const category = typeof fields.category !== 'string' ? undefined : allowed.get(fields.category) ??
+    (['취업','회의'].includes(fields.category) && [...allowed.values()].includes('프로젝트') ? '프로젝트' : undefined) ??
     (fields.category === '생활·식사' && [...allowed.values()].includes('생활·식사') ? '생활·식사' : undefined);
   if ('category' in fields && !category) return undefined;
   if ('priority' in fields && fields.priority !== '보통' && fields.priority !== '높음') return undefined;
   const base = action.op === 'create' ? {...blank(), source} : target!;
   const item = {...base, ...fields, source: base.source} as Item;
+  if (typeof fields.title === 'string') item.title = fields.title.replace(/\s+/g, ' ').trim();
   if (fields.deadline === false) delete item.dueTime;
   if (category) item.category = category;
   if (action.op === 'create' && !item.category && typeof item.title === 'string') item.category = classify(item.title, all);

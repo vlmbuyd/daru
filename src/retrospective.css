@@ -101,3 +101,8 @@
 @media (prefers-reduced-motion: no-preference) {
   @keyframes period-enter { from {opacity:0; transform:translateX(10px)} }
 }
+
+.rv-overview { display: block; }
+.rv-narrative { max-width: 80ch; }
+.rv-copy .rv-narrative p { font-size: 15px; line-height: 1.85; font-weight: 450; color: #cbd3dd; margin: 9px 0; word-break: keep-all; }
+.rv-copy .rv-narrative p:first-child { font-size: 18px; color: #e1e8e5; font-weight: 550; }

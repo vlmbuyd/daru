@@ -57,7 +57,7 @@ export function AddCategory({palette, labels, onAdd, onCancel}: {
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(() => Object.values(swatches).find(c => !Object.values(palette).includes(c)) ?? swatches.파랑);
   const label = name.trim().normalize('NFC');
-  const duplicate = Object.keys(palette).some(key => compactCategory(categoryLabel(key, labels)) === compactCategory(label));
+  const duplicate = Object.keys(palette).some(key => (compactCategory(categoryLabel(key, labels)) === compactCategory(label) || compactCategory(key) === compactCategory(label)));
   const error = duplicate ? '이미 쓰고 있는 이름이에요.' : label.includes('#') ? '이름에서 #을 빼 주세요.' : '';
   const add = () => { if (label && !error) onAdd({key: 'custom:' + crypto.randomUUID(), label, color}); };
   const enter = useImeEnter(add);

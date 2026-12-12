@@ -3,7 +3,9 @@ import {addDays, categories, categoryKey, categoryLabel, clock, colorOf, deadlin
   type CategoryColors, type CategoryLabels, type Item} from '../domain';
 import {hasSleepRecord, isNightSleep, routineIcon, sleepReply} from '../daily';
 import {displayName, type Profile} from '../profile';
-import {byTime} from '../rules';
+import {byTime, urgency} from '../rules';
+import {MorningSettings} from './RoutinesView';
+import type {Prefs} from '../prefs';
 import {autoPlace, morningConflicts, morningEntry, reservations, titleKey, type MorningProposal} from '../morningPlan';
 import {useImeEnter} from '../useImeEnter';
 import {Mascot} from './Mascot';
@@ -12,6 +14,7 @@ import {isBirthday, birthdaysNear} from '../birthdays';
 
 type Props = {
   items: Item[]; profile: Profile; day: string; onClose: () => void;
+  initialPlan?: boolean; morningSettings?: Prefs['morning']; onMorningChange?: (value: Prefs['morning']) => void;
   palette?: CategoryColors; categoryLabels?: CategoryLabels;
   onSave: (before: Item[], next: Item[]) => Promise<boolean>;
 };
@@ -52,13 +55,15 @@ function SleepBar({bed, wake, latest, disabled, onChange}: {bed: number; wake: n
   </div>;
 }
 
-export function MorningBrief({items, profile, day, onClose, onSave, palette = categories, categoryLabels = {}}: Props) {
+export function MorningBrief({items, profile, day, onClose, onSave, palette = categories, categoryLabels = {}, initialPlan = false, morningSettings, onMorningChange}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const tray = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialPlan ? 1 : 0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pickQuery, setPickQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [rows, setRows] = useState<MorningProposal[]>([]);
+  const [rows, setRows] = useState<MorningProposal[]>(() => initialPlan ? items.filter(x => !x.done && !x.google?.readOnly && !x.routine && !routineIcon(x) && x.date === day && x.kind === 'task' && !x.time).map(before => ({before, item: {...before}, notBefore: quarter(nowMinutes())})) : []);
   const [draft, setDraft] = useState('');
   const [hint, setHint] = useState('');
   const [error, setError] = useState('');
@@ -70,14 +75,14 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
   const [sleep, setSleep] = useState(() => {
     const usual = profile.daily.slots.sleep;
     const wake = Math.min(latest, toBar(usual.end || '07:30'));
-    return {on: true, bed: Math.max(0, Math.min(wake - 30, toBar(usual.start || '00:00'))), wake};
+    return {on: !initialPlan, bed: Math.max(0, Math.min(wake - 30, toBar(usual.start || '00:00'))), wake};
   });
   const yesterday = addDays(day, -1);
-  const open = birthdaysNear(items, day).filter(x => x.kind !== 'note' && !x.done && !x.routine && !routineIcon(x));
+  const open = birthdaysNear(items, day).filter(x => !x.done && !x.routine && !routineIcon(x));
   const scheduled = open.filter(x => x.date === day)
     .sort((a, b) => Number(isDue(b)) - Number(isDue(a)) ||
       (deadlineTime(a) || '24:00').localeCompare(deadlineTime(b) || '24:00') || byTime(a, b));
-  const missed = open.filter(x => x.date === yesterday && x.kind === 'task').sort(byTime);
+  const missed = open.filter(x => (!x.date || x.date < day) && (x.kind === 'task' || x.kind === 'note')).sort((a,b) => urgency(b, day) - urgency(a, day));
   const due = scheduled.filter(isDue);
   const hour = now / 60;
   const greeting = hour < 12 ? '좋은 아침이에요' : hour < 18 ? '좋은 오후예요' : '좋은 저녁이에요';
@@ -119,7 +124,7 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
       for (const id of selected) {
         const before = byId.get(id);
         if (!before || have.has(id)) continue;
-        const item = {...before, date: day, time: before.date === day ? before.time : ''};
+        const item = {...before, kind: before.kind === 'note' ? 'task' as const : before.kind, date: day, time: before.date === day ? before.time : ''};
         kept.push({before, item, ...bounds(item)});
       }
       return kept;
@@ -215,8 +220,8 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
   }
 
   function row(x: Item) {
-    const previous = x.date === yesterday;
-    const editable = !x.google?.readOnly && (previous || (!x.time && x.kind === 'task'));
+    const previous = !x.date || x.date < day;
+    const editable = !x.google?.readOnly && (previous || (!x.time && (x.kind === 'task' || x.kind === 'note')));
     return <li key={x.id}>
       <label className={editable ? 'can-plan' : ''}>
         {editable ? <input type="checkbox" aria-label={x.title + ' 오늘 배치'} checked={selected.includes(x.id)}
@@ -238,7 +243,7 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
       <span className="pl-handle" aria-hidden="true" />
       <div className="pl-card-text">
         <strong>{item.title}</strong>
-        <small>{category(item)}{item.dueTime && ' · ' + item.dueTime + ' 마감'}{r.before?.date === yesterday && ' · 어제에서'}</small>
+        <small>{category(item)}{item.dueTime && ' · ' + item.dueTime + ' 마감'}{r.before && r.before.date !== day && ' · ' + (r.before.date || '날짜 없음') + '에서'}</small>
         {r.reason && !item.time && <small className="pl-reason">{r.reason}</small>}
       </div>
       <div className="pl-length" role="group" aria-label={item.title + ' 걸리는 시간'}>
@@ -263,9 +268,11 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
     onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && !moving) { e.preventDefault(); if (!saving) onClose(); } }}>
     <header>
       <span>{longDate(day)}</span>
+      {morningSettings && <button type="button" className="link" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(v => !v)}>브리핑 시각</button>}
       <div className="morning-progress" aria-label={stages[step]}>{stages.map((s, i) => <i key={s} className={i <= step ? 'lit' : ''} />)}</div>
       <button type="button" className="icon-button" disabled={saving} aria-label="브리핑 닫기" onClick={onClose}><Icon name="close" size={17} /></button>
     </header>
+    {settingsOpen && <div className="pl-settings"><MorningSettings compact morning={morningSettings} onMorningChange={onMorningChange} /></div>}
     {step === 0 ? <div className="morning-body">
       <div className="morning-intro">
         <div className="morning-face" aria-hidden="true"><i /><Mascot size={62} mood="happy" /></div>
@@ -280,8 +287,8 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
         {scheduled.length ? <ul>{scheduled.map(row)}</ul> : <p>다음 화면에서 새 일을 적을 수 있어요.</p>}
       </section>
       <section>
-        <h3>어제 못 끝낸 일 <span>{missed.length}</span></h3>
-        {missed.length ? <ul>{missed.map(row)}</ul> : <p>어제 남겨 둔 할 일이 없어요.</p>}
+        <h3>아직 남은 일 <span>{missed.length}</span></h3>
+        {missed.length ? <ul>{missed.map(row)}</ul> : <p>남겨 둔 할 일이나 메모가 없어요.</p>}
       </section>
       <p className="morning-hint">오늘 할 일만 고르세요. 다음 화면에서 시간표에 끌어 놓아요.</p>
     </div> : <div className="pl">
@@ -306,6 +313,18 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
               onChange={(bed, wake) => setSleep(s => ({...s, bed, wake}))} />
           </>}
         </section>
+        <details className="pl-pool" open={initialPlan || undefined}>
+          <summary>남은 일에서 가져오기 <span>{open.filter(x => !replaced.has(x.id) && !x.google?.readOnly && (x.kind === 'task' || x.kind === 'note')).length}</span></summary>
+          <input aria-label="가져올 할 일 검색" placeholder="지난 할 일, 메모, 앞으로 할 일 검색" value={pickQuery} onChange={e => setPickQuery(e.target.value)} />
+          <ul>{open.filter(x => !replaced.has(x.id) && !x.google?.readOnly && (x.kind === 'task' || x.kind === 'note') && x.title.includes(pickQuery)).sort((a,b) => urgency(b, day) - urgency(a, day)).map(x =>
+            <li key={x.id}><span>{x.title}<small>{x.date || '날짜 없음'}{x.date > day && ' · 오늘로 옮겨요'}</small></span>
+              <button type="button" className="ghost small" aria-label={x.title + ' 오늘에 담기'} onClick={() => {
+                const item = {...x, kind: 'task' as const, date: day, time: x.date === day && x.time >= clock(notBefore) ? x.time : ''};
+                setRows(rs => [...rs, {before:x, item, ...bounds(item)}]);
+                setSelected(ids => [...ids,x.id]);
+              }}>담기</button></li>)}</ul>
+        </details>
+        <p className="pl-advice">다루라면 마감이 가까운 일부터 골라 빈 시간에 놓겠어요. 오늘 하기 어려운 일은 그대로 남겨 두어도 돼요.</p>
         <div className="pl-input">
           <Icon name="plus" size={16} />
           <input {...enter} value={draft} aria-label="할 일 담기" placeholder="예: 발표 자료 검토 45분, 오후 3시 팀 회의"

@@ -9,13 +9,16 @@ export function morningDue(settings: Prefs['morning'], day: string, now: number,
 
 export function useMorning(settings: Prefs['morning'], ready: boolean) {
   const [opened, setOpened] = useState('');
+  const [planning, setPlanning] = useState(false);
   const last = useRef('');
-  const show = useCallback(() => {
+  const open = useCallback((plan: boolean) => {
+    setPlanning(plan);
     const date = today();
     last.current = date;
     try { localStorage.setItem(LAST_OPENED, date); } catch { /* keep this session's marker */ }
     setOpened(date);
   }, []);
+  const show = useCallback(() => open(false), [open]);
   useEffect(() => {
     if (!ready || opened || !settings.enabled) return;
     const check = () => {
@@ -39,5 +42,5 @@ export function useMorning(settings: Prefs['morning'], ready: boolean) {
       document.removeEventListener('visibilitychange', check);
     };
   }, [settings, ready, opened, show]);
-  return {opened, show, close: () => setOpened('')};
+  return {opened, planning, show, openPlan: () => open(true), close: () => setOpened('')};
 }

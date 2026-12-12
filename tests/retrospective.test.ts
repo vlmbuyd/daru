@@ -72,9 +72,9 @@ test('historical untimed years show actual topics and category counts, with day 
   click('년');
   click('이전 기간');
   assert.equal(date(), '2025-12-09');
-  assert.match(review().querySelector('.rv-copy')!.textContent!, /사이트 개편.*4건.*개발에서.*앱 출시.*3건/);
+  assert.match(review().querySelector('.rv-copy')!.textContent!, /사이트 개편.*여러 날.*앱 출시.*팀 회의/);
   assert.match(within(review()).getByRole('region', {name:'분류별 완료 건수'}).textContent!, /개발3건\+2건/);
-  assert.match(review().textContent!, /일을 마친 날3일/);
+  assert.equal(ui.queryByRole('region', {name:'이전 기간과 비교'}),null);
   assert.doesNotMatch(review().textContent!, /집중 시간|0분/);
   fireEvent.click(within(review()).getAllByRole('button', {name:'8월 5일'})[0]);
   assert.equal(date(), '2025-08-05');
@@ -89,7 +89,7 @@ test('historical untimed years show actual topics and category counts, with day 
   // One period at a time; the change from the period before is part of the review itself.
   assert.equal(ui.queryByRole('button',{name:'기간 비교'}),null);
   assert.equal(within(ui.getByRole('region',{name:'기간 선택'})).getByRole('button',{name:'7월'}).getAttribute('aria-pressed'),'true');
-  assert.ok(ui.getByRole('region',{name:'이전 기간과 비교'}));
+  assert.equal(ui.queryByRole('region',{name:'이전 기간과 비교'}),null);
   click('일');
   click('오늘');
   assert.equal(date(), now);

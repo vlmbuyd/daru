@@ -67,7 +67,7 @@ test('Ctrl+Z and ⌘Z step back through calendar, recurring items, settings and 
     click('작은 달력 접기');
     assert.equal(prefs().miniOpen, false);
     click('설정');
-    click('공부 분류 수정');
+    click('학습·성장 분류 수정');
     const name = ui.getByLabelText('분류 이름');
     fireEvent.change(name, {target: {value: '학습'}});
     assert.equal(ctrlZ(name), true);
@@ -82,7 +82,7 @@ test('Ctrl+Z and ⌘Z step back through calendar, recurring items, settings and 
     ctrlZ();
     await waitFor(() => assert.equal(profile().daily.slots.lunch.on, true));
     cmdZ();
-    await waitFor(() => assert.equal(prefs().categoryLabels['공부'], undefined));
+    await waitFor(() => assert.equal(prefs().categoryLabels['공부'], '학습·성장'));
     assert.notEqual(prefs().palette['공부'], '#D381A0');
     click('다루');
     const input = ui.getByLabelText('다루에게 말하기');

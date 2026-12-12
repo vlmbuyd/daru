@@ -181,10 +181,10 @@ test('editing and deleting categories updates the schedule, month, statistics, f
   try {
     await ready();
     click('설정');
-    click('공부 분류 수정');
+    click('학습·성장 분류 수정');
     change('분류 이름', '개인 공부');
-    change('공부 색', '#123456');
-    change('공부 색', '#654321');
+    change('학습·성장 색', '#123456');
+    change('학습·성장 색', '#654321');
     assert.equal(loadPrefs().palette.공부, categories.공부, 'color picker previews are not history entries');
     click('저장');
     assert.equal(loadPrefs().palette.공부, '#654321');
@@ -263,17 +263,17 @@ test('a color set and every name change at once, and colors picked on single ite
     const bulk = within(ui.getByRole('group', {name:'분류 한 번에 편집'}));
     fireEvent.click(bulk.getByRole('button', {name:/파스텔/}));
     assert.equal(bulk.getByRole('button', {name:/파스텔/}).getAttribute('aria-pressed'), 'true');
-    fireEvent.change(bulk.getByLabelText('취업 이름'), {target:{value:'공부'}});
+    fireEvent.change(bulk.getByLabelText('프로젝트 이름'), {target:{value:'공부'}});
     assert.equal(bulk.getAllByRole('alert').length, 2);
     assert.ok((bulk.getByRole('button', {name:'모두 저장'}) as HTMLButtonElement).disabled);
-    fireEvent.change(bulk.getByLabelText('취업 이름'), {target:{value:'구직'}});
+    fireEvent.change(bulk.getByLabelText('프로젝트 이름'), {target:{value:'구직'}});
     fireEvent.click(bulk.getByLabelText(/따로 고른 색 1개/));
     fireEvent.click(bulk.getByRole('button', {name:'모두 저장'}));
     await waitFor(() => assert.ok(saved));
     const pastel = themePalette(start, themes.find(t => t.name === '파스텔')!);
     assert.deepEqual(saved!.palette, pastel);
     assert.equal(saved!.palette.미분류, categories.미분류);
-    assert.deepEqual(saved!.labels, {취업:'구직'});
+    assert.deepEqual(saved!.labels, {프로젝트:'구직'});
     assert.equal(items![0].color, undefined);
     assert.equal(colorOf(items![0], saved!.palette), pastel.공부);
   } finally { cleanup(); }

@@ -110,7 +110,7 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   // Upcoming reminders include scheduled tasks without a duplicate today filter.
   const panel = ui.getByRole('complementary', {name: '할 일 패널'});
   assert.ok(within(panel).getByRole('tab', {name: /^날짜별 할 일/}));
-  fireEvent.click(ui.getByRole('button', {name: `${longDate(tomorrow)} 할 일 보기, 미완료 1개`}));
+  fireEvent.click(ui.getByRole('button', {name: `${longDate(tomorrow)} 할 일 보기`}));
   assert.ok(within(panel).getByRole('checkbox', {name: '샘플 운동 완료'}));
   assert.equal(views.value, '5day');
   fireEvent.click(within(panel).getByRole('button', {name: '전날 할 일'}));
@@ -157,8 +157,8 @@ test('browser preview: agent chat, review, edit, keyboard move, complete, delete
   fireEvent.click(ui.getByRole('button', {name: '0시–7시 펼치기'}));
   assert.equal(ui.queryByRole('button', {name: /0시–7시 펼치기, 숨긴 일정/}), null);
   fireEvent.change(ui.getByLabelText('보기'), {target: {value: '5day'}});
-  fireEvent.click(ui.getByRole('button', {name: `${longDate(t)} 하루 보기`}));
-  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, 'day');
+  fireEvent.click(ui.getByRole('button', {name: `${longDate(t)} 할 일 보기`}));
+  assert.equal((ui.getByLabelText('보기') as HTMLSelectElement).value, '5day');
 
   // Zoom lives in the options popover and is remembered.
   fireEvent.change(ui.getByLabelText('보기'), {target: {value: '5day'}});

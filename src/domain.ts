@@ -394,13 +394,15 @@ export const categoryName = (category?: string) => !category ? '미분류' : cat
 /** Keys stay stable through renames. A removed category looks unassigned until undo. */
 export function categoryKey(category: string | undefined, palette: CategoryColors) {
   const key = categoryName(category);
-  return Object.hasOwn(palette, key) || Object.hasOwn(categories, key) ? key : '미분류';
+  if (!Object.hasOwn(palette, key) && (key === '취업' || key === '회의') && Object.hasOwn(palette, '프로젝트')) return '프로젝트';
+  return Object.hasOwn(palette, key) ? key : '미분류';
 }
 
 /** Built-in names shown differently from their stored key. */
 export const builtinLabels: CategoryLabels = {'생활·식사': '생활'};
 
 export function categoryLabel(key: string, labels: CategoryLabels = {}) {
+  if (['취업','회의'].includes(key) && labels.프로젝트 === '일·프로젝트' && !labels[key]) return labels.프로젝트;
   return Object.hasOwn(labels, key) ? labels[key] : isCustomCategory(key) ? labels.미분류 ?? '미분류' : builtinLabels[key] ?? key;
 }
 

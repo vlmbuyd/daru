@@ -16,6 +16,7 @@ import {displayName, dueSlot, refreshMemory, shouldRelearn, type Routine} from '
 import {useRecords, type SaveOptions} from './useRecords';
 import {rememberUndo, useUndoKeys} from './undo';
 import {useProfile} from './useProfile';
+import {groupPalette, groupLabels, groupIcons, regroup} from './categoryGroups';
 import {MorningBrief} from './components/MorningBrief';
 import {useMorning} from './useMorning';
 import {usePendingReview} from './pendingReview';
@@ -160,6 +161,22 @@ export function App() {
       setPrefs(prefsRef.current);
     });
   }
+  const regrouping = useRef(false);
+  useEffect(() => {
+    if (!ready || prefs.categoryLayoutVersion === 1 || regrouping.current) return;
+    regrouping.current = true;
+    const old = prefsRef.current;
+    try { localStorage.setItem('daru.categories.before-groups', JSON.stringify({palette:old.palette, categoryLabels:old.categoryLabels, categoryIcons:old.categoryIcons})); }
+    catch { regrouping.current = false; return; }
+    const next = regroup(itemsRef.current, old.categoryLabels);
+    void commit(next).then(saved => {
+      if (saved) {
+        prefsRef.current = {...prefsRef.current, categoryLayoutVersion:1, palette:{...groupPalette}, categoryLabels:{...groupLabels}, categoryIcons:{...groupIcons}, panelCategory:''};
+        setPrefs(prefsRef.current);
+      }
+      else regrouping.current = false;
+    });
+  }, [ready, prefs.categoryLayoutVersion]);
   const toggleFold = () => setPref({folded: !prefsRef.current.folded});
   const setFoldHours = (foldStart: number, foldEnd: number) => setPref({foldStart, foldEnd});
 
@@ -670,7 +687,7 @@ export function App() {
   }
 
   function createAt(date: string, time: string, duration = 60, deadline = false, selection?: SelectionRange) {
-    openEditor({...blank(date, time), ...(selection && {id: selection.draft.id}), duration, ...(deadline ? {deadline: true} : {}), ...(section === 'calendar' && mode === 'month' ? {kind: 'event' as const} : {})}, true, [], selection);
+    openEditor({...blank(date, time), ...(selection && {id: selection.draft.id}), duration, ...(deadline ? {priority: '높음' as const} : {}), ...(section === 'calendar' && mode === 'month' ? {kind: 'event' as const} : {})}, true, [], selection);
   }
 
   // ---------------------------------------------------------------- model connection
@@ -807,6 +824,7 @@ export function App() {
         <button type="button" className="icon-button" aria-label={`다음 ${pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
+        <button type="button" className="ghost small plan-today" disabled={!ready || !profileReady} onClick={morning.openPlan}><Icon name="spark" size={15} />오늘 계획</button>
         {isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
@@ -1000,7 +1018,7 @@ export function App() {
           const updated = before ? records.flatMap(x => x.id !== before.id ? [x] : next ? [next] : []) : [...records, next!];
           return commit(updated, next ? '챙길 날을 저장했어요.' : '챙길 날을 지웠어요.');
         }} />}
-      {morning.opened && <MorningBrief day={morning.opened} items={items} profile={profile} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
+      {morning.opened && <MorningBrief initialPlan={morning.planning} morningSettings={prefs.morning} onMorningChange={morning => setPref({morning})} day={morning.opened} items={items} profile={profile} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
         onClose={morning.close} onSave={async (before, next) => {
           if (before !== itemsRef.current || morning.opened !== today()) return false;
           const saved = await commit(next, '오늘 시간표에 저장했어요.');

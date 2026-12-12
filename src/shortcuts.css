@@ -42,7 +42,7 @@
 .sc-replay { position: absolute; display: grid; place-items: center; left: 5px; bottom: 5px; width: 20px; height: 20px; border-radius: 50%; background: #15172288; color: var(--text); }
 .sc-preview:hover .sc-replay { background: var(--bg); }
 @keyframes sc-open { from { transform: translateY(4px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes sc-finish { to { text-decoration: line-through; color: var(--muted); } }
+@keyframes sc-finish { to { text-decoration: none; color: var(--muted); } }
 @container (max-width: 480px) {
   .sc-card { gap: 12px; grid-template-columns: 140px minmax(0, 1fr); }
   .sc-local { grid-template-columns: 1fr; }

@@ -1,5 +1,7 @@
 import {categories, compactCategory, isCategoryIcon, isCustomCategory, previousDefaults, retunedColors, type CategoryColors, type CategoryIcons, type CategoryLabels} from './domain';
 
+import {groupPalette, groupLabels, groupIcons} from './categoryGroups';
+
 const beforeAppointments: CategoryColors = {
   공부: '#7392E2', 취업: '#AC8BDB', 프로젝트: '#55B38F', '생활·식사': '#AA9886',
 };
@@ -21,6 +23,7 @@ function railOrder(value: unknown): RailPage[] {
 }
 
 export type Prefs = {
+  categoryLayoutVersion: number;
   railOrder: RailPage[];
   morning: {enabled: boolean; mode: 'first' | 'time'; time: string};
   hourHeight: number;
@@ -50,9 +53,9 @@ export const HOUR_MAX = 160;
 export function defaultPrefs(): Prefs {
   const wide = typeof window === 'undefined' || (window.innerWidth || 1200) > 900;
   return {
-    railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
+    categoryLayoutVersion: 1, railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
-    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...categories}, categoryLabels: {}, categoryIcons: {}, paletteVersion: 2,
+    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...groupPalette}, categoryLabels: {...groupLabels}, categoryIcons: {...groupIcons}, paletteVersion: 2,
   };
 }
 
@@ -61,6 +64,11 @@ export function loadPrefs(): Prefs {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     const next = {...base};
+    if (saved.palette) {
+      next.categoryLayoutVersion = saved.categoryLayoutVersion === 1 ? 1 : 0;
+      next.palette = next.categoryLayoutVersion ? {} : {...categories};
+      next.categoryLabels = {}; next.categoryIcons = {};
+    }
     next.railOrder = railOrder(saved.railOrder);
     const morning = saved.morning;
     if (morning && typeof morning === 'object') {

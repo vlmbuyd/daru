@@ -263,7 +263,7 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
           </div>
           <div className="ed-flags">
             <button type="button" aria-pressed={draft.priority === '높음'} onClick={() => set('priority', draft.priority === '높음' ? '보통' : '높음')}>중요</button>
-            {draft.kind !== 'note' && <button type="button" aria-pressed={isDue(draft)} onClick={() => setDraft(d => ({...d, deadline: !isDue(d), dueTime: undefined}))}>마감</button>}
+            {draft.kind !== 'note' && <button type="button" aria-pressed={isDue(draft)} title="제출·납부처럼 끝내야 하는 기한이 있을 때 켜세요. 행사나 기념일은 일정으로 남겨요." onClick={() => setDraft(d => ({...d, deadline: !isDue(d), dueTime: undefined}))}>마감</button>}
             <label className="month-choice">월간
               <Select aria-label="월간 표시" value={draft.monthly === undefined ? 'auto' : draft.monthly ? 'show' : 'hide'}
                 onChange={e => set('monthly', e.target.value === 'auto' ? undefined : e.target.value === 'show')}>

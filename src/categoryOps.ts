@@ -55,7 +55,7 @@ export function applyCategoryOps(set: CategorySet, ops: CategoryOp[]): {set: Cat
   if (ops.length > MAX_OPS) return {error: `분류는 한 번에 ${MAX_OPS}개까지 바꿀 수 있어요.`};
   const next: CategorySet = {palette: {...set.palette}, categoryLabels: {...set.categoryLabels}, categoryIcons: {...set.categoryIcons}};
   const lines: string[] = [], names = new Map<string, string>(), removed: string[] = [];
-  const taken = (name: string, except?: string) => Object.keys(next.palette).some(k => k !== except && compactCategory(categoryLabel(k, next.categoryLabels)) === compactCategory(name));
+  const taken = (name: string, except?: string) => Object.keys(next.palette).some(k => k !== except && (compactCategory(categoryLabel(k, next.categoryLabels)) === compactCategory(name) || compactCategory(k) === compactCategory(name)));
   for (const op of ops) {
     if (!op || typeof op !== 'object' || typeof op.name !== 'string') return {error: '분류 변경 내용을 읽지 못했어요.'};
     if (op.color !== undefined && (typeof op.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(op.color))) return {error: '분류 색은 #RRGGBB 형식이어야 해요.'};

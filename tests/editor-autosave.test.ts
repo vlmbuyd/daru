@@ -30,15 +30,15 @@ test('an existing item saves what changed when the window closes, and 되돌리�
     const first = mount(meeting);
     assert.equal(first.ui.queryByRole('button', {name: '취소'}), null);
     assert.ok(first.ui.getByRole('button', {name: '완료'}));
-    fireEvent.click(first.ui.getByRole('radio', {name: /회의/}));
+    fireEvent.click(first.ui.getByRole('radio', {name: /약속·이벤트/}));
     assert.match(first.ui.container.querySelector('.ed-autosave')!.textContent!, /닫으면 저장/);
     fireEvent.keyDown(first.ui.getByRole('dialog'), {key: 'Escape'});
     assert.equal(first.saved.length, 1);
-    assert.equal(first.saved[0].category, '회의');
+    assert.equal(first.saved[0].category, '개인 약속');
     cleanup();
 
     const second = mount(meeting);
-    fireEvent.click(second.ui.getByRole('radio', {name: /회의/}));
+    fireEvent.click(second.ui.getByRole('radio', {name: /약속·이벤트/}));
     fireEvent.click(second.ui.getByRole('button', {name: '되돌리기'}));
     await waitFor(() => assert.equal(second.closed(), 1));
     assert.equal(second.saved.length, 0);
@@ -85,9 +85,9 @@ test('category icons: built-in line icons, emoji and safe drawn paths', () => {
   assert.equal(iconPath('line:coffee')?.startsWith('M'), true);
   assert.equal(iconText('svg:M4 12h16'), '새로 그린 아이콘');
   const set = {palette: defaultPrefs().palette, categoryLabels: {}, categoryIcons: {}};
-  assert.ok('error' in applyCategoryOps(set, [{op: 'update', name: '회의', icon: 'line:nothing'}]));
-  const drawn = applyCategoryOps(set, [{op: 'update', name: '회의', icon: 'svg:M5 5h14v10H5z'}]);
-  assert.ok(!('error' in drawn) && drawn.set.categoryIcons.회의 === 'svg:M5 5h14v10H5z');
+  assert.ok('error' in applyCategoryOps(set, [{op: 'update', name: '프로젝트', icon: 'line:nothing'}]));
+  const drawn = applyCategoryOps(set, [{op: 'update', name: '프로젝트', icon: 'svg:M5 5h14v10H5z'}]);
+  assert.ok(!('error' in drawn) && drawn.set.categoryIcons.프로젝트 === 'svg:M5 5h14v10H5z');
 });
 
 test('sleep and meals take the quiet theme colors', () => {

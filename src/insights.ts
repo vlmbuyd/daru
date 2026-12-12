@@ -395,3 +395,27 @@ export function activityTitle(title: string) {
     .replace(/\s+\d+(?:[-.]\d+)?\s*[~–—]\s*\d+(?:[-.]\d+)?(?:강|장|절)?$/, '').trim();
   return short || title;
 }
+
+/** A recap based on recorded activity, without turning future plans into accomplishments. */
+export function narrativeRecap(current: ReturnType<typeof retrospective>) {
+  const rows = current.highlights;
+  if (!rows.length) return ['아직 이 기간에 마친 활동이 없어요. 완료한 일과 기록한 시간이 쌓이면 함께 돌아볼 수 있어요.'];
+  const selected: Highlight[] = [];
+  const take = (row?: Highlight) => { if (row && !selected.includes(row)) selected.push(row); };
+  take(rows[0]);
+  take(rows.find(x => /영화|공연|전시|여행|수료|졸업|디프리|회식|축제|기념|데이트/.test(x.title)));
+  for (const row of rows) if (selected.length < 5) take(row);
+  const named = (x: Highlight) => '‘' + activityTitle(x.title) + '’';
+  const ongoing = selected.filter(x => x.days.size > 1);
+  const completed = selected.filter(x => x.done && !ongoing.includes(x));
+  const logged = selected.filter(x => !x.done && !ongoing.includes(x));
+  const lines: string[] = [];
+  if (ongoing.length) lines.push(ongoing.map(named).join(', ') + ' 같은 활동을 여러 날에 걸쳐 이어 갔어요.');
+  if (completed.length) lines.push(completed.map(named).join(', ') + (ongoing.length ? ' 같은 활동도 마쳤어요.' : ' 같은 활동을 마쳤어요.'));
+  if (logged.length) lines.push(logged.map(named).join(', ') + '에 시간을 들인 기록도 남겼어요.');
+  if (selected.length > 1) {
+    const groups = new Set(selected.map(x => x.category));
+    lines.push(groups.size > 1 ? (ongoing.length ? '꾸준히 한 일과 기억할 만한 활동이 함께 쌓인 시간이었어요.' : '여러 관심사에 시간을 나누어 쓴 기간이었어요.') : '‘' + activityTitle(rows[0].title) + '’을 중심으로 활동을 쌓아 갔어요.');
+  }
+  return lines;
+}
