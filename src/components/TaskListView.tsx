@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useId, useRef, useState} from 'react';
 import {addDays, categoryKey, categoryLabel, mondayOf, shortDate, today, weekdayName, type Item, type CategoryColors, type CategoryLabels} from '../domain';
 import {isDaily, routineIcon} from '../daily';
 import {useImeEnter} from '../useImeEnter';
@@ -7,6 +7,12 @@ import {Icon} from './Icon';
 import {PlopRipple, usePlopRipple} from './PlopRipple';
 
 export type ListScope = 'day' | 'week' | 'upcoming' | 'inbox';
+const scopes = [
+  {key:'day', label:'이날 할 일'},
+  {key:'week', label:'주간 보드'},
+  {key:'upcoming', label:'다가오는 7일'},
+  {key:'inbox', label:'모아 둔 일'},
+] as const;
 export function listRecords(items: Item[], date: string, scope: ListScope, now = today()) {
   return items.filter(x => scope === 'day' ? x.date === date
     : scope === 'week' ? x.date >= mondayOf(date) && x.date <= addDays(mondayOf(date),6)
@@ -24,6 +30,13 @@ type Props = {
 };
 export function TaskListView({date,items,palette,labels,ready=true,onDate,onOpen,onToggle,onCapture,onAsk}: Props) {
   const [scope,setScope] = useState<ListScope>('day');
+  const tabsId = useId();
+  const content = useRef<HTMLDivElement>(null);
+  function selectScope(next: ListScope) {
+    if (next === scope) return;
+    setScope(next);setMessage('');
+    if (content.current) content.current.scrollTop = 0;
+  }
   const [text,setText] = useState(''), [message,setMessage] = useState('');
   const [working,setWorking] = useState(false);
   const saving = useRef(false), input = useRef<HTMLInputElement>(null);
@@ -54,11 +67,20 @@ export function TaskListView({date,items,palette,labels,ready=true,onDate,onOpen
     <button type="button" className="icon-button list-task-edit" aria-label={x.title+' 수정'} onClick={()=>onOpen(x)}><Icon name="right" size={14}/></button>
   </li>;
   return <section className={'task-page'+(scope==='week'?' is-week-board':'')} aria-label="할 일 목록">
+    <nav className="list-tabs" role="tablist" aria-label="목록 보기" aria-orientation="horizontal" onKeyDown={e=>{
+      const index=scopes.findIndex(x=>x.key===scope);
+      const next=e.key==='ArrowRight'?(index+1)%scopes.length:e.key==='ArrowLeft'?(index+scopes.length-1)%scopes.length:e.key==='Home'?0:e.key==='End'?scopes.length-1:-1;
+      if(next<0)return;
+      e.preventDefault();selectScope(scopes[next].key);
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({preventScroll:true});
+    }}>
+      {scopes.map(({key,label})=><button type="button" role="tab" key={key} id={`${tabsId}-${key}`} aria-controls={`${tabsId}-panel`} aria-selected={scope===key} tabIndex={scope===key?0:-1} onClick={()=>selectScope(key)}>{label}</button>)}
+    </nav>
+    <div ref={content} className="task-list-scroll" role="tabpanel" tabIndex={0} id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${scope}`}>
     <div className="task-page-inner">
       {scope!=='week'&&<nav className="list-week" aria-label="목록 날짜 선택">{week.map(d=><button type="button" key={d} aria-pressed={d===date} aria-label={d+' 할 일'} className={(d===today()?'is-today':'')} onClick={()=>onDate(d)}>
         <span>{weekdayName(d)}</span><strong>{Number(d.slice(-2))}</strong><i aria-hidden="true" className={items.some(x=>x.date===d&&!x.done)?'has-items':''}/>
       </button>)}</nav>}
-      <div className="list-scope" role="group" aria-label="목록 범위">{([['day','이날 할 일'],['week','주간 보드'],['upcoming','다가오는 7일'],['inbox','모아 둔 일']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={scope===key} onClick={()=>{setScope(key);setMessage('');}}>{label}</button>)}</div>
       <div className="list-intro"><div><h2>{scope==='week'?'한 주를 한눈에':scope==='inbox'?'아직 정하지 않아도 괜찮아요':scope==='upcoming'?'다가오는 날을 가볍게':date===today()?'오늘, 하나씩 해볼까요?':shortDate(date)+'의 할 일'}</h2><p>{scope==='week'?'날짜마다 해야 할 일을 펼쳐두고, 하루의 여유를 살펴보세요.':scope==='inbox'?'메모와 미뤄 둔 일을 모았어요. 비서와 함께 정리해 보세요.':'시간을 정하지 않아도 괜찮아요. 생각나는 일부터 던져 두세요.'}</p></div></div>
       <form className="list-capture plop-drop" onSubmit={e=>{e.preventDefault();void capture();}}>
         <PlopRipple signal={ripple.signal}/><span className="plop-drop-dot" aria-hidden="true"/>
@@ -84,6 +106,7 @@ export function TaskListView({date,items,palette,labels,ready=true,onDate,onOpen
       {!!routines.length&&<details className="list-fold"><summary>매일 하는 일 <small>{routines.length}</small></summary><ul>{routines.map(row)}</ul></details>}
       {!!done.length&&<details className="list-fold"><summary>완료한 일 <small>{done.length}</small></summary><ul>{done.map(row)}</ul></details>}
       </>}
+    </div>
     </div>
   </section>;
 }

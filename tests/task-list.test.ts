@@ -62,9 +62,31 @@ test('weekly board keeps all seven dates visible and edits the shared records',(
  let selected='';const prefs=defaultPrefs();
  const rows=[task('월요일 발표','2026-12-07'),task('일요일 독서','2026-12-13')];
  const ui=render(React.createElement(TaskListView,{date:day,items:rows,palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen(){},onToggle(){},onCapture:async()=>'',onAsk(){}}));
- fireEvent.click(ui.getByRole('button',{name:'주간 보드'}));
+ fireEvent.click(ui.getByRole('tab',{name:'주간 보드'}));
  assert.ok(ui.getByRole('checkbox',{name:'월요일 발표 완료'}));assert.ok(ui.getByRole('checkbox',{name:'일요일 독서 완료'}));
  assert.equal(ui.getAllByRole('region',{name:/2026-12-\d+ 보드/}).length,7);
  fireEvent.click(ui.getByRole('button',{name:'2026-12-13에 할 일 담기'}));assert.equal(selected,'2026-12-13');
  fireEvent.click(ui.getByRole('button',{name:'보드 다음 주'}));assert.equal(selected,'2026-12-19');cleanup();
+});
+
+test('fixed top tabs support keyboard switching while keeping the capture draft and selected date',()=>{
+ const prefs=defaultPrefs();let selected='';
+ const ui=render(React.createElement(TaskListView,{date:day,items:[],palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen(){},onToggle(){},onCapture:async()=>'',onAsk(){}}));
+ try {
+  const tabs=ui.getByRole('tablist',{name:'목록 보기'});
+  assert.equal(tabs.getAttribute('aria-orientation'),'horizontal');
+  const input=ui.getByRole('textbox',{name:'목록에 할 일 던지기'}) as HTMLInputElement;
+  fireEvent.change(input,{target:{value:'작성 중인 생각'}});
+  const panel=ui.getByRole('tabpanel',{name:'이날 할 일'});panel.scrollTop=300;
+  const dayTab=ui.getByRole('tab',{name:'이날 할 일'});dayTab.focus();
+  fireEvent.keyDown(dayTab,{key:'ArrowRight'});
+  const weekTab=ui.getByRole('tab',{name:'주간 보드'});
+  assert.equal(document.activeElement,weekTab);assert.equal(weekTab.getAttribute('aria-selected'),'true');
+  assert.ok(ui.getByRole('tabpanel',{name:'주간 보드'}));assert.equal(panel.scrollTop,0);
+  assert.equal(input.value,'작성 중인 생각');assert.equal(selected,'');
+  fireEvent.keyDown(weekTab,{key:'ArrowLeft'});assert.equal(document.activeElement,dayTab);
+  fireEvent.keyDown(dayTab,{key:'ArrowLeft'});assert.equal(ui.getByRole('tab',{name:'모아 둔 일'}).getAttribute('aria-selected'),'true');
+  fireEvent.keyDown(document.activeElement!,{key:'End'});assert.equal(ui.getByRole('tab',{name:'모아 둔 일'}).getAttribute('aria-selected'),'true');
+  fireEvent.keyDown(document.activeElement!,{key:'Home'});assert.equal(dayTab.getAttribute('aria-selected'),'true');
+ } finally {cleanup();}
 });
