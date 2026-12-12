@@ -111,16 +111,17 @@ async function callTool(name, args = {}) {
     case 'daru_add': return write(items => c.addItems(items, args));
     case 'daru_brief': {
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).map(p => [p.type, p.value]));
-      const profile = c.cleanProfile(await readProfile());
-      return text({...c.profileForAgent(profile), ...c.briefing(await store.read(), args.date, args.date ? -1 : Number(parts.hour) * 60 + Number(parts.minute))});
+      const items = await store.read();
+      const profile = c.retireMemories(c.cleanProfile(await readProfile()),items);
+      return text({...c.profileForAgent(profile), ...c.briefing(items, args.date, args.date ? -1 : Number(parts.hour) * 60 + Number(parts.minute))});
     }
     case 'daru_remember': {
       if (typeof args.text !== 'string' || !args.text.trim()) return text('text가 필요해요.', true);
       const profile = c.cleanProfile(await readProfile() ?? c.emptyProfile());
-      const next = c.addMemory(profile, args.text);
-      if (next === profile) return text('이미 기억하고 있거나 빈 내용이에요.');
+      const next = c.addMemory(profile, args.text, 'conversation');
+      if (next === profile) return text('이미 기억하고 있거나 개인 기억에 해당하지 않는 내용이에요. 일정 변경과 분류 지시는 해당 도구로 처리해 주세요.');
       await writeProfile(next);
-      return text({saved: true, message: '기억했어요.', about_me: next.memory.map(m => m.text)});
+      return text({saved: true, message: '기억했어요.', about_me: c.profileForAgent(next).about_me});
     }
     case 'daru_organize': return write(items => c.organizeItems(items));
     case 'daru_update':

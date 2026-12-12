@@ -352,12 +352,12 @@ export function AgentChat(props: Props) {
       if (reply.next) {
         const {next, by, changes, undo, chips} = reply;
         await persist(next, () => say({text: reply.text, by, changes, undo, chips, categoryUndo, profileUndo, applied: appliedVersions(next, undo)}));
-        if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
+        if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!, 'conversation'));
       } else {
         const {by, chips, error, changes} = reply;
         say({text: reply.text, by, chips, error, changes, categoryUndo, profileUndo, retry: !reply.review && !reply.remember && !categoryUndo && !profileUndo ? input : undefined});
         if (reply.review) setChatReview(id, reply.review);
-        if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!));
+        if (reply.remember) void saveProfile(p => addMemory(p, reply.remember!, 'conversation'));
       }
     } catch (e) {
       if (!request.controller.signal.aborted) say({error: true, text: (e as Error).message, retry: input});

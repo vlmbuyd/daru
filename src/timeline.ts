@@ -35,8 +35,8 @@ export function makeScale(requested: number, fold: Fold, nextMorningOpen = false
   /** Visible part of an interval, or null when the fold hides all of it. */
   const visible = (start: number, end: number) => {
     if (!active) return {start, end};
-    const s = start > fs && start < fe ? fe : start;
-    const e = end > fs && end < fe ? fs : end;
+    const s = start >= fs && start < fe ? fe : start;
+    const e = end > fs && end <= fe ? fs : end;
     if (start >= fs && end <= fe) return null;
     return s < e ? {start: s, end: e} : null;
   };

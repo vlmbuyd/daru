@@ -40,7 +40,7 @@ test('accounts and tutorial scopes isolate records, chats and model preferences;
  setWorkspaceScope('');assert.equal(workspaceStorage.getItem('daru.chat.v2'),'native');dom.window.close();
 });
 test('companion settings reject invalid values and constrain the displayed name',()=>{
- assert.deepEqual(cleanPersona({name:'  몽글  ',tint:'sky',accessory:'sprout',onboarded:true}),{name:'몽글',tint:'sky',accessory:'sprout',onboarded:true});
+ assert.deepEqual(cleanPersona({name:'  몽글  ',tint:'sky',accessory:'sprout',onboarded:true}),{name:'몽글',tint:'sky',accessory:'none',shape:'cloud',material:'soft',onboarded:true});
  assert.equal(cleanPersona({tint:'invalid' as any}).tint,'mint');assert.equal(cleanPersona({name:'x'.repeat(100)}).name.length,16);
 });
 test('desktop login opens only Supabase OAuth with the exact one-use loopback callback',async()=>{

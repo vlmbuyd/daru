@@ -10,9 +10,9 @@
 
 ## 툭 던지고, 하나씩
 
-시간을 정하지 않은 할 일도 목록에서 관리하고, 필요하면 시간표에 끌어 놓아 시간을 정할 수 있습니다.
+하루 목록이나 주간 보드에서 할 일을 살펴보고, 필요하면 시간표에 끌어 놓아 시간을 정합니다.
 
-![날짜별 목록에 할 일을 던져 넣고 완료한 뒤 시간표로 전환하는 화면](docs/images/plop-list.gif)
+![한 주의 할 일을 펼쳐 보고 날짜별로 추가하고 완료하는 화면](docs/images/plop-week-board.gif)
 
 ## 비서와 함께 정리하기
 
@@ -20,7 +20,7 @@
 
 ![받아쓰기 도중 문장을 고치고 입력을 이어가는 동작 예시](docs/images/plop-dictation.gif)
 
-[계획 화면](docs/images/plop-planning.gif) | [사용 안내](docs/guide.md) | [새 버전 소식](RELEASE-NOTES.md)
+[비서 꾸미기](docs/images/plop-persona.gif) | [하루 목록](docs/images/plop-list.gif) | [사용 안내](docs/guide.md) | [새 버전 소식](RELEASE-NOTES.md)
 
 웹은 로그인 없이 체험할 수 있습니다. Google과 카카오 로그인, 기기 간 동기화는 연결 준비 중입니다. Mac 앱은 로컬에 기록을 저장합니다.
 

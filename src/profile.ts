@@ -1,3 +1,4 @@
+import {isWorkingInstruction, memoryInput, type MemoryInput} from './memoryPolicy';
 /**
  * What Daru remembers about the person, and the routines it runs on its own.
  * Stored next to the records (profile.json) so the app, the small windows and every
@@ -7,11 +8,11 @@ import {addDays, categoryLabel, categoryName, koreanTime, minutes, today, type I
 import {inputCategoryLabels} from './prefs';
 import {entriesOf, hm, hours, hourPattern, isFocus, isSleep, peakWindow, topTopics, weekdayPattern, clockWord} from './insights';
 import {reminder} from './reminders';
-import {backlog, overdue, plan} from './rules';
+import {overdue, plan} from './rules';
 import {cleanDaily, dailyKeys, dailyLabels, defaultDaily, displayDailyItem, SLEEP_CHECK, SLEEP_QUESTION, type DailySettings} from './daily';
 import {cleanGuidance, type ReplyGuidance} from './replyGuidance';
 
-export type Memory = {id: string; text: string; source: 'auto' | 'me'; at: string};
+export type Memory = {id: string; text: string; source: 'auto' | 'me' | 'conversation'; at: string; kind?: 'personal' | 'commitment'; topic?: string; until?: string; archived?: 'instruction' | 'ended'};
 
 export type RoutineAction = 'brief' | 'backlog' | 'upcoming' | 'remind' | 'ask';
 export type Routine = {
@@ -68,8 +69,12 @@ export const ACTIONS: Record<RoutineAction, string> = {upcoming: '주요 일정�
 export function cleanProfile(raw: unknown): Profile {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Partial<Profile>;
   const memory = (Array.isArray(v.memory) ? v.memory : [])
-    .filter(m => m && typeof m.text === 'string' && m.text.trim() && (m.source === 'auto' || m.source === 'me'))
-    .map(m => ({id: String(m.id || uid()), text: m.text.trim().slice(0, 300), source: m.source, at: String(m.at || '')}))
+    .filter(m => m && typeof m.text === 'string' && m.text.trim() && ['auto','me','conversation'].includes(m.source))
+    .map(m => {
+      const text = m.text.trim().slice(0,300), meta = memoryInput({...m,text});
+      const archived = isWorkingInstruction(text) ? 'instruction' as const : m.archived === 'ended' ? 'ended' as const : undefined;
+      return {id:String(m.id || uid()),text,source:m.source,at:String(m.at || ''),...meta,...(archived ? {archived} : {})};
+    })
     .slice(0, 120);
   const routines = (Array.isArray(v.routines) ? v.routines : emptyProfile().routines)
     .filter(r => r && typeof r.title === 'string' && r.title.trim() && TIME.test(r.time) && ['daily', 'weekly', 'interval'].includes(r.repeat) && r.action in ACTIONS)
@@ -191,15 +196,15 @@ export function learnFacts(items: Item[], now = today()): {key: string; text: st
   const focus = entries.filter(isFocus);
   const days = new Set(focus.map(e => e.date)).size;
 
-  if (focus.length) {
+  if (days >= 5) {
     const total = focus.reduce((a, e) => a + e.minutes, 0);
     facts.push({key: 'focus-daily', text: `최근 8주 동안 ${days}일 집중했고, 집중한 날 평균 ${hm(total / Math.max(1, days))} 했어요.`});
     const peak = peakWindow(hourPattern(entries, now));
-    if (peak) facts.push({key: 'focus-peak', text: `${clockWord(peak.start * 60)}–${clockWord(peak.end * 60)}에 가장 잘 집중해요 (집중 시간의 ${peak.share}%).`});
+    if (peak) facts.push({key: 'focus-peak', text: `${clockWord(peak.start * 60)}–${clockWord(peak.end * 60)}에 집중 기록이 가장 많아요 (집중 시간의 ${peak.share}%).`});
     const week = weekdayPattern(entries, now);
-    if (week && week.some(Boolean)) {
+    if (week && days >= 21 && new Set(focus.map(e => weekdayOf(e.date))).size === 7 && new Set(week).size > 1) {
       const order = week.map((m, i) => [m, i]).sort((a, b) => b[0] - a[0]);
-      facts.push({key: 'focus-weekday', text: `${DAYS_MON[order[0][1]]}요일에 가장 많이, ${DAYS_MON[order[6][1]]}요일에 가장 적게 집중해요.`});
+      facts.push({key: 'focus-weekday', text: `최근 기록에서는 ${DAYS_MON[order[0][1]]}요일에 집중 시간이 가장 길고, ${DAYS_MON[order[6][1]]}요일에 가장 짧아요.`});
     }
     const dates = Array.from({length: 57}, (_, i) => addDays(from, i));
     const topics = topTopics(entries, dates, 3);
@@ -210,7 +215,7 @@ export function learnFacts(items: Item[], now = today()): {key: string; text: st
   // Night sleep only (8 PM–6 AM), counted from noon so 11 PM and 1 AM sit side by side.
   const sleep = entries.filter(e => e.sleep && e.start !== null && (e.start >= 20 * 60 || e.start < 6 * 60)).map(e => (e.start! + 12 * 60) % 1440);
   if (sleep.length >= 5) facts.push({key: 'sleep', text: `보통 ${clockWord((Math.round(median(sleep) / 15) * 15 + 12 * 60) % 1440)}쯤 잠들어요.`});
-  const meals = recent.filter(x => x.time && /점심|저녁|아침|식사/.test(x.title));
+  const meals = recent.filter(x => x.done && x.time && /점심|저녁|아침|식사/.test(x.title));
   for (const [word, label] of [['점심', '점심'], ['저녁', '저녁']] as const) {
     const list = meals.filter(x => x.title.includes(word)).map(x => minutes(x.time));
     if (list.length >= 4) facts.push({key: `meal-${word}`, text: `${label}은 보통 ${clockWord(Math.round(median(list) / 15) * 15)}에 먹어요.`});
@@ -218,7 +223,7 @@ export function learnFacts(items: Item[], now = today()): {key: string; text: st
 
   // Routines the person keeps: titles that repeat at about the same time.
   const repeated = new Map<string, number[]>();
-  for (const x of recent) if (x.time && x.kind !== 'note' && !isSleep(x.title) && (x.routine || /기상|운동|산책|헬스|러닝|요가/.test(x.title))) {
+  for (const x of recent) if (x.done && x.time && x.kind !== 'note' && !isSleep(x.title) && (x.routine || /기상|운동|산책|헬스|러닝|요가/.test(x.title))) {
     const key = x.title.replace(/\s+/g, ' ').trim();
     repeated.set(key, [...(repeated.get(key) ?? []), minutes(x.time)]);
   }
@@ -238,8 +243,6 @@ export function learnFacts(items: Item[], now = today()): {key: string; text: st
     const slip = [...byCat.entries()].filter(([, r]) => r.all >= 4).sort((a, b) => a[1].done / a[1].all - b[1].done / b[1].all)[0];
     facts.push({key: 'follow-through', text: `계획한 할 일 ${planned.length}개 중 ${done}개를 끝냈어요.${slip && slip[1].done / slip[1].all < done / planned.length ? ` ${categoryLabel(slip[0], inputCategoryLabels())} 일이 가장 자주 밀려요.` : ''}`});
   }
-  const late = backlog(items, now);
-  if (late.length >= 3) facts.push({key: 'backlog', text: `지금 못 끝낸 일이 ${late.length}개 쌓여 있어요.`});
   return facts;
 }
 
@@ -248,22 +251,35 @@ export function refreshMemory(profile: Profile, items: Item[], now = today()): P
   const at = new Date().toISOString();
   const auto = learnFacts(items, now).filter(f => !profile.hidden.includes(f.key))
     .map(f => ({id: `auto:${f.key}`, text: f.text, source: 'auto' as const, at}));
-  return {...profile, memory: [...profile.memory.filter(m => m.source === 'me'), ...auto], learnedAt: now};
+  return {...profile, memory: [...retireMemories(cleanProfile(profile),items,now).memory.filter(m => m.source !== 'auto'), ...auto], learnedAt: now};
 }
 
 export const shouldRelearn = (profile: Profile, now = today()) => profile.learnedAt !== now;
 
-export function addMemory(profile: Profile, text: string): Profile {
-  const clean = text.trim().slice(0, 300);
-  if (!clean || profile.memory.some(m => m.text === clean)) return profile;
-  return {...profile, memory: [...profile.memory, {id: uid(), text: clean, source: 'me', at: new Date().toISOString()}]};
+/** End only on an explicit end date or a completed record about the same activity. */
+export function retireMemories(profile: Profile, items: Item[], now = today()): Profile {
+  let changed = false;
+  const memory = profile.memory.map(m => {
+    if (m.archived || m.kind !== 'commitment') return m;
+    const ended = (m.until && m.until < now) || (m.topic && items.some(x => x.done && x.date <= now && x.date >= m.at.slice(0,10)
+      && x.title.includes(m.topic!) && /종료|수료|종강|해산|마지막 모임/.test(x.title)));
+    if (!ended) return m;
+    changed = true; return {...m, archived:'ended' as const};
+  });
+  return changed ? {...profile,memory} : profile;
+}
+
+export function addMemory(profile: Profile, input: MemoryInput, source: 'me' | 'conversation' = 'me'): Profile {
+  const clean = memoryInput(input);
+  if (!clean || profile.memory.some(m => !m.archived && m.text === clean.text)) return profile;
+  return {...profile, memory: [...profile.memory, {id: uid(), ...clean, source, at: new Date().toISOString()}]};
 }
 
 /** What an AI gets: the memory as short lines and the active routines. */
 export function profileForAgent(profile: Profile) {
   return {
     ...(profile.name ? {preferred_name: displayName(profile.name).slice(0, -2)} : {}),
-    about_me: profile.memory.map(m => m.text),
+    about_me: cleanProfile(profile).memory.filter(m => !m.archived && (!m.until || m.until >= today())).map(m => m.text),
     daily_schedule: dailyKeys.filter(k => profile.daily.slots[k].on).map(k => {
       const {start, end} = profile.daily.slots[k];
       return `${dailyLabels[k]} ${start}–${end}`;

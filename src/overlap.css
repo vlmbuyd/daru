@@ -1,6 +1,6 @@
 /* Keep the hover boundary fixed while the face and its resize handles move together. */
 .ev[data-item-id] { --add-space: 0px; --hover-delay: 0s; --slide: .18s cubic-bezier(.2,.7,.25,1); }
-.timeline:not(.is-selecting,.is-moving) .ev[data-item-id]:is(:hover,:has(.ev-overlap:focus-visible)):not(:has(:disabled)) {
+body:not(.item-menu-open) .timeline:not(.is-selecting,.is-moving) .ev[data-item-id]:is(:hover,:has(.ev-overlap:focus-visible)):not(:has(:disabled)) {
   --hover-delay: .6s;
   --add-space: min(36%, clamp(18px, 18%, 36px));
 }

@@ -14,7 +14,7 @@ import {displayDailyItem} from './daily';
 export {displayDailyItem};
 export {hasSleepRecord} from './daily';
 export {AGENT_RULES, CATEGORY_NAMES, organize, plan, urgency, urgencyLabel} from './rules';
-export {addMemory, cleanProfile, dueSlot, emptyProfile, profileForAgent, routineNotice} from './profile';
+export {addMemory, retireMemories, cleanProfile, dueSlot, emptyProfile, profileForAgent, routineNotice} from './profile';
 import {organize, plan, urgency, urgencyLabel} from './rules';
 
 const SOURCE = 'Claude (MCP)';

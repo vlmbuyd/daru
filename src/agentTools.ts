@@ -77,7 +77,7 @@ export function appState(profile: Profile) {
     routines: profile.routines.map(r => ({id: r.id, title: r.title, on: r.on, repeat: r.repeat, time: r.time,
       ...(r.days ? {days: r.days} : {}), ...(r.every ? {every: r.every, until: r.until} : {}), action: r.action,
       ...(r.text ? {text: r.text} : {}), notify: r.notify, schedule: describeSchedule(r)})),
-    memory: profile.memory.map(m => ({id: m.id, text: m.text})),
+    memory: profile.memory.filter(m => !m.archived).map(m => ({id: m.id, text: m.text})),
   };
 }
 

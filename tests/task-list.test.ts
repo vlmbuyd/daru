@@ -57,3 +57,14 @@ test('app capture uses the selected date and stays shared across list and timeta
   assert.ok(ui.getByText('완료한 일'));
  } finally {cleanup();}
 });
+
+test('weekly board keeps all seven dates visible and edits the shared records',()=>{
+ let selected='';const prefs=defaultPrefs();
+ const rows=[task('월요일 발표','2026-12-07'),task('일요일 독서','2026-12-13')];
+ const ui=render(React.createElement(TaskListView,{date:day,items:rows,palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen(){},onToggle(){},onCapture:async()=>'',onAsk(){}}));
+ fireEvent.click(ui.getByRole('button',{name:'주간 보드'}));
+ assert.ok(ui.getByRole('checkbox',{name:'월요일 발표 완료'}));assert.ok(ui.getByRole('checkbox',{name:'일요일 독서 완료'}));
+ assert.equal(ui.getAllByRole('region',{name:/2026-12-\d+ 보드/}).length,7);
+ fireEvent.click(ui.getByRole('button',{name:'2026-12-13에 할 일 담기'}));assert.equal(selected,'2026-12-13');
+ fireEvent.click(ui.getByRole('button',{name:'보드 다음 주'}));assert.equal(selected,'2026-12-19');cleanup();
+});

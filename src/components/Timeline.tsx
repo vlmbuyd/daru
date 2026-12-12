@@ -89,12 +89,12 @@ function FoldControl({fold, onToggleFold, onFoldHours}: Pick<Props, 'fold' | 'on
       }}>
       <button type="button" className="fold-toggle" aria-pressed={fold.folded} aria-label={action} title={action}
         onClick={() => { edit(null); onToggleFold(); }}>
-        <Icon name={fold.folded ? 'unfold' : 'fold'} size={16} />
+        <Icon name={fold.folded ? 'unfold' : 'fold'} size={20} />
       </button>
       <button type="button" ref={trigger} className="fold-hours" aria-expanded={!!editing} aria-haspopup="dialog"
         aria-label="접을 시간 변경" title={`접을 시간 변경 (${hourLabel(fold.start)}:00–${hourLabel(fold.end)}:00)`}
         onClick={() => { setStart(fold.start); edit(editing ? null : 'end'); }}>
-        {hourLabel(fold.end)}시
+        <Icon name="sliders" size={12} />
       </button>
       {editing && <div className="fold-picker" role="dialog" aria-label="접을 시간">
         <div className="fold-fields">

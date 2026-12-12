@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Mascot, MASCOT_TINTS} from './Mascot';
 import {getPersona, savePersona, type Persona} from '../persona';
 import {blank, today, type Item} from '../domain';
@@ -12,7 +12,7 @@ import {useImeEnter} from '../useImeEnter';
 export function PlopMark() {return <a className="plop-wordmark" href="/" aria-label="plop 홈">plop<span aria-hidden="true">.</span></a>;}
 export function Pond({persona, children}: {persona?: Persona; children?: React.ReactNode}) {
   const p = persona || getPersona();
-  return <div className="plop-pond"><div className="plop-orbit orbit-one"/><div className="plop-orbit orbit-two"/><div className="plop-orbit orbit-three"/><div className="pond-friend"><Mascot size={180} tint={MASCOT_TINTS[p.tint]} accessory={p.accessory} mood="happy"/></div>{children}</div>;
+  return <div className="plop-pond"><div className="plop-orbit orbit-one"/><div className="plop-orbit orbit-two"/><div className="plop-orbit orbit-three"/><div className="pond-friend"><Mascot size={180} tint={MASCOT_TINTS[p.tint]} shape={p.shape} material={p.material} mood="happy"/></div>{children}</div>;
 }
 type LoginProps = {onLogin: (provider:'google'|'kakao') => void; busy: boolean; error: string; configured: boolean; onDemo: () => void};
 export function PlopLanding({onLogin,busy,error,configured,onDemo}: LoginProps) {
@@ -32,7 +32,14 @@ export function PlopLanding({onLogin,busy,error,configured,onDemo}: LoginProps) 
 }
 
 export function PersonaEditor({value,onChange}: {value:Persona; onChange:(value:Persona)=>void}) {
-  return <div className="persona-editor"><label>비서의 이름<input value={value.name} maxLength={16} onChange={e=>onChange({...value,name:e.target.value})} placeholder="어떤 이름으로 부를까요?"/></label><fieldset><legend>좋아하는 색</legend><div className="persona-swatches">{Object.entries(MASCOT_TINTS).map(([key,tint])=><button type="button" key={key} style={{background:tint.top}} aria-label={{mint:'민트',peach:'살구',sky:'하늘',lilac:'라일락'}[key]} aria-pressed={value.tint===key} onClick={()=>onChange({...value,tint:key as Persona['tint']})}>{value.tint===key?'✓':''}</button>)}</div></fieldset><fieldset><legend>작은 포인트</legend><div className="persona-accessories">{(['none','sprout','star'] as const).map((key,i)=><button key={key} type="button" aria-pressed={value.accessory===key} onClick={()=>onChange({...value,accessory:key})}>{['그냥도 귀여워요','새싹','반짝별'][i]}</button>)}</div></fieldset></div>;
+  const [name,setName] = useState(value.name), [editing,setEditing] = useState(false);
+  useEffect(()=>{if(!editing)setName(value.name);},[value.name,editing]);
+  return <div className="persona-editor">
+    <label>비서의 이름<input value={name} maxLength={16} onFocus={()=>setEditing(true)} onChange={e=>setName(e.target.value)} onBlur={()=>{onChange({...value,name:name.trim()||value.name});setEditing(false);}} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.currentTarget.blur();}} placeholder="어떤 이름으로 부를까요?"/></label>
+    <fieldset><legend>색</legend><div className="persona-swatches">{Object.entries(MASCOT_TINTS).map(([key,tint])=><button type="button" key={key} style={{background:tint.top}} aria-label={{mint:'민트',peach:'살구',sky:'하늘',lilac:'라일락'}[key]} aria-pressed={value.tint===key} onClick={()=>onChange({...value,tint:key as Persona['tint']})}>{value.tint===key?'✓':''}</button>)}</div></fieldset>
+    <fieldset><legend>모양</legend><div className="persona-forms">{(['cloud','drop','pebble'] as const).map((shape,i)=><button type="button" key={shape} aria-pressed={value.shape===shape} onClick={()=>onChange({...value,shape})}><Mascot size={42} shape={shape} material={value.material} tint={MASCOT_TINTS[value.tint]}/><span>{['구름','물방울','조약돌'][i]}</span></button>)}</div></fieldset>
+    <fieldset><legend>질감</legend><div className="persona-forms">{(['soft','glass','clay'] as const).map((material,i)=><button type="button" key={material} aria-pressed={value.material===material} onClick={()=>onChange({...value,material})}><Mascot size={42} shape={value.shape} material={material} tint={MASCOT_TINTS[value.tint]}/><span>{['보송','유리','찰흙'][i]}</span></button>)}</div></fieldset>
+  </div>;
 }
 
 export function PlopOnboarding({demo=false,onDone,onExit}: {demo?:boolean;onDone:()=>void;onExit:()=>void}) {

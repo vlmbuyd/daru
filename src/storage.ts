@@ -65,6 +65,7 @@ declare global {
       calendarSend: (item: Item) => Promise<Item>;
       inspectConnection: (url: string) => Promise<ConnectionInfo>;
       readConnection: (url: string, name: string, args: object) => Promise<unknown>;
+      connectClaudeMcp?: () => Promise<{ok:boolean;message:string}>;
       checkMcp?: () => Promise<{ok:boolean;tools?:number;message:string}>;
       mcpInfo: () => Promise<McpInfo>;
       read: () => Promise<unknown>;

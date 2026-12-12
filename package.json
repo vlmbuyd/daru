@@ -1,6 +1,6 @@
 {
   "name": "plop-desktop",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -54,7 +54,8 @@
         "NSCalendarsUsageDescription": "Mac에서 캘린더 목록을 확인하고 고른 캘린더의 일정을 가져와요. 원본 일정은 수정하지 않아요.",
         "NSMicrophoneUsageDescription": "plop에서 말로 입력하려면 마이크가 필요해요.",
         "NSSpeechRecognitionUsageDescription": "말한 내용을 글자로 바꾸려고 Mac의 음성 인식을 사용해요.",
-        "CFBundleDisplayName": "plop"
+        "CFBundleDisplayName": "plop",
+        "CFBundleName": "plop"
       }
     },
     "dmg": {

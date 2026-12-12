@@ -11,6 +11,7 @@ const {createDictation} = require('./dictation.cjs');
 // Keep records, credentials and Chromium storage through the product rename.
 const {dataDirectory, recoverRenamedRecords} = require('./dataDirectory.cjs');
 app.setPath('userData', dataDirectory(app.getPath('appData'), process.env.DARU_TEST_DATA));
+app.setName('plop');
 const cloudAuth = require('./cloudAuth.cjs').createCloudAuth(url => shell.openExternal(url));
 ipcMain.handle('cloud:begin', () => cloudAuth.begin());
 ipcMain.handle('cloud:open', (_event,url) => cloudAuth.open(url));
@@ -118,8 +119,14 @@ else app.whenReady().then(async () => {
   ipcMain.handle('updates:install', e => { trusted(e); return updates.install(); });
   updates.start();
   app.on('browser-window-focus', () => updates.checkSoon());
-  let installedOnQuit = false;
-  app.on('before-quit', () => { if (!installedOnQuit) installedOnQuit = updates.installOnQuit(); });
+  let installedOnQuit = false, brandQueued = false;
+  app.on('before-quit', () => {
+    if (!installedOnQuit) installedOnQuit = updates.installOnQuit();
+    if (!installedOnQuit && updates.status().phase !== 'installing' && !brandQueued && app.isPackaged && process.platform === 'darwin') {
+      brandQueued = true;
+      require('./brandBundle.cjs').rebrandAfterExit(path.resolve(process.execPath,'../../..'),process.pid);
+    }
+  });
 
   const direct = require('./googleCalendar.cjs').createGoogleCalendar({app, shell, safeStorage});
   const calendar = require('./macCalendar.cjs').createCalendarService({app, direct});
@@ -142,19 +149,17 @@ else app.whenReady().then(async () => {
   ipcMain.handle('connection:read', (e, address, name, args) => { trusted(e); return remote.read(address, name, args); });
 
   // MCP connection info for the settings screen.
-  ipcMain.handle('mcp:info', e => {
+  const mcpInfo = () => require('./mcpConnection.cjs').connectionInfo({
+    dataDir:app.getPath('userData'),bundle:app.isPackaged ? path.resolve(process.execPath,'../../..') : undefined,
+    command:process.execPath,entry:path.join(__dirname,'mcp.cjs')});
+  ipcMain.handle('mcp:info', e => {trusted(e);return mcpInfo();});
+  ipcMain.handle('mcp:check', async e => {trusted(e);return require('./mcpHealth.cjs').checkMcp(await mcpInfo());});
+  ipcMain.handle('mcp:connect-claude', async e => {
     trusted(e);
-    return {
-      command: process.execPath,
-      args: [path.join(__dirname, 'mcp.cjs')],
-      env: {ELECTRON_RUN_AS_NODE: '1', DARU_DATA_DIR: app.getPath('userData')},
-      packaged: app.isPackaged,
-    };
-  });
-
-  ipcMain.handle('mcp:check', e => {
-    trusted(e);
-    return require('./mcpHealth.cjs').checkMcp({command:process.execPath,args:[path.join(__dirname,'mcp.cjs')],env:{ELECTRON_RUN_AS_NODE:'1',DARU_DATA_DIR:app.getPath('userData')}});
+    if(!app.isPackaged)throw Error('설치한 plop 앱에서 연결해 주세요.');
+    const info=await mcpInfo(),health=await require('./mcpHealth.cjs').checkMcp(info);
+    if(!health.ok)return health;
+    return require('./mcpConnection.cjs').connectClaude(path.join(app.getPath('appData'),'Claude','claude_desktop_config.json'),info);
   });
 
   // Models: ChatGPT through its own sign-in, Claude through the local Claude Code CLI.

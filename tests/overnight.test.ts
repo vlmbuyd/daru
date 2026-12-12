@@ -81,7 +81,7 @@ test('early hours share real records across columns, including drag, resize, edi
     const picker = () => within(ui.getByRole('dialog', {name: '접을 시간'}));
     const choose = (hour: number) => fireEvent.click(picker().getByRole('button', {name: hour + '시'}));
     assert.equal(ui.container.querySelector('.timeline select'), null);
-    assert.equal(ui.container.querySelector('.fold-hours')?.textContent, '07시');
+    assert.match(ui.getByRole('button', {name:'접을 시간 변경'}).getAttribute('title') || '', /07:00/);
     settings();
     assert.equal(document.activeElement, picker().getByRole('button', {name: '7시'}));
     fireEvent.keyDown(document.activeElement!, {key: 'ArrowLeft'});
@@ -96,7 +96,7 @@ test('early hours share real records across columns, including drag, resize, edi
     fireEvent.click(ui.getByLabelText('0시–7시 접기'));
     settings();
     choose(6);
-    assert.equal(ui.container.querySelector('.fold-hours')?.textContent, '06시');
+    assert.match(ui.getByRole('button', {name:'접을 시간 변경'}).getAttribute('title') || '', /06:00/);
     assert.equal(loadPrefs().foldEnd, 6);
     assert.equal(top(6), 30);
     undo();

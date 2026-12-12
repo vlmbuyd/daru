@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('daru', {
   calendarSend: item => ipcRenderer.invoke('calendar:send', item),
   inspectConnection: url => ipcRenderer.invoke('connection:inspect', url),
   readConnection: (url, name, args) => ipcRenderer.invoke('connection:read', url, name, args),
+  connectClaudeMcp: () => ipcRenderer.invoke('mcp:connect-claude'),
   checkMcp: () => ipcRenderer.invoke('mcp:check'),
   mcpInfo: () => ipcRenderer.invoke('mcp:info'),
   onUpdateStatus: listen('updates:changed'),

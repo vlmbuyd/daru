@@ -10,7 +10,7 @@ export function ItemContextMenu({items,onOpen,onToggle,onDelete}:{items:Item[];o
   useEffect(()=>{
     const open=(e:MouseEvent)=>{
       const card=(e.target as HTMLElement).closest<HTMLElement>('[data-item-id]');
-      if(!card || !items.some(x=>x.id===card.dataset.itemId)) return;
+      if(!card || !items.some(x=>x.id===card.dataset.itemId)) {setMenu(undefined); return;}
       e.preventDefault(); const r=card.getBoundingClientRect();
       setMenu({id:card.dataset.itemId!,x:Math.min(window.innerWidth-190,Math.max(8,e.clientX||r.left)),y:Math.min(window.innerHeight-150,Math.max(8,e.clientY||r.top))});
     };
@@ -18,11 +18,12 @@ export function ItemContextMenu({items,onOpen,onToggle,onDelete}:{items:Item[];o
   },[items]);
   useEffect(()=>{
     if(!menu)return;
+    document.body.classList.add('item-menu-open');
     box.current?.querySelector<HTMLButtonElement>('button')?.focus();
     const away=(e:Event)=>{if(!box.current?.contains(e.target as Node))setMenu(undefined);};
     const close=()=>setMenu(undefined);
-    document.addEventListener('pointerdown',away);window.addEventListener('blur',close);document.addEventListener('scroll',close,true);
-    return ()=>{document.removeEventListener('pointerdown',away);window.removeEventListener('blur',close);document.removeEventListener('scroll',close,true);};
+    document.addEventListener('pointerdown',away,true);document.addEventListener('focusin',away,true);window.addEventListener('blur',close);window.addEventListener('resize',close);document.addEventListener('scroll',close,true);
+    return ()=>{document.body.classList.remove('item-menu-open');document.removeEventListener('pointerdown',away,true);document.removeEventListener('focusin',away,true);window.removeEventListener('blur',close);window.removeEventListener('resize',close);document.removeEventListener('scroll',close,true);};
   },[menu]);
   if(!menu||!item)return null;
   const run=(f:(x:Item)=>void)=>{setMenu(undefined);f(item);};

@@ -1,3 +1,4 @@
+import {memoryInput, type MemoryInput} from './memoryPolicy';
 import {getPersona} from './persona';
 import {askCloud} from './cloud/client';
 import {workspaceStorage as localStorage} from './workspaceStorage';
@@ -47,7 +48,7 @@ export type AgentReply = {
   review?: Draft[];
   error?: boolean;
   /** A fact the person asked Daru to remember. */
-  remember?: string;
+  remember?: MemoryInput;
   guidance?: ReplyGuidance | null;
   localOnly?: boolean;
   /** Category names, colors and icons to save, with the set to restore on undo. */
@@ -350,6 +351,7 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const asked = categoryCommand(input, categorySet());
   if (asked) return categoryReply(asked, items);
   const remember = input.match(REMEMBER)?.[1]?.trim();
+  if (remember && !memoryInput(remember)) return {text: '이 요청은 개인 기억에 넣지 않아요. 일정의 변경이나 답변 방식 설정으로 적용해 주세요.', by:'플롭'};
   if (remember) return {text: `기억할게요. 설정 → 기억에서 확인하고 수정할 수 있어요.\n· ${remember}`, by: '플롭', remember};
   const single = !input.includes('\n') && !NOTE.test(input);
   const quick = single && QUICK.test(input);

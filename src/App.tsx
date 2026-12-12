@@ -15,7 +15,7 @@ import {birthdaysNear, isBirthday} from './birthdays';
 import {saveOccurrences, type RepeatChoice} from './series';
 import type {NewCategory} from './components/EditorOptions';
 import {greeting, organizeAll, routineMessage} from './agent';
-import {displayName, dueSlot, refreshMemory, shouldRelearn, type Routine} from './profile';
+import {displayName, dueSlot, retireMemories, refreshMemory, shouldRelearn, type Routine} from './profile';
 import {useRecords, type SaveOptions} from './useRecords';
 import {rememberUndo, useUndoKeys} from './undo';
 import {useProfile} from './useProfile';
@@ -353,6 +353,11 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
 
   // Memory and routines. Memory is relearned from the records once a day; routines are
   // scheduled by the Mac app (so they run while this window is closed) and by this page in the preview.
+  useEffect(() => {
+    if (!ready || !profileReady) return;
+    const next = retireMemories(profileRef.current, items);
+    if (next !== profileRef.current) void saveProfile(next, false);
+  }, [items, ready, profileReady, saveProfile]);
   useEffect(() => {
     if (!ready || !profileReady || !shouldRelearn(profileRef.current)) return;
     void saveProfile(p => refreshMemory(p, itemsRef.current), false);

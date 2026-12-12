@@ -1,3 +1,4 @@
+import {memoryInput, type MemoryInput} from './memoryPolicy';
 import {blank, categories, categoryLabel, categoryName, isCustomCategory, overlaps, validate, type CategoryLabels, type Item} from './domain';
 import {inputCategoryLabels} from './prefs';
 import {classify} from './rules';
@@ -79,11 +80,10 @@ export function replyObject(reply: string): Record<string, unknown> | undefined 
   return found;
 }
 
-export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안', allowed: ReadonlyMap<string, string> = defaults): {text: string; draft?: Item; drafts?: Draft[]; remember?: string} {
+export function readSuggestion(reply: string, shared: Item[], all: Item[] = shared, source = 'ChatGPT 제안', allowed: ReadonlyMap<string, string> = defaults): {text: string; draft?: Item; drafts?: Draft[]; remember?: MemoryInput} {
   const read = readSuggestionBody(reply, shared, all, source, allowed);
-  let remember: string | undefined;
   const value = replyObject(reply);
-  if (typeof value?.remember === 'string' && value.remember.trim()) remember = value.remember.trim().slice(0, 200);
+  const remember = memoryInput(value?.remember);
   return remember ? {...read, remember} : read;
 }
 

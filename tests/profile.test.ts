@@ -41,7 +41,7 @@ test('memory learns from records, keeps what the person wrote, and forgets on re
   }
   const facts = learnFacts(items, NOW);
   const text = facts.map(f => f.text).join('\n');
-  assert.match(text, /오전 10시–오후 2시에 가장 잘 집중/);
+  assert.match(text, /오전 10시–오후 2시에 집중 기록이 가장 많/);
   assert.match(text, /미션/);
   assert.match(text, /오전 1시쯤 잠들어요/);
   assert.match(text, /점심은 보통 오후 12시 30분/);

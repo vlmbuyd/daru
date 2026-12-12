@@ -1,4 +1,4 @@
-import {usePersona} from '../persona';
+import {usePersona, type Persona} from '../persona';
 import React from 'react';
 
 /**
@@ -30,34 +30,43 @@ const EYES: Record<Mood, {dx: number; dy: number; h: number}> = {
   listening: {dx: 0, dy: 0, h: 9.5},
 };
 
-type Props = {size?: number; mood?: Mood; className?: string; tint?: MascotTint; accessory?: 'none'|'sprout'|'star'};
+type Props = {size?: number; mood?: Mood; className?: string; tint?: MascotTint; shape?: Persona['shape']; material?: Persona['material']};
 
-export function Mascot({size = 28, mood = 'idle', className = '', tint: chosenTint, accessory: chosenAccessory}: Props) {
+export function Mascot({size = 28, mood = 'idle', className = '', tint: chosenTint, shape: chosenShape, material: chosenMaterial}: Props) {
   const persona = usePersona();
   const tint = chosenTint || MASCOT_TINTS[persona.tint];
-  const accessory = chosenAccessory || persona.accessory;
+  const shape = chosenShape || persona.shape;
+  const material = chosenMaterial || persona.material;
+  const body = shape === 'cloud' ? MASCOT_LOBES.map(([cx,cy,r]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r}/>)
+    : shape === 'drop' ? <path d="M33 5C29 16 10 26 10 40a22 22 0 0 0 44 0C54 26 39 20 33 5Z"/>
+    : <path d="M9 29C9 13 24 10 37 13s20 13 19 27S40 58 25 55 7 43 9 29Z"/>;
   const id = React.useId().replace(/:/g, '');
   const e = EYES[mood];
   return (
-    <svg className={`mascot is-${mood} ${className}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <svg className={`mascot is-${mood} is-${material} shape-${shape} ${className}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="20" y1="8" x2="40" y2="60">
           <stop offset="0" stopColor={tint.top} />
           <stop offset="1" stopColor={tint.bottom} />
         </linearGradient>
+        <clipPath id={`${id}clip`}>{body}</clipPath>
+        <radialGradient id={`${id}shine`} cx=".3" cy=".18" r=".85"><stop stopColor="white" stopOpacity=".8"/><stop offset=".4" stopColor="white" stopOpacity=".05"/><stop offset="1" stopColor={tint.bottom} stopOpacity=".6"/></radialGradient>
+        <pattern id={`${id}grain`} width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".55" fill="white" opacity=".13"/><circle cx="3" cy="3" r=".45" fill="#17382d" opacity=".1"/></pattern>
       </defs>
       <g className="mascot-body">
         <g fill={`url(#${id}b)`}>
-          {MASCOT_LOBES.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} />)}
+          {body}
         </g>
+        {material !== 'soft' && <g clipPath={`url(#${id}clip)`}>
+          <rect width="64" height="64" fill={material === 'glass' ? `url(#${id}shine)` : `url(#${id}grain)`}/>
+          {material === 'glass' && <><ellipse cx="24" cy="20" rx="9" ry="4" fill="white" opacity=".32" transform="rotate(-30 24 20)"/><path d="M46 46q-7 9-18 7" fill="none" stroke="white" strokeOpacity=".32" strokeWidth="2" strokeLinecap="round"/></>}
+        </g>}
         <g className="mascot-eyes" fill="#14211d" transform={`translate(${e.dx} ${e.dy})`}>
           <g className="mascot-gaze">
             <rect className="mascot-eye" x="24" y={31.5 - e.h / 2} width="4.4" height={e.h} rx="2.2" transform="rotate(-6 26.2 31.5)" />
             <rect className="mascot-eye" x="35.6" y={31.5 - e.h / 2} width="4.4" height={e.h} rx="2.2" transform="rotate(-6 37.8 31.5)" />
           </g>
         </g>
-        {accessory === 'sprout' && <g fill="#254b3c"><path d="M32 12 Q22 13 25 4 Q34 4 32 12 M32 12 Q42 12 41 3 Q32 3 32 12"/><path d="M32 10v8" stroke="#254b3c" strokeWidth="2"/></g>}
-        {accessory === 'star' && <path d="m46 12 2.1 4.2 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7Z" fill="#ffe49a"/>}
       </g>
     </svg>
   );
