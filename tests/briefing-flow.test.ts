@@ -49,7 +49,8 @@ test('briefing selects work then opens the shared calendar beside chat without a
     const modal = within(await ui.findByRole('dialog', {name: /좋은 아침/}));
     fireEvent.click(modal.getByLabelText('사진 정리 오늘 배치'));
     fireEvent.click(modal.getByRole('button', {name: '오늘 할 일 정리하기'}));
-    await waitFor(() => assert.equal(ui.queryByRole('dialog'), null));
+    // Keep pending assertions scalar: inspecting a live React DOM tree can exhaust Node's error formatter.
+    await waitFor(() => assert.equal(ui.queryByRole('dialog') === null, true));
     const planner = within(ui.getByRole('region', {name:'함께 보는 시간표'}));
     assert.equal(read().find(x=>x.id===items[0].id)?.date, day);
     assert.equal(read().find(x=>x.id===items[1].id)?.time, '10:00');
