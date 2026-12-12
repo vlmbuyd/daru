@@ -7,6 +7,7 @@ import {
   periodOf, retrospective, narrativeRecap, shiftReview, summarize, topTopics, weekdayPattern, type Scope,
 } from '../insights';
 import {Icon} from './Icon';
+import {RecapNarrative} from './RecapNarrative';
 import {Mascot} from './Mascot';
 
 type Props = {items: Item[]; palette: CategoryColors; categoryLabels: CategoryLabels};
@@ -15,13 +16,14 @@ const SCOPES: [Scope, string][] = [['day', '일'], ['week', '주'], ['month', '�
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
 type ReviewProps = {
+  items:Item[];palette:CategoryColors;labels:CategoryLabels;
   current: ReturnType<typeof retrospective>; prior: ReturnType<typeof retrospective>;
   period: ReturnType<typeof periodOf>; cur: ReturnType<typeof summarize>; prev: ReturnType<typeof summarize>;
   day: string; name: (key:string) => string; color:(key:string) => string;
   select: (date:string) => void;
 };
 
-function Review({current, prior, period, cur, prev, name, color, select}: ReviewProps) {
+function Review({items,palette,labels,day,current, prior, period, cur, prev, name, color, select}: ReviewProps) {
   const [limit, setLimit] = useState(5);
   const {highlights, completed} = current;
   const recap = narrativeRecap(current);
@@ -35,7 +37,7 @@ function Review({current, prior, period, cur, prev, name, color, select}: Review
     <section className="rv-overview">
       <div className="rv-copy">
         <h2><Mascot size={33} mood={highlights.length ? 'happy' : 'idle'}/>{period.label} 돌아보기</h2>
-        <div className="rv-narrative" aria-live="polite">{recap.map(line => <p key={line}>{line}</p>)}</div>
+        <RecapNarrative items={items} dates={period.dates} now={day} palette={palette} labels={labels} scope={period.scope}/>
       </div>
     </section>
     <div className="rv-sections">
@@ -166,7 +168,7 @@ export function StatsView({items, palette, categoryLabels}: Props) {
       </header>
 
       <ReviewPicker key={'pick-' + scope + anchor} scope={scope} anchor={anchor} now={now} go={go}/>
-      <Review key={scope + anchor} current={current} prior={prior} period={period} cur={cur} prev={prev}
+      <Review items={items} palette={palette} labels={categoryLabels} key={scope + anchor} current={current} prior={prior} period={period} cur={cur} prev={prev}
         day={now} name={key => name(categoryKey(key, palette))} color={color} select={date => { go(date); setScope('day'); }} />
 
       <section className="st-detail time-review" aria-label="집중 시간과 취침 기록">

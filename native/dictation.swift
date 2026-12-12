@@ -169,21 +169,33 @@ final class Session {
 guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId)) else { fail("이 언어는 받아쓰기를 지원하지 않아요.") }
 
 var session: Session?
-SFSpeechRecognizer.requestAuthorization { status in
-  guard status == .authorized else {
-    fail(status == .denied || status == .restricted
-      ? "음성 인식 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 음성 인식에서 다루를 켜 주세요."
-      : "음성 인식 권한을 받지 못했어요.")
+func beginListening() {
+  DispatchQueue.main.async {
+    guard recognizer.isAvailable else { fail("지금은 음성 인식을 쓸 수 없어요. 인터넷 연결을 확인해 주세요.") }
+    let s = Session(recognizer: recognizer)
+    session = s
+    s.start()
   }
-  AVCaptureDevice.requestAccess(for: .audio) { granted in
-    guard granted else { fail("마이크 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 다루를 켜 주세요.") }
-    DispatchQueue.main.async {
-      guard recognizer.isAvailable else { fail("지금은 음성 인식을 쓸 수 없어요. 인터넷 연결을 확인해 주세요.") }
-      let s = Session(recognizer: recognizer)
-      session = s
-      s.start()
+}
+func microphonePermission() {
+  switch AVCaptureDevice.authorizationStatus(for: .audio) {
+  case .authorized: beginListening()
+  case .notDetermined:
+    AVCaptureDevice.requestAccess(for: .audio) { granted in
+      guard granted else { fail("마이크 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 다루를 켜 주세요.") }
+      beginListening()
     }
+  default: fail("마이크 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 다루를 켜 주세요.")
   }
+}
+switch SFSpeechRecognizer.authorizationStatus() {
+case .authorized: microphonePermission()
+case .notDetermined:
+  SFSpeechRecognizer.requestAuthorization { status in
+    guard status == .authorized else { fail("음성 인식 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 음성 인식에서 다루를 켜 주세요.") }
+    microphonePermission()
+  }
+default: fail("음성 인식 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 음성 인식에서 다루를 켜 주세요.")
 }
 
 Thread {

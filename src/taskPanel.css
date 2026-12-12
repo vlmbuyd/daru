@@ -71,13 +71,13 @@
   border-radius:20px 0 0 20px; background:linear-gradient(90deg,#452f37ee,#583739f5);
   box-shadow:inset 1px 0 #ffb4ae36, -6px 0 24px #10070d29;
   transition:background-color .18s,box-shadow .18s; animation:trash-in .18s ease-out; }
-.panel-trash svg { transition:transform .24s var(--spring); }
+.panel-trash svg { transition:transform .18s ease-out; }
 .panel-trash[data-armed] { background-color:#ff796d; box-shadow:inset 0 0 0 50px #e3655e50, -8px 0 26px #ff7f711e; }
-.panel-trash[data-armed] svg { transform:translateY(-3px) scale(1.24) rotate(-8deg); }
+.panel-trash[data-armed] svg { transform:scale(1.08); }
 .app:not(.with-panel) .panel-trash { width:42px; }
 .app:not(.with-panel) .panel-trash span { writing-mode:vertical-rl; }
 .app:has(.panel-trash) .agent-launcher { visibility:hidden; }
-.app:has(.panel-trash[data-armed]) .drag-ghost { opacity:.42; scale:.86; }
+.app:has(.panel-trash[data-armed]) .drag-ghost { opacity:.25; }
 @keyframes trash-in { from { opacity:0; } }
 .row-menu { position:fixed; z-index:80; display:grid; min-width:150px; padding:5px; border-radius:12px; background:rgba(34,37,44,.86);
   -webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%);

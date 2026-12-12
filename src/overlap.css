@@ -1,9 +1,10 @@
 /* Keep the hover boundary fixed while the face and its resize handles move together. */
-.ev[data-item-id] { --add-space: 0px; --slide: .18s cubic-bezier(.2,.7,.25,1); }
+.ev[data-item-id] { --add-space: 0px; --hover-delay: 0s; --slide: .18s cubic-bezier(.2,.7,.25,1); }
 .timeline:not(.is-selecting,.is-moving) .ev[data-item-id]:is(:hover,:has(.ev-overlap:focus-visible)):not(:has(:disabled)) {
+  --hover-delay: .6s;
   --add-space: min(36%, clamp(18px, 18%, 36px));
 }
-.ev-face { width: calc(100% - var(--add-space)); transition: width var(--slide), box-shadow .15s; }
+.ev-face { width: calc(100% - var(--add-space)); transition: width var(--slide) var(--hover-delay), box-shadow .15s; }
 .ev .ev-overlap {
   position: absolute;
   inset: 0 0 0 auto;
@@ -14,7 +15,7 @@
   background: transparent;
   cursor: cell;
   touch-action: none;
-  transition: width var(--slide), background-color .12s;
+  transition: width var(--slide) var(--hover-delay), background-color .12s;
 }
 .ev .ev-overlap:is(:hover,:focus-visible) { background: rgb(255 255 255 / 6%); outline-offset: -2px; }
 .timeline:is(.is-selecting,.is-moving) .ev-face { transition: none; }
@@ -37,3 +38,5 @@
 @media (prefers-reduced-motion: reduce) {
   .ev .ev-overlap, .ev-face { transition: none; }
 }
+
+.ev:has(.ev-overlap:focus-visible) { --hover-delay: 0s !important; }

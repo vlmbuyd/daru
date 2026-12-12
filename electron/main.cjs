@@ -142,6 +142,11 @@ else app.whenReady().then(async () => {
     };
   });
 
+  ipcMain.handle('mcp:check', e => {
+    trusted(e);
+    return require('./mcpHealth.cjs').checkMcp({command:process.execPath,args:[path.join(__dirname,'mcp.cjs')],env:{ELECTRON_RUN_AS_NODE:'1',DARU_DATA_DIR:app.getPath('userData')}});
+  });
+
   // Models: ChatGPT through its own sign-in, Claude through the local Claude Code CLI.
   const model = require('./chatgpt.cjs').createChatGPT(app, shell, safeStorage);
   const claude = createClaude();
@@ -170,6 +175,18 @@ else app.whenReady().then(async () => {
   ipcMain.handle('agent:cancel', (e, requestId) => {
     trusted(e);
     requests.get(e.sender.id + ':' + requestId)?.abort();
+  });
+  ipcMain.handle('agent:recap', async (e,provider,id,payload,requestId) => {
+    trusted(e);
+    if(typeof payload!=='string'||payload.length>60000) throw Error('회고 기록이 너무 많아요.');
+    const key=e.sender.id+':'+requestId, controller=new AbortController();requests.set(key,controller);
+    const cancel=()=>controller.abort();e.sender.once('destroyed',cancel);
+    try {
+      const rules=require('./recapRules.cjs'), history=[{role:'user',content:payload}];
+      if(provider==='claude')return await claude.ask(history,id,rules,controller.signal);
+      if(provider==='chatgpt')return await model.ask(history,id,rules,controller.signal);
+      throw Error('연결한 모델을 선택해 주세요.');
+    } finally {requests.delete(key);e.sender.removeListener('destroyed',cancel);}
   });
   ipcMain.handle('agent:ask', async (e, provider, history, id, requestId) => {
     trusted(e);
@@ -380,6 +397,8 @@ else app.whenReady().then(async () => {
   const reminderFile = dataFile('reminders.json');
   let reminders = {on: true, lead: 10, atStart: true, ...(await readJson(reminderFile))};
   const reminded = new Set();
+  const careerFile=dataFile('career-reminders.json');
+  const careerSent=(await readJson(careerFile))||{};
   ipcMain.handle('reminders:get', e => { trusted(e); return reminders; });
   ipcMain.handle('reminders:set', async (e, next) => {
     trusted(e);
@@ -401,6 +420,12 @@ else app.whenReady().then(async () => {
     try { items = await store.read(); } catch { return; }
     const {displayDailyItem} = await import('./core.mjs');
     const now = seoulNow();
+    for(const alert of require('./careerReminders.cjs').careerReminders(items,now,careerSent)) {
+      careerSent[alert.key]=now.date;
+      await writeJson(careerFile,careerSent).catch(()=>{});
+      const note=new Notification({title:alert.title,body:alert.body});
+      note.on('click',()=>showMain(()=>win.webContents.send('item:open',alert.id)));note.show();
+    }
     for (const x of items) {
       if (x.done || x.kind === 'note' || x.date !== now.date || !/^\d\d:\d\d$/.test(x.time)) continue;
       const left = Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) - now.minutes;

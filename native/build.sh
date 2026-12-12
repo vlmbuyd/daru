@@ -6,6 +6,7 @@ mkdir -p build
 # Preserve electron-builder's runtime defaults. Only the host app uses EventKit.
 cp ../node_modules/app-builder-lib/templates/entitlements.mac.plist build/daru.entitlements.plist
 /usr/libexec/PlistBuddy -c 'Add :com.apple.security.personal-information.calendars bool true' build/daru.entitlements.plist
+/usr/libexec/PlistBuddy -c 'Add :com.apple.security.device.audio-input bool true' build/daru.entitlements.plist
 node_headers=$(node -p 'require("node:path").resolve(process.execPath, "../../include/node")')
 clang -O2 -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
   -bundle -undefined dynamic_lookup -framework AppKit -I "$node_headers" haptic.m -o build/daru-haptic.node

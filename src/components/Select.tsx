@@ -1,3 +1,5 @@
+import {createPortal} from 'react-dom';
+import {useFloatingMenu} from '../useFloatingMenu';
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {Icon} from './Icon';
 
@@ -36,6 +38,8 @@ export function Select({value, onChange, children, className = '', title, disabl
   const [active, setActive] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuStyle = useFloatingMenu(open, button, menuRef, align);
   const listId = useId();
   const options = optionsOf(children);
   const current = String(value ?? '');
@@ -45,7 +49,7 @@ export function Select({value, onChange, children, className = '', title, disabl
   useEffect(() => {
     if (!open) return;
     setActive(selected);
-    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
     const close = () => setOpen(false);
     document.addEventListener('pointerdown', away);
     window.addEventListener('blur', close);
@@ -55,17 +59,17 @@ export function Select({value, onChange, children, className = '', title, disabl
   // Scroll only the menu. scrollIntoView would also scroll clipped page containers and shift the schedule.
   useEffect(() => {
     if (!open) return;
-    const menu = wrap.current?.querySelector<HTMLElement>('.sel-menu');
+    const menu = menuRef.current;
     const row = menu?.querySelector<HTMLElement>(`[data-index="${active}"]`);
     if (!menu || !row) return;
     if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
     else if (row.offsetTop + row.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
   }, [active, open]);
 
-  const pick = (o: Option) => {
+  const pick = (o: Option, keyboard=false) => {
     if (o.disabled) return;
     setOpen(false);
-    button.current?.focus();
+    if(keyboard) button.current?.focus({preventScroll:true}); else button.current?.blur();
     if (o.value !== current) onChange?.({target: {value: o.value}});
   };
 
@@ -83,7 +87,7 @@ export function Select({value, onChange, children, className = '', title, disabl
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => step(i, 1)); }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => step(i, -1)); }
-    if ((e.key === 'Enter' || e.key === ' ') && options[active]) { e.preventDefault(); pick(options[active]); }
+    if ((e.key === 'Enter' || e.key === ' ') && options[active]) { e.preventDefault(); pick(options[active],true); }
     if (e.key === 'Tab') setOpen(false);
   }
 
@@ -99,8 +103,8 @@ export function Select({value, onChange, children, className = '', title, disabl
         <span className="sel-value">{shown?.label}</span>
         <svg className="sel-chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8 5 6.3l2.5-2.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
-      {open && (
-        <div className={`sel-menu align-${align}`} role="listbox" id={listId} aria-label={label}
+      {open && createPortal(
+        <div ref={menuRef} tabIndex={-1} style={menuStyle} className={`sel-menu align-${align}`} role="listbox" id={listId} aria-label={label}
           aria-activedescendant={`${listId}-${active}`}>
           {options.map((o, i) => (
             <div key={o.value} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={o.value === current} aria-disabled={o.disabled || undefined}
@@ -110,7 +114,7 @@ export function Select({value, onChange, children, className = '', title, disabl
               {o.value === current && <Icon name="check" size={14} />}
             </div>
           ))}
-        </div>
+        </div>, document.body
       )}
     </div>
   );

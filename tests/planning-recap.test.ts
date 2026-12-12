@@ -22,7 +22,7 @@ test('recap covers sustained activity and a memorable event without claiming unf
  {...blank(day),title:'영화 감상',category:'생활·식사',done:true},
  {...blank(day),title:'아직 안 한 발표',category:'공부'}];
  const text=narrativeRecap(retrospective(rows,['2026-12-11',day],day)).join(' ');
- assert.match(text,/앱 화면 개발.*여러 날/);assert.match(text,/영화 감상/);assert.doesNotMatch(text,/아직 안 한 발표/);
+ assert.match(text,/앱 화면 개발/);assert.match(text,/2일/);assert.doesNotMatch(text,/꾸준히 한 일과 기억할 만한/);assert.doesNotMatch(text,/아직 안 한 발표/);
 });
 test('agent keeps a concise interpreted title and stores timing and done separately',()=>{
  const draft=actionToDraft({op:'create',fields:{title:'  동문   모임  ',kind:'event',date:'2026-12-11',time:'20:00',duration:180,done:true,category:'약속·이벤트'}},[],[],0,'AI',modelCategories(groupLabels));

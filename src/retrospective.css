@@ -106,3 +106,6 @@
 .rv-narrative { max-width: 80ch; }
 .rv-copy .rv-narrative p { font-size: 15px; line-height: 1.85; font-weight: 450; color: #cbd3dd; margin: 9px 0; word-break: keep-all; }
 .rv-copy .rv-narrative p:first-child { font-size: 18px; color: #e1e8e5; font-weight: 550; }
+
+.recap-refresh { display:block; margin-top:12px; font-size:11px; color:var(--muted); }
+.rv-narrative p { text-wrap:pretty; line-height:1.9; }

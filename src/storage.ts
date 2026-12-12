@@ -29,6 +29,7 @@ declare global {
       disconnectModel: (forget?: boolean) => Promise<ModelStatus>;
       listModels: () => Promise<{id: string; name: string}[]>;
       claudeStatus: (refresh?: boolean) => Promise<ClaudeStatus>;
+      askRecap?: (provider:'claude'|'chatgpt',id:string,payload:string,requestId:string) => Promise<string>;
       askAgent: (provider: 'chatgpt' | 'claude', history: ChatMessage[], id: string, requestId?: string) => Promise<string>;
       cancelAgent?: (requestId: string) => Promise<void>;
       setShortcutCapture?: (active: boolean) => Promise<void>;
@@ -61,6 +62,7 @@ declare global {
       calendarSend: (item: Item) => Promise<Item>;
       inspectConnection: (url: string) => Promise<ConnectionInfo>;
       readConnection: (url: string, name: string, args: object) => Promise<unknown>;
+      checkMcp?: () => Promise<{ok:boolean;tools?:number;message:string}>;
       mcpInfo: () => Promise<McpInfo>;
       read: () => Promise<unknown>;
       write: (items: Item[]) => Promise<void>;

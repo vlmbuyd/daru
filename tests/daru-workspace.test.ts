@@ -26,7 +26,7 @@ test('birthday style applies only to birthday records, preserving personal overr
   assert.equal(colorOf({...birthday,time:'15:00'}), categories['개인 약속']);
 });
 
-test('chat shows actionable cards, reuses the full settings and restores the previous agenda and draft', async t => {
+test('chat keeps an actual timetable and task tray beside the draft while settings manage model and reply preferences', async t => {
   const dom = new JSDOM('<body></body>', {url:'https://workspace.invalid', pretendToBeVisual:true});
   Object.assign(globalThis, {window:dom.window, document:dom.window.document, HTMLElement:dom.window.HTMLElement,
     localStorage:dom.window.localStorage, Event:dom.window.Event, StorageEvent:dom.window.StorageEvent,
@@ -54,49 +54,35 @@ test('chat shows actionable cards, reuses the full settings and restores the pre
     const monthRow=ui.container.querySelector<HTMLElement>('.m-entry:has(.object-cake)')!;
     assert.equal(monthRow.style.getPropertyValue('--c-bd'),BIRTHDAY_PINK);
     go('다루');
-    const cards=within(ui.getByLabelText('마감과 다음 일정'));
-    assert.ok(cards.getByText('4시간 남음'));
-    assert.ok(cards.getByText('도서관 책 반납'));
-    fireEvent.click(ui.getByLabelText('도서관 책 반납 카드에서 완료'));
-    await waitFor(() => assert.equal(cards.queryByText('도서관 책 반납'), null));
-    assert.equal(ui.queryByLabelText('도서관 책 반납 카드에서 완료'), null);
-    assert.equal(JSON.parse(localStorage.getItem(dataKey)!)[2].done,true);
-    assert.equal(cards.queryByText('점심 식사'),null);
-    assert.ok(cards.getByText('나래 생신'));
-    assert.equal(cards.queryByRole('checkbox',{name:/생신/}),null);
-    fireEvent.click(button('일정 패널 열기'));
-    const schedule = ui.getByLabelText('채팅 일정 패널');
-    assert.ok(schedule.querySelector('.object-cake'));
-    assert.equal(within(schedule).queryByRole('group',{name:'작은 달력'}), null);
-    fireEvent.click(within(schedule).getByRole('button',{name:'다음 기간'}));
+    const schedule=ui.getByRole('region',{name:'함께 보는 시간표'});
+    assert.ok(schedule.querySelector('.tl-scroll'));
+    const tray=within(ui.getByRole('region',{name:'시간 미정 할 일'}));
+    fireEvent.click(tray.getByRole('checkbox',{name:'도서관 책 반납 완료'}));
+    await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(dataKey)!)[2].done,true));
+    assert.equal(tray.queryByText('점심 식사'),null);
+    fireEvent.click(within(schedule).getByRole('button',{name:'다음 날 시간표'}));
     const input=ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
     fireEvent.change(input,{target:{value:'이어서 쓸 내용'}});
     fireEvent.click(button('다루 설정'));
-    assert.ok(schedule.hidden);
+    assert.equal(schedule.hidden,false);
     const pane=within(ui.getByRole('complementary',{name:'다루 설정'}));
-    const field = pane.getByLabelText('사용자 지정 지침');
+    assert.ok(pane.getByRole('button',{name:/기본 대화 모델/}));
+    assert.equal(pane.queryByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}),null);
+    const field=pane.getByLabelText('사용자 지정 지침');
     await waitFor(()=>assert.equal(field.hasAttribute('disabled'),false));
     fireEvent.change(field,{target:{value:'목록으로 알려 줘'}});
     fireEvent.click(pane.getByRole('button',{name:'지침 저장'}));
     await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(profileKey)!).replyGuidance?.text,'목록으로 알려 줘'));
-    fireEvent.click(pane.getByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}));
-    assert.equal(loadPrefs().morning.enabled,true);
-    fireEvent.click(await pane.findByRole('switch',{name:'이번 주 일정과 마감 채팅 알림'}));
-    await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(profileKey)!).routines[0].on,false));
     fireEvent.keyDown(field,{key:'Escape'});
-    assert.equal(schedule.hidden,false);
-    assert.ok(within(schedule).getByRole('button',{name:'달력 펼치기'}));
+    assert.equal(ui.queryByRole('complementary',{name:'다루 설정'}),null);
     assert.match(schedule.textContent!,/12월 10일/);
     assert.equal(input.value,'이어서 쓸 내용');
-    // The schedule and the reminder cards share the left column.
-    fireEvent.click(ui.getAllByRole('button',{name:'일정 패널 닫기'})[0]);
-    fireEvent.click(within(ui.getByLabelText('마감과 다음 일정')).getByRole('checkbox',{name:'제안서 제출 마감 완료'}));
+    fireEvent.click(within(schedule).getByRole('button',{name:'전날 시간표'}));
+    fireEvent.click(within(schedule).getAllByRole('checkbox',{name:/제안서 제출.*완료/})[0]);
     await waitFor(()=>assert.ok(JSON.parse(localStorage.getItem(dataKey)!)[1].done));
     assert.deepEqual(JSON.parse(localStorage.getItem(dataKey)!)[0],birthday);
     go('설정');
     fireEvent.click(ui.getByRole('tab',{name:'다루'}));
     await waitFor(()=>assert.equal((ui.getByLabelText('사용자 지정 지침') as HTMLTextAreaElement).value,'목록으로 알려 줘'));
-    assert.equal(ui.getByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}).getAttribute('aria-checked'),'true');
-    assert.equal(ui.getByRole('switch',{name:'이번 주 일정과 마감 채팅 알림'}).getAttribute('aria-checked'),'false');
   } finally {cleanup();dom.window.close();}
 });

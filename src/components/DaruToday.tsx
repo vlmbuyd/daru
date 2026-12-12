@@ -6,6 +6,7 @@ import {isDue, quietRoutine} from '../reminders';
 import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 
 type Props = {
+  compact?: boolean;
   items: Item[];
   name?: string;
   onToggle?: (item: Item) => void;
@@ -32,7 +33,7 @@ export function todayCards(items: Item[], day = today(), minute = nowMinutes()) 
  * The start of each day in the 다루 tab: a greeting and today's plan as cards,
  * before any of today's messages. Earlier days stay behind "이전 대화 보기".
  */
-export function DaruToday({items, name, onOpen, onToggle, onAsk, starters}: Props) {
+export function DaruToday({compact, items, name, onOpen, onToggle, onAsk, starters}: Props) {
   const minute = nowMinutes();
   const {left, done} = todayCards(items, today(), minute);
   const who = name ? (name.endsWith('님') ? name : name + '님') : '';
@@ -48,7 +49,7 @@ export function DaruToday({items, name, onOpen, onToggle, onAsk, starters}: Prop
       <div className="hello-summary">{plan}</div>
     </li>
     <li className="today-plan">
-      {shown.length > 0 && <ul className="today-cards" aria-label="오늘 할 일">
+      {!compact && shown.length > 0 && <ul className="today-cards" aria-label="오늘 할 일">
         {shown.map((x, i) => <li key={x.id} style={{'--i': i, '--c': colorOf(x)} as React.CSSProperties}>
           <button type="button" onClick={() => onOpen?.(x)} aria-label={x.title + ' 열기'}>
             {isBirthday(x) ? <AnnualIcon item={x} size={16} /> : <i aria-hidden="true" />}

@@ -15,9 +15,6 @@ import {RemoteCalendar} from './RemoteCalendar';
 import {NameField} from './NameField';
 import {ReplySettings} from './ReplySettings';
 import {MorningSettings} from './RoutinesView';
-import {DaruObject} from './DaruObjects';
-import {useProfile} from '../useProfile';
-import {describeSchedule} from '../profile';
 import {loadDictationPrefs, saveDictationPrefs} from '../useDictation';
 import {playDone} from '../sound';
 import {rememberUndo} from '../undo';
@@ -91,7 +88,7 @@ function RemindersField() {
       <label className="inline"><input type="checkbox" checked={value.atStart !== false} disabled={!value.on}
         onChange={e => void apply({...value, atStart: e.target.checked})} />정각에도 알림</label>
       </div>
-      <p className="muted setting-help">
+      <p className="muted setting-help">모아에서 가져온 채용 마감은 3일 전과 당일 오전 9시 이후 한 번씩 알려 드려요.
         {desktop.testReminder && <> <button type="button" className="link" onClick={() => void desktop.testReminder!().then(ok => { if (!ok) alert('이 Mac에서는 알림을 보낼 수 없어요. 시스템 설정 → 알림에서 다루를 허용해 주세요.'); })}>알림 보내 보기</button></>}</p>
       {value.on && <div className="notice-sample" aria-label="알림 예시">
         <Mascot size={26} /><div><strong>{value.lead}분 뒤 시작해요{value.atStart !== false ? ' · 정각에 한 번 더' : ''}</strong><span>팀 회의</span></div>
@@ -172,30 +169,32 @@ function ConnectionService({title, description, icon, children}: {
 
 /** Shows how to register the local MCP server with Claude Desktop and Claude Code. */
 function McpField() {
-  const desktop = window.daru;
-  const [info, setInfo] = useState<McpInfo>();
-  const [copied, setCopied] = useState('');
-  useEffect(() => { void desktop?.mcpInfo?.().then(setInfo).catch(() => {}); }, []);
-  if (!desktop) return <p className="muted">Mac 앱에서 연결 방법을 보여 줘요.</p>;
-  if (!info) return null;
-  const quote = (v: string) => `'${v.replaceAll("'", "'\\''")}'`;
-  const desktopConfig = JSON.stringify({mcpServers: {daru: {command: info.command, args: info.args, env: info.env}}}, null, 2);
-  const codeCommand = `claude mcp add daru ${Object.entries(info.env).map(([k, v]) => `--env ${k}=${quote(v)}`).join(' ')} -- ${[info.command, ...info.args].map(quote).join(' ')}`;
-  const copy = (label: string, value: string) => void copyText(value).then(() => setCopied(label)).catch(() => setCopied(''));
-  return (
-    <div className="mcp">
-      <p className="muted">사용하는 앱에 맞는 설정을 복사해 주세요. 다른 앱에서도 로컬 서버 연결을 지원하면 같은 설정을 쓸 수 있어요.</p>
-      {!info.packaged && <p className="muted">지금은 개발 실행본이라 경로가 저장소를 가리켜요. 설치한 앱에서 다시 복사하세요.</p>}
-      <h3>Claude Code</h3>
-      <p className="muted">명령을 복사해 터미널에서 실행하세요.</p>
-      <pre className="code">{codeCommand}</pre>
-      <button type="button" className="ghost small" onClick={() => copy('code', codeCommand)}>{copied === 'code' ? '복사했어요' : '명령 복사'}</button>
-      <h3>Claude Desktop</h3>
-      <p className="muted">설정에서 개발자를 선택하고 설정 편집을 누르세요. 기존 설정이 있으면 mcpServers 아래에 daru 항목만 추가해 주세요.</p>
-      <pre className="code">{desktopConfig}</pre>
-      <button type="button" className="ghost small" onClick={() => copy('desktop', desktopConfig)}>{copied === 'desktop' ? '복사했어요' : '설정 복사'}</button>
+  const desktop=window.daru;
+  const [info,setInfo]=useState<McpInfo>();
+  const [client,setClient]=useState('desktop');
+  const [copied,setCopied]=useState(false);
+  const [check,setCheck]=useState('');
+  useEffect(()=>{void desktop?.mcpInfo?.().then(setInfo).catch(()=>setCheck('연결 정보를 가져오지 못했어요.'));},[]);
+  if(!desktop)return <p className="muted">Mac 앱에서 연결 설정을 복사할 수 있어요.</p>;
+  if(!info)return <p className="muted">{check||'연결 정보를 확인하고 있어요.'}</p>;
+  const quote=(v:string)=>"'"+v.replaceAll("'","'\\''")+"'";
+  const config=JSON.stringify({mcpServers:{daru:{command:info.command,args:info.args,env:info.env}}},null,2);
+  const command=`claude mcp add --transport stdio --scope user ${Object.entries(info.env).map(([k,v])=>`--env ${k}=${quote(v)}`).join(' ')} daru -- ${[info.command,...info.args].map(quote).join(' ')}`;
+  const value=client==='code'?command:config;
+  return <div className="mcp">
+    <p>다른 AI에서도 다루의 일정을 읽고 추가·수정·완료할 수 있어요. 같은 기록을 사용해서 변경은 다루에도 반영돼요.</p>
+    <Select aria-label="연결할 AI" value={client} onChange={e=>{setClient(e.target.value);setCopied(false);}}>
+      <option value="desktop">Claude Desktop</option><option value="code">Claude Code</option><option value="other">다른 AI · 로컬 MCP</option>
+    </Select>
+    <p className="muted">{client==='code'?'명령을 터미널에서 실행한 뒤 Claude Code의 /mcp에서 다루를 확인하세요.':client==='desktop'?'Claude Desktop의 설정 → 개발자 → 설정 편집에서 mcpServers 아래에 daru 항목을 추가하세요.':'해당 앱이 로컬 MCP(stdio)를 지원하면 아래 command·args·env를 등록하세요. 웹 URL만 받는 앱에는 이 설정을 쓸 수 없어요.'}</p>
+    {!info.packaged&&<p className="muted">개발 실행본의 경로예요. 설치한 앱에서 다시 복사하세요.</p>}
+    <details><summary>연결 설정 보기</summary><pre className="code">{value}</pre></details>
+    <div className="row"><button type="button" className="ghost small" onClick={()=>void copyText(value).then(()=>setCopied(true)).catch(()=>setCheck('복사하지 못했어요.'))}>{copied?'복사했어요':client==='code'?'명령 복사':'설정 복사'}</button>
+      {desktop.checkMcp&&<button type="button" className="ghost small" disabled={check==='확인 중…'} onClick={()=>{setCheck('확인 중…');void desktop.checkMcp!().then(r=>setCheck(r.ok?`로컬 서버 준비 완료 · 도구 ${r.tools}개. 연결한 AI에서도 도구 목록을 확인하세요.`:r.message)).catch(()=>setCheck('서버를 확인하지 못했어요.'));}}>연결 준비 확인</button>}
     </div>
-  );
+    {check&&<p role="status">{check}</p>}
+    <p className="muted small-note">연결한 AI가 요청한 기록을 읽을 수 있어요. 다루는 외부 공개 주소를 만들지 않으며, 각 AI의 변경 승인 설정을 따릅니다.</p>
+  </div>;
 }
 
 function DefaultModel() {
@@ -261,39 +260,21 @@ function Toggle({label, on, onChange, disabled}: {label: string; on: boolean; on
 }
 
 /** The chat panel edits the same profile and device settings as the full settings page. */
-export function DaruSettings({onClose, ...controls}: DaruControls & {onClose?: () => void}) {
-  const {profile, ready, save} = useProfile();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => { close.current?.focus({preventScroll:true}); }, []);
-  const routines = profile.routines;
-  async function change(id: string, on: boolean) {
-    setSaving(true);
-    const ok = await save(p => ({...p, routines:p.routines.map(r => r.id === id ? {...r, on} : r)}));
-    setError(!ok);
-    setSaving(false);
-  }
-  const content = <>
-    <ReplySettings compact={!!onClose} />
-    <MorningSettings {...controls} compact />
-    <section className="daru-alerts" aria-label="채팅 알림">
-      <h3><DaruObject kind="bell" size={23}/>채팅 알림</h3>
-      {!!window.daru?.getReminders && <RemindersField />}
-      {routines.map(r => <div className="setting-row" key={r.id}>
-        <div><strong>{r.title}</strong><small>{describeSchedule(r)}</small></div>
-        <Toggle label={r.title + ' 채팅 알림'} on={r.on} disabled={!ready || saving} onChange={on => void change(r.id, on)} />
-      </div>)}
-      {error && <p role="alert">알림을 저장하지 못했어요. 다시 시도해 주세요.</p>}
-
-    </section>
+export function DaruSettings({items,onClose,onNavigate}: {items:Item[];onClose?:()=>void;onNavigate?:(tab:SettingsTab)=>void}) {
+  const close=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{close.current?.focus({preventScroll:true});},[]);
+  const content=<>
+    <section className="daru-model-setting"><DefaultModel /></section>
+    <ReplySettings compact />
+    <details className="daru-setting-detail"><summary>다루가 기억하는 내용</summary><MemoryField items={items} /></details>
+    <details className="daru-setting-detail"><summary>다른 AI에서 다루 사용하기 <small>MCP</small></summary><McpField /></details>
+    {onNavigate&&<button type="button" className="ghost small" onClick={()=>onNavigate('account')}>AI 계정 연결 관리</button>}
+    <p className="muted small-note">하루 브리핑 시각은 ‘오늘 계획’에서, 반복 알림은 ‘루틴’에서 바꿀 수 있어요.</p>
   </>;
-  if (!onClose) return <div className="daru-controls">{content}</div>;
-  return <aside id="daru-preferences" className="chat-schedule daru-controls daru-preferences" aria-label="다루 설정"
-    onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-    <header><h2>다루 설정</h2>
-      <button ref={close} type="button" className="icon-button" onClick={onClose} aria-label="다루 설정 닫기" title="다루 설정 닫기 (Esc)"><Icon name="close" size={16}/></button>
-    </header>
+  if(!onClose)return <div className="daru-controls">{content}</div>;
+  return <aside id="daru-preferences" className="daru-controls daru-preferences" aria-label="다루 설정"
+    onKeyDown={e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();onClose();}}}>
+    <header><h2>다루 설정</h2><button ref={close} type="button" className="icon-button" onClick={onClose} aria-label="다루 설정 닫기"><Icon name="close" size={16}/></button></header>
     {content}
   </aside>;
 }
@@ -388,7 +369,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
           </section>
         </>}
 
-        {tab === 'daru' && <DaruSettings morning={morning} onMorningChange={onMorningChange} onMorningOpen={onMorningOpen} />}
+        {tab === 'daru' && <DaruSettings items={items} onNavigate={onTab} />}
 
         {tab === 'model' && <>
           <section aria-labelledby="set-default-model">

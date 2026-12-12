@@ -17,6 +17,7 @@ import {HOUR_MAX} from '../prefs';
 
 type Props = {
   dates: string[];
+  highlightIds?: string[];
   /** Extra days drawn off-screen on each side so a swipe can slide them in. */
   buffer: number;
   items: Item[];
@@ -189,7 +190,7 @@ function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy,
                         const time = deadlineTime(x);
                         const title = time ? `${time} ${x.title}` : x.title;
                         return (
-                          <div key={x.id} className={`tl-lane-card${x.priority === '높음' ? ' is-important' : ''}${x.done ? ' is-done' : ''}${x.id === dragId ? ' is-dragging' : ''}`}
+                          <div key={x.id} data-item-id={x.id} className={`tl-lane-card${x.priority === '높음' ? ' is-important' : ''}${x.done ? ' is-done' : ''}${x.id === dragId ? ' is-dragging' : ''}`}
                             style={toneStyle(x, palette)}>
                             {isBirthday(x) ? <AnnualIcon item={x} size={15} /> : <input type="checkbox" checked={x.done} disabled={busy} aria-label={`${title} 완료`}
                               onChange={() => onToggleDone(x)} />}
@@ -221,6 +222,10 @@ export function Timeline(props: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const anchor = useRef<{minute: number; offset: number} | null>(null);
   const previous = useRef(scale);
+  useEffect(() => {
+    const changed=items.find(x=>props.highlightIds?.includes(x.id)&&x.time&&dates.includes(x.date));
+    if(changed&&scrollRef.current) scrollRef.current.scrollTop=Math.max(0,scale.y(minutes(changed.time))-80);
+  }, [props.highlightIds]);
   const [now, setNow] = useState(() => ({date: today(), minute: nowMinutes()}));
   const [scrollbar, setScrollbar] = useState(0);
 
@@ -449,7 +454,7 @@ export function Timeline(props: Props) {
     const style = {...toneStyle(x, palette), top, height, ...columnStyle(place)};
     return (
       <div key={x.id} data-item-id={x.id} data-next-date={offset ? x.date : undefined} style={style}
-        className={`ev ev-${x.kind}${x.date === now.date ? ' is-current-date' : ''}${x.done ? ' is-done' : ''}${isDailyPlan(x) ? ' is-planned' : ''}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}>
+        className={`ev ev-${x.kind}${x.date === now.date ? ' is-current-date' : ''}${props.highlightIds?.includes(x.id) ? ' is-updated' : ''}${x.done ? ' is-done' : ''}${isDailyPlan(x) ? ' is-planned' : ''}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}>
         <div className="ev-face">
           <button type="button" className="ev-body" title={x.title + "  " + x.time + "–" + endTime(x)} aria-label={`${label} 수정`} disabled={busy}
             onPointerDown={e => drag.begin(e, x, 'move', 'timeline')} onClick={() => props.onOpen(x)} onKeyDown={e => nudge(e, x)}>

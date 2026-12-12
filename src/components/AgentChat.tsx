@@ -7,8 +7,8 @@ import {DaruToday} from './DaruToday';
 import {applyDrafts, openIssues, type Draft} from '../commands';
 import {describeDraft} from '../modelActions';
 import {briefingText, moveBacklog, organizeAll, runAgent, undoChanges} from '../agent';
-import {resolveChoice, setChoice, useChoice, useModelOptions} from '../modelChoice';
-import {ModelPicker} from './ModelPicker';
+import {resolveChoice, useChoice, useModelOptions} from '../modelChoice';
+import {DaruSettings} from './SettingsView';
 import {Mascot} from './Mascot';
 import {ChatReply} from './ChatReply';
 import {useDictation} from '../useDictation';
@@ -114,6 +114,9 @@ export function AgentChat(props: Props) {
   const choice = useChoice();
   const text = useDraft(id);
   const setText = (value: string) => writeDraft(id, value);
+  const [localSettings,setLocalSettings]=useState(false);
+  const settingsOpen=props.onToggleSettings?props.settingsOpen:localSettings;
+  const toggleSettings=props.onToggleSettings??(()=>setLocalSettings(v=>!v));
   const [finding, setFinding] = useState(false);
   const [edited, setEdited] = useState<{original: string; draft: string}>();
   const [copied, setCopied] = useState('');
@@ -467,7 +470,8 @@ export function AgentChat(props: Props) {
         if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') { e.preventDefault(); setFinding(true); searchRef.current?.select(); }
         if (e.key !== 'Escape') return;
         e.preventDefault();
-        if (finding) closeFind();
+        if (localSettings) setLocalSettings(false);
+        else if (finding) closeFind();
         else if (dictation.state !== 'off') dictation.cancel();
         else if (thinking && props.fullPage) stop();
         else if (thinking) props.onClose();
@@ -476,15 +480,11 @@ export function AgentChat(props: Props) {
         else props.onClose();
       }}>
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
-        {props.fullPage && props.onToggleSettings ? <button type="button" id="daru-identity" className="daru-identity" aria-label="다루 설정"
-          title="다루 설정" onClick={props.onToggleSettings} aria-expanded={!!props.settingsOpen} aria-controls={props.settingsOpen ? 'daru-preferences' : undefined}>
-          <Mascot size={26} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
+        <button type="button" id="daru-identity" className="daru-identity" aria-label="다루 설정" title="다루 설정" onClick={toggleSettings}
+          aria-expanded={!!settingsOpen} aria-controls={settingsOpen?'daru-preferences':undefined}>
+          <Mascot size={28} mood={dictation.state==='listening'?'listening':thinking?'thinking':'idle'} />
           <strong>다루 <Icon name="right" size={12}/></strong>
-        </button> : <div className="daru-identity">
-          <Mascot size={props.fullPage ? 51 : 34} mood={dictation.state === 'listening' ? 'listening' : thinking ? 'thinking' : 'idle'} />
-          <strong>다루</strong>
-        </div>}
-        <div className="agent-model"><ModelPicker groups={groups} value={current} onChange={setChoice} compact disabled={busy} /></div>
+        </button>
         <button type="button" className="icon-button" aria-label="메시지 검색" title="메시지 검색 (⌘F)"
           aria-expanded={finding} onClick={() => finding ? closeFind() : setFinding(true)}><Icon name="search" size={17} /></button>
         {props.fullPage && props.onToggleSchedule && (
@@ -495,6 +495,7 @@ export function AgentChat(props: Props) {
         )}
         {!props.fullPage && <button type="button" className="icon-button" aria-label="채팅 닫기" title="닫기 (Esc)" onClick={props.onClose}><Icon name="close" size={16} /></button>}
       </header>
+      {localSettings && !props.onToggleSettings && <DaruSettings items={items} onClose={()=>setLocalSettings(false)} />}
       {finding && <div className="message-find" role="search" aria-label="대화 검색">
         <input ref={searchRef} type="text" aria-label="메시지 내용" placeholder="메시지 찾기" value={search}
           onChange={e => { setSearch(e.target.value); setResult(0); }}
@@ -523,7 +524,7 @@ export function AgentChat(props: Props) {
             requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight - offset; });
           }}>이전 대화 보기</button></li>}
           {props.fullPage && pastOpen && !query && <li className="chat-earlier"><button type="button" className="ghost small" onClick={() => setPastOpen(false)}>오늘 대화로 돌아가기</button></li>}
-          {props.fullPage && freshDay && <DaruToday key={dayStart} onToggle={props.onToggleItem} items={items} name={profile.name} onOpen={props.onOpenItem} starters={STARTERS}
+          {props.fullPage && freshDay && <DaruToday compact={props.scheduleOpen} key={dayStart} onToggle={props.onToggleItem} items={items} name={profile.name} onOpen={props.onOpenItem} starters={STARTERS}
             onAsk={s => void send(s)} />}
           {!log.length && !props.fullPage && (
             <li className="agent-empty">

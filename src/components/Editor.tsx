@@ -55,23 +55,6 @@ export function Editor({draft: initial, isNew, items, palette: baseColors, categ
   const changed = !isNew && (!!pending || repeat.mode !== 'once' || JSON.stringify(draft) !== JSON.stringify(initial));
   const dailyTime = slotKey && profile ? dailyDraft ?? dailyTimeDraft(profile.daily.slots[slotKey], initial, draft) : undefined;
   const dialogRef = useRef<HTMLDivElement>(null);
-  // Leave the selected hours visible beside the editor whenever space permits.
-  React.useLayoutEffect(() => {
-    const card = document.querySelector('.timeline .ev-new');
-    const panel = dialogRef.current;
-    if (!card || !panel) return;
-    const position = () => {
-      const {left, right} = card.getBoundingClientRect();
-      const width = panel.offsetWidth;
-      const center = (window.innerWidth - width) / 2;
-      const target = left > window.innerWidth - right ? Math.min(center, left - width - 16) : Math.max(center, right + 16);
-      panel.style.marginLeft = (Math.max(16, Math.min(window.innerWidth - width - 16, target)) - 16) + 'px';
-      panel.style.justifySelf = 'start';
-    };
-    position();
-    window.addEventListener('resize', position);
-    return () => window.removeEventListener('resize', position);
-  }, []);
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   // Enter in a text field saves once, also right after typing Hangul.

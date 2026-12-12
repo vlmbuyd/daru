@@ -1,3 +1,5 @@
+import {createPortal} from 'react-dom';
+import {useFloatingMenu} from '../useFloatingMenu';
 import React, {useEffect, useId, useRef, useState} from 'react';
 import type {Option} from '../agent';
 import {optionKey, type ModelGroup} from '../modelChoice';
@@ -21,6 +23,9 @@ export function ModelPicker({groups, value, onChange, label = '대화 모델', a
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menuStyle = useFloatingMenu(open, button, menuRef, align);
   const listId = useId();
   const all = groups.flatMap(g => g.options);
   const selected = all.findIndex(o => optionKey(o) === optionKey(value));
@@ -28,16 +33,16 @@ export function ModelPicker({groups, value, onChange, label = '대화 모델', a
   useEffect(() => {
     if (!open) return;
     setActive(Math.max(0, selected));
-    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
 
   useEffect(() => {
-    if (open) wrap.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({block: 'nearest'});
+    if (open) menuRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({block: 'nearest'});
   }, [active, open]);
 
-  const pick = (o: Option) => { onChange(o); setOpen(false); wrap.current?.querySelector<HTMLButtonElement>('.mp-button')?.focus(); };
+  const pick = (o: Option,keyboard=false) => { onChange(o); setOpen(false); if(keyboard)button.current?.focus({preventScroll:true}); };
 
   function onKey(e: React.KeyboardEvent) {
     if (!open) {
@@ -47,21 +52,21 @@ export function ModelPicker({groups, value, onChange, label = '대화 모델', a
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(all.length - 1, i + 1)); }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
-    if ((e.key === 'Enter' || e.key === ' ') && all[active]) { e.preventDefault(); pick(all[active]); }
+    if ((e.key === 'Enter' || e.key === ' ') && all[active]) { e.preventDefault(); pick(all[active],true); }
     if (e.key === 'Tab') setOpen(false);
   }
 
   let index = -1;
   return (
     <div className={`mp${compact ? ' is-compact' : ''}${open ? ' is-open' : ''}`} ref={wrap} onKeyDown={onKey}>
-      <button type="button" className="mp-button" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
+      <button type="button" ref={button} className="mp-button" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-label={`${label}: ${value.label}`} disabled={disabled} onClick={() => setOpen(x => !x)}>
         <span className={`mp-dot is-${value.provider}`} aria-hidden="true" />
         <span className="mp-value">{value.label}</span>
         <svg className="mp-chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8 5 6.3l2.5-2.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
-      {open && (
-        <div className={`mp-menu align-${align}`} role="listbox" id={listId} aria-label={label}
+      {open && createPortal(
+        <div ref={menuRef} tabIndex={-1} style={menuStyle} className={`mp-menu align-${align}`} role="listbox" id={listId} aria-label={label}
           aria-activedescendant={all[active] ? `${listId}-${active}` : undefined}>
           {groups.map(g => (
             <div className="mp-group" key={g.id} role="group" aria-label={g.label}>
@@ -82,7 +87,7 @@ export function ModelPicker({groups, value, onChange, label = '대화 모델', a
               {!g.options.length && g.note && <div className="mp-note">{g.note}</div>}
             </div>
           ))}
-        </div>
+        </div>, document.body
       )}
     </div>
   );

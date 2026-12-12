@@ -1,5 +1,6 @@
 import {NAVIGATE_EVENT, VIEWS, type NavTarget} from './agentTools';
 import {applyReview, type Revision} from './taskReview';
+import {ItemContextMenu} from './components/ItemContextMenu';
 import {Select} from './components/Select';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -27,7 +28,7 @@ import {isPanelTask, dailyItems, hasSleepRecord, isDaily, isDailyPlan, skipDaily
 import {askAboutDeadlines} from './deadlineChat';
 import {isDue, reminder} from './reminders';
 import {NameField} from './components/NameField';
-import {CalendarSide, ChatSchedule, useCompactCalendar} from './components/CalendarTools';
+import {CalendarSide, useCompactCalendar} from './components/CalendarTools';
 import {playDone} from './sound';
 import {hapticStep} from './haptics';
 import {storage, type ModelStatus} from './storage';
@@ -44,7 +45,7 @@ import {PanelDivider, useDayCount} from './components/PanelDivider';
 import {MonthView} from './components/MonthView';
 import {YearView} from './components/YearView';
 import {TaskPanel} from './components/TaskPanel';
-import {ChatBrief} from './components/ChatBrief';
+import {ChatPlanner} from './components/ChatPlanner';
 import {ChatPanel} from './components/AgentChat';
 import {DayNotes} from './components/DayNotes';
 import {Editor} from './components/Editor';
@@ -83,14 +84,14 @@ export function App() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => (window.innerWidth || 1200) < 760);
 
-  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(true);
   const [chatSettings, setChatSettings] = useState(false);
   const closeChatSettings = () => {
     setChatSettings(false);
     document.getElementById('daru-identity')?.focus({preventScroll:true});
   };
   const [chatDate, setChatDate] = useState(today());
-  const [chatWeek, setChatWeek] = useState(false);
+
   const [miniOverlayOpen, setMiniOverlayOpen] = useState(false);
   const [minute, setMinute] = useState(() => nowMinutes());
   const [day, setDay] = useState(today);
@@ -122,8 +123,8 @@ export function App() {
     const follow = (date: string, week: boolean) =>
       (week ? mondayOf(date) === mondayOf(prior) : date === prior) ? day : date;
     if (isTimeline(mode)) setAnchor(date => follow(date, mode === 'week'));
-    setChatDate(date => follow(date, chatWeek));
-  }, [day, mode, chatWeek]);
+    setChatDate(date => follow(date, false));
+  }, [day, mode]);
 
   const [birthdays, setBirthdays] = useState<{initial?: Item}>();
   const [chatOpen, setChatOpen] = useState(false);
@@ -249,7 +250,7 @@ export function App() {
     setToast(t => t && (id === undefined || t.id === id) ? {...t, leaving: true} : t);
     window.setTimeout(() => setToast(t => t?.leaving && (id === undefined || t.id === id) ? null : t), 260);
   }, []);
-  const toastDuration = toast?.message.match(/’ 완료(?: 취소)?$/) ? 2000 : toast?.undo ? 4500 : 2500;
+  const toastDuration = toast?.message.match(/’ 완료(?: 취소)?$/) ? 1600 : toast?.undo ? 3200 : 2000;
   const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
     if (!toast || toast.error || toast.leaving || toastHeld) return;
@@ -411,8 +412,8 @@ export function App() {
   const scale = useMemo(() => makeScale(prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight),
     [prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight]);
   const drag = useDrag({scale, busy, onCommit: moveCommit, onReturn: async item => {
-    const next = {...item, time: '', updatedAt: new Date().toISOString()};
-    if (await moveCommit(next, item)) selectTaskDate(item.date);
+    const next = {...item, kind: 'task' as const, time: '', ...(isDue(item) ? {dueTime: item.dueTime || item.time} : {}), updatedAt: new Date().toISOString()};
+    if (await moveCommit(next, item)) { if (section === 'chat') setChatDate(item.date); else selectTaskDate(item.date); }
   }, onTrash: x => void deleteItem(x)});
   const calendarRef = useRef<HTMLElement>(null);
   const dayCount = useDayCount(calendarRef, mode, section === 'calendar');
@@ -441,8 +442,8 @@ export function App() {
     return dailyItems(calendarItems, profile, buffered, day);
   }, [items, calendarItems, profile, ready, profileReady, mode, first, dates.length, day, prefs.nextMorningOpen]);
   const chatItems = useMemo(() => section === 'chat' && scheduleOpen
-    ? dailyItems(items, profile, visibleDates(chatWeek ? 'week' : 'day', chatDate), day) : items,
-    [items, profile, section, chatWeek, chatDate, day, scheduleOpen]);
+    ? dailyItems(items, profile, [chatDate], day) : items,
+    [items, profile, section, chatDate, day, scheduleOpen]);
   const title = isTimeline(mode) ? datesTitle(dates) : rangeTitle(mode, anchor);
 
   // Month and year views keep their anchor on the 1st or any day; leaving the
@@ -748,9 +749,9 @@ export function App() {
   };
   function showPending() {
     pending.dismiss();
-    if (section === 'chat') { setChatSettings(false); setChatDate(day); setChatWeek(false); setScheduleOpen(true); }
+    if (section === 'chat') { setChatSettings(false); setChatDate(day); setScheduleOpen(true); }
     else setPref({panelOpen: true, panelView: 'upcoming', panelCategory: ''});
-    window.requestAnimationFrame(() => document.querySelector('.pending-review')?.scrollIntoView?.({block: 'nearest'}));
+    window.requestAnimationFrame(() => {const details=document.querySelector<HTMLDetailsElement>('.chat-review');if(details)details.open=true;document.querySelector('.pending-review')?.scrollIntoView?.({block:'nearest'});});
   }
   const ghost = drag.view?.source === 'panel' || drag.view?.overPanel
     ? items.find(x => x.id === drag.view!.id) ?? drag.view.item : undefined;
@@ -794,7 +795,7 @@ export function App() {
     if (next === 'chat') {
       if (section === 'calendar') {
         setChatDate(dates.includes(today()) ? today() : anchor);
-        setChatWeek(mode === 'week');
+
       }
       setNudge(null);
       setChatFocus(n => n + 1);
@@ -804,11 +805,13 @@ export function App() {
     setShift(0);
     setSection(next);
   }
+  const [chatChanged, setChatChanged] = useState<string[]>([]);
+  useEffect(() => { if (!chatChanged.length) return; const id = window.setTimeout(() => setChatChanged([]), 2600); return () => clearTimeout(id); }, [chatChanged]);
   async function saveChat(next: Item[], options?: SaveOptions) {
     const before = new Map(itemsRef.current.map(x => [x.id, x.updatedAt]));
     const changed = next.find(x => x.date && before.get(x.id) !== x.updatedAt);
     const saved = await commit(next, undefined, options);
-    if (saved && changed) setChatDate(changed.sleepWakeDate ?? changed.date);
+    if (saved && changed) { setChatDate(changed.sleepWakeDate ?? changed.date); setScheduleOpen(true); setChatChanged(next.filter(x => before.get(x.id) !== x.updatedAt).map(x => x.id)); }
     return saved;
   }
   const chatProps = {items, recordsRef: itemsRef, saveProfile, focusSignal: chatFocus, request: chatRequest, save: saveChat, onRequestHandled: () => setChatRequest(undefined)};
@@ -931,21 +934,21 @@ export function App() {
           )}
         </>}
         {section === 'chat' && <div className="chat-workspace">
-          {/* Two columns: today's reminder cards (or the schedule) on the left, the conversation on the right. */}
-          {(!scheduleOpen || chatSettings) && <ChatBrief items={items} day={day} minute={minute}
-            onOpen={x => openEditor(x)} onToggle={toggleDone}
-            onWeek={() => { setChatSettings(false); setChatDate(today()); setChatWeek(true); setScheduleOpen(true); }} />}
-          {/* Kept mounted behind the settings so its calendar and period stay as they were. */}
-          {scheduleOpen && <ChatSchedule hidden={chatSettings} review={review} date={chatDate} week={chatWeek} onWeek={setChatWeek} onDate={setChatDate}
-            items={chatItems} palette={prefs.palette} onOpen={x => openEditor(x)} onToggle={toggleDone}
-            onCreate={d => createAt(d, '')} onCalendar={d => { chooseSection('calendar'); openDay(d); }}
-            onClose={() => setScheduleOpen(false)} />}
-          <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen && !chatSettings} contextDate={scheduleOpen ? chatDate : undefined}
+          <ChatPlanner review={review} hidden={!scheduleOpen} date={chatDate} onDate={setChatDate} items={items} palette={prefs.palette} drag={drag}
+            onOpen={x => openEditor(x)} onToggle={toggleDone} onCreate={() => createAt(chatDate, '')} onPlan={morning.openPlan}
+            onCalendar={() => { chooseSection('calendar'); openDay(chatDate); }}>
+            <Timeline dates={[chatDate]} buffer={0} items={chatItems} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
+              scale={scale} fold={fold} drag={drag} ready={ready} busy={busy} selection={editing?.selection} highlightIds={chatChanged}
+              onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={setChatDate}
+              taskDate={chatDate} taskCounts={taskCounts} onTaskDate={setChatDate} onNudge={moveCommit}
+              onToggleFold={toggleFold} onFoldHours={setFoldHours} onMeasure={setTimelineHeight}
+              onToggleMorning={() => setPref({nextMorningOpen: !prefs.nextMorningOpen})} onZoom={h => setPref({hourHeight:h}, true)} />
+          </ChatPlanner>
+          <ChatPanel {...chatProps} fullPage scheduleOpen={scheduleOpen} contextDate={chatDate}
             settingsOpen={chatSettings} onToggleSettings={() => setChatSettings(v => !v)} onToggleItem={toggleDone} onOpenItem={x => openEditor(x)}
-            onToggleSchedule={() => { setChatSettings(false); setScheduleOpen(chatSettings || !scheduleOpen); }}
-            onClose={() => chatSettings ? closeChatSettings() : chooseSection('calendar')} />
-          {chatSettings && <DaruSettings onClose={closeChatSettings} morning={prefs.morning}
-            onMorningChange={morning => setPref({morning})} onMorningOpen={morning.show} />}
+            onToggleSchedule={() => setScheduleOpen(v => !v)} onClose={() => chatSettings ? closeChatSettings() : chooseSection('calendar')} />
+          {chatSettings && <DaruSettings items={items} onClose={closeChatSettings} onNavigate={tab => { chooseSection('settings'); setSettingsTab(tab); }} />}
+
         </div>}
         {section === 'stats' && <StatsView categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} />}
         {section === 'routines' && <RoutinesView morning={prefs.morning} onMorningChange={morning => setPref({morning})}
@@ -990,6 +993,7 @@ export function App() {
         </div>
       )}
 
+      <ItemContextMenu items={items} onOpen={x => openEditor(x)} onToggle={toggleDone} onDelete={x => void deleteItem(x)} />
       {toast && (
         <div key={toast.id} className={`toast${toast.error ? ' is-error' : ''}${toast.leaving ? ' is-leaving' : ''}${toastHeld ? ' is-held' : ''}`} role={toast.error ? 'alert' : 'status'}
           onPointerEnter={() => setToastHeld(true)} onPointerLeave={() => setToastHeld(false)}>
@@ -1001,7 +1005,7 @@ export function App() {
         </div>
       )}
 
-      {drag.view?.moving && !(panelVisible && drag.view.returnable) && <div className="panel-trash" data-trash="" aria-hidden="true">
+      {drag.view?.moving && !((panelVisible || section === 'chat') && drag.view.returnable) && <div className="panel-trash" data-trash="" aria-hidden="true">
         <Icon name="trash" size={21}/><span>놓으면 삭제</span>
       </div>}
       {ghost && drag.view && (

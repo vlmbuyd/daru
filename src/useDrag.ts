@@ -1,6 +1,6 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {addDays, changeTime, minutes, shortDate, weekdayName, type DragMode, type Item} from './domain';
-import {isPanelTask} from './daily';
+import {isDaily, routineIcon} from './daily';
 import {isDue} from './reminders';
 import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
 
@@ -122,12 +122,12 @@ export function useDrag(options: Options) {
     const {scale} = opts.current;
     let preview: Item | null = null;
     let overPanel = false;
-    const returnable = s.mode === 'move' && s.source === 'timeline' && isPanelTask(s.item)
-      && !!s.item.time && !isDue(s.item) && !s.item.google?.readOnly;
+    const returnable = s.mode === 'move' && s.source === 'timeline' && s.item.kind !== 'note'
+      && !!s.item.time && !s.item.routine && !isDaily(s.item) && !routineIcon(s.item) && !s.item.google?.readOnly;
     try {
       if (s.mode === 'move') {
         // On narrow screens the task panel floats above part of the calendar.
-        const panel = document.querySelector<HTMLElement>('.panel')?.getBoundingClientRect();
+        const panel = document.querySelector<HTMLElement>('[data-task-drop], .panel')?.getBoundingClientRect();
         const trash = !s.item.google?.readOnly && trashAt(x, y);
         s.trash = !!trash;
         document.querySelector('[data-trash]')?.toggleAttribute('data-armed', s.trash);
