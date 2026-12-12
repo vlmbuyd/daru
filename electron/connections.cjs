@@ -106,7 +106,7 @@ function createConnections({request = fetch} = {}) {
       if (!server) {
         version = legacy[0];
         server = await rpc('initialize', {protocolVersion: version, capabilities: {}, clientInfo});
-        if (!legacy.includes(server.protocolVersion)) throw Error('이 캘린더와 다루가 지원하는 연결 방식이 달라요.');
+        if (!legacy.includes(server.protocolVersion)) throw Error('이 캘린더와 플롭이 지원하는 연결 방식이 달라요.');
         version = server.protocolVersion;
         await rpc('notifications/initialized');
       }

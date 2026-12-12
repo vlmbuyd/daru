@@ -1,3 +1,5 @@
+import {cloudAIAvailable} from './cloud/client';
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {useEffect, useSyncExternalStore, useState} from 'react';
 import type {Choice, Option} from './agent';
 import {rememberUndo} from './undo';
@@ -8,7 +10,7 @@ import {rememberUndo} from './undo';
  */
 const KEY = 'daru.agent.choice';
 const EVENT = 'daru-choice';
-export const LOCAL: Option = {provider: 'local', model: '', label: '다루 기본'};
+export const LOCAL: Option = {provider: 'local', model: '', label: '플롭 기본'};
 
 let cache: Choice | null = null;
 let stored: string | null = null;
@@ -19,7 +21,7 @@ function read(): Choice {
     if (cache && stored === raw) return cache;
     stored = raw;
     const v = JSON.parse(raw || '{}');
-    if (['local', 'chatgpt', 'claude'].includes(v.provider) && typeof v.model === 'string') return (cache = {provider: v.provider, model: v.model});
+    if (['local', 'chatgpt', 'claude', 'cloud'].includes(v.provider) && typeof v.model === 'string') return (cache = {provider: v.provider, model: v.model});
   } catch { if (cache) return cache; }
   return (cache = {provider: 'local', model: ''});
 }
@@ -53,19 +55,19 @@ function subscribe(fn: () => void) {
 
 export const useChoice = () => useSyncExternalStore(subscribe, read, read);
 
-export type ModelGroup = {id: 'local' | 'claude' | 'chatgpt'; label: string; options: Option[]; note?: string};
+export type ModelGroup = {id: 'local' | 'claude' | 'chatgpt' | 'cloud'; label: string; options: Option[]; note?: string};
 
 /** Every model the chat can use right now, grouped by where it runs. */
 export function useModelOptions(refresh = 0) {
-  const [groups, setGroups] = useState<ModelGroup[]>([{id: 'local', label: '다루', options: [LOCAL]}]);
+  const [groups, setGroups] = useState<ModelGroup[]>([{id: 'local', label: '플롭', options: [LOCAL]}]);
   const [loaded, setLoaded] = useState(!window.daru);
   useEffect(() => {
     const desktop = window.daru;
-    if (!desktop) return;
+    if (!desktop) { if(cloudAIAvailable()) setGroups([{id:'cloud',label:'plop AI',options:[{provider:'cloud',model:'plop',label:'plop AI'}]},{id:'local',label:'기본 정리',options:[LOCAL]}]); return; }
     let alive = true;
     setLoaded(false);
     void (async () => {
-      const next: ModelGroup[] = [{id: 'local', label: '다루', options: [LOCAL]}];
+      const next: ModelGroup[] = [{id: 'local', label: '플롭', options: [LOCAL]}];
       try {
         const claude = await desktop.claudeStatus();
         next.push(claude.available
@@ -97,4 +99,4 @@ export function resolveChoice(choice: Choice, groups: ModelGroup[], loaded: bool
   return {...choice, label: loaded ? name + ' (연결 확인 필요)' : name, unavailable: loaded};
 }
 
-export const providerLabel = (o: Choice) => o.provider === 'claude' ? 'Claude' : o.provider === 'chatgpt' ? 'ChatGPT' : '다루';
+export const providerLabel = (o: Choice) => o.provider === 'claude' ? 'Claude' : o.provider === 'chatgpt' ? 'ChatGPT' : o.provider === 'cloud' ? 'plop AI' : '플롭';

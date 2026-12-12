@@ -19,21 +19,24 @@ jobs:
       - run: npm run pack:mac
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          VITE_SUPABASE_URL: ${{ vars.PLOP_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PLOP_SUPABASE_PUBLISHABLE_KEY }}
       - name: Check ad-hoc signatures and write checksums
         run: |
-          for app in release/mac*/Daru.app; do
+          for app in release/mac*/plop.app; do
             codesign --verify --deep --strict "$app"
             lipo "$app/Contents/Resources/daru-calendar.node" -verify_arch arm64 x86_64
             /usr/libexec/PlistBuddy -c 'Print NSCalendarsFullAccessUsageDescription' "$app/Contents/Info.plist"
             /usr/libexec/PlistBuddy -c 'Print NSCalendarsUsageDescription' "$app/Contents/Info.plist"
           done
-          cd release && shasum -a 256 Daru-*.zip Daru-*.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cd release && shasum -a 256 plop-*.zip plop-*.dmg Daru-*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: daru-unsigned-mac
           path: |
             release/Daru-*.zip
-            release/Daru-*.dmg
+            release/plop-*.dmg
+            release/plop-*.zip
             release/SHA256SUMS.txt
           retention-days: 7
   release:
@@ -52,7 +55,7 @@ jobs:
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --draft --title "Daru $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md
+        run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --draft --title "plop $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md
   signed-release:
     if: vars.DARU_SIGNED_RELEASE_ENABLED == 'true'
     environment: release-review
@@ -84,6 +87,8 @@ jobs:
           APPLE_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          VITE_SUPABASE_URL: ${{ vars.PLOP_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PLOP_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           umask 077
           export APPLE_API_KEY="$RUNNER_TEMP/daru-notary.p8"
@@ -93,7 +98,7 @@ jobs:
           npm run helper
           npm run build
           npx electron-builder --config electron-builder.signed.cjs --publish never
-          APP_BUNDLE="$(find release -name Daru.app -type d -print -quit)"
+          APP_BUNDLE="$(find release -name plop.app -type d -print -quit)"
           test -n "$APP_BUNDLE"
           codesign --verify --deep --strict "$APP_BUNDLE"
           codesign --display --entitlements - "$APP_BUNDLE" | grep -q 'com.apple.security.personal-information.calendars'
@@ -101,7 +106,9 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print NSCalendarsFullAccessUsageDescription' "$APP_BUNDLE/Contents/Info.plist"
           xcrun stapler validate "$APP_BUNDLE"
           test -s release/latest-mac.yml
+          node scripts/legacy-update.cjs
+          (cd release && shasum -a 256 plop-*.zip plop-*.dmg Daru-*.zip > SHA256SUMS.txt)
       - name: Draft signed release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/*.dmg release/*.zip release/latest-mac.yml --verify-tag --draft --title "Daru $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md
+        run: gh release create "$GITHUB_REF_NAME" release/*.dmg release/*.zip release/latest-mac.yml release/SHA256SUMS.txt --verify-tag --draft --title "plop $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md

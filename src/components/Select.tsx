@@ -30,7 +30,7 @@ function optionsOf(children: React.ReactNode): Option[] {
 }
 
 /**
- * The app's dropdown: a glass menu that matches the rest of 다루 instead of the
+ * The app's dropdown: a glass menu that matches the rest of 플롭 instead of the
  * system popup. A hidden native select keeps the value for forms, labels and tests.
  */
 export function Select({value, onChange, children, className = '', title, disabled, align = 'left', 'aria-label': label, ...rest}: Props) {

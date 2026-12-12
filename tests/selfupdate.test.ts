@@ -148,3 +148,14 @@ test('swap script installs without reopening when the app quits on its own', {sk
     assert.equal(await readFile(join(app, 'v'), 'utf8'), 'new');
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
+
+test('plop updates prefer the renamed bundle and still accept transition archives', async () => {
+  const assets = ['Daru-0.3.0-arm64.zip','plop-0.3.0-arm64.zip'].map(name => ({name,size:1000,browser_download_url:`https://github.com/vlmbuyd/plop/releases/download/v0.3.0/${name}`}));
+  assert.equal(pickAsset(assets,'0.3.0','arm64').name,'plop-0.3.0-arm64.zip');
+  const {u,work}=await updater({
+    json:async()=>release('v0.3.0',{assets:[...assets,{name:'SHA256SUMS.txt',size:100,browser_download_url:'https://github.com/vlmbuyd/plop/releases/download/v0.3.0/SHA256SUMS.txt'}]}),
+    text:async()=>`${HASH}  plop-0.3.0-arm64.zip\n`,
+    plist:async(app:string,key:string)=>{assert.ok(app.endsWith('/plop.app'));return key==='CFBundleIdentifier'?'local.daru.desktop':'0.3.0';}
+  });
+  try{assert.equal((await u.check()).phase,'ready');}finally{await rm(work,{recursive:true,force:true});}
+});

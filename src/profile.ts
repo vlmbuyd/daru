@@ -62,7 +62,7 @@ export const DEFAULT_ROUTINES: Routine[] = [
 export const emptyProfile = (): Profile => ({daily: defaultDaily(), memory: [], hidden: [], routines: DEFAULT_ROUTINES.map(r => ({...r}))});
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const ACTIONS: Record<RoutineAction, string> = {upcoming: '주요 일정과 마감 알림', brief: '오늘 브리핑', backlog: '못 끝낸 일 정리', remind: '알림만 보내기', ask: '다루에게 요청'};
+export const ACTIONS: Record<RoutineAction, string> = {upcoming: '주요 일정과 마감 알림', brief: '오늘 브리핑', backlog: '못 끝낸 일 정리', remind: '알림만 보내기', ask: '플롭에게 요청'};
 
 /** Keeps only well-formed data; anything odd is dropped rather than trusted. */
 export function cleanProfile(raw: unknown): Profile {
@@ -168,7 +168,7 @@ export function routineNotice(r: Routine, items: Item[], date = today(), clock =
     const {all: left} = overdue(items, date, clock);
     return {title: r.title, body: left.length ? `시간이 지났는데 못 끝낸 일 ${left.length}개 · ‘${left[0].title}’` : '오늘 할 일을 모두 끝냈어요. 수고했어요!'};
   }
-  return {title: r.title, body: r.text ?? '다루가 할 일을 준비했어요.'};
+  return {title: r.title, body: r.text ?? '플롭이 할 일을 준비했어요.'};
 }
 
 // ---------------------------------------------------------------------------

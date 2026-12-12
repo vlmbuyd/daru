@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import type {AppSnapshot} from './agentTools';
 import {useSyncExternalStore} from 'react';
 import {rememberUndo} from './undo';

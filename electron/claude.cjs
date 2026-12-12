@@ -18,7 +18,7 @@ const validHistory = history => Array.isArray(history) && history.length >= 1 &&
 
 /** Turns a short chat history into one print-mode prompt. */
 function transcript(history) {
-  const earlier = history.slice(0, -1).map(e => `${e.role === 'user' ? '사용자' : '다루'}: ${e.content}`).join('\n');
+  const earlier = history.slice(0, -1).map(e => `${e.role === 'user' ? '사용자' : '플롭'}: ${e.content}`).join('\n');
   const latest = history[history.length - 1].content;
   return (earlier ? `이전 대화:\n${earlier}\n\n` : '') + `지금 요청:\n${latest}`;
 }

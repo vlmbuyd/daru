@@ -19,7 +19,7 @@ type Props = {
 /**
  * Brain dump for one day: type a thought, press Enter, it's saved; the next
  * line is ready right away. Pasting several lines saves each one. When the list
- * has something in it, 다루 can turn the whole lot into tasks placed in free time.
+ * has something in it, 플롭 can turn the whole lot into tasks placed in free time.
  */
 export function DayNotes({date, items, palette, busy, ...props}: Props) {
   const [text, setText] = useState('');
@@ -72,7 +72,7 @@ export function DayNotes({date, items, palette, busy, ...props}: Props) {
       <button type="button" className="dn-sort" disabled={!notes.length || busy} onClick={props.onAsk}>
         <Mascot size={26} mood={notes.length ? 'happy' : 'idle'} />
         <span>
-          <strong>{notes.length ? `다루에게 ${notes.length}개 정리 맡기기` : '다루에게 정리 맡기기'}</strong>
+          <strong>{notes.length ? `플롭에게 ${notes.length}개 정리 맡기기` : '플롭에게 정리 맡기기'}</strong>
           <small>할 일로 바꿔 빈 시간에 넣어 드려요</small>
         </span>
         <Icon name="spark" size={15} />

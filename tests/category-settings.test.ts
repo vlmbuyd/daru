@@ -1,3 +1,4 @@
+import {workspaceStorage} from '../src/workspaceStorage';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
@@ -84,15 +85,15 @@ test('failed preference writes keep the chosen hashtag usable without replacing 
   localStorage.clear();
   const before = defaultPrefs();
   savePrefs(before);
-  const storage = globalThis.localStorage;
+  const store = workspaceStorage.setItem;
   try {
-    Object.assign(globalThis, {localStorage: {setItem: () => { throw new Error('quota'); }}});
+    workspaceStorage.setItem = () => {throw new Error('quota');};
     assert.equal(savePrefs({...before, categoryLabels: {공부: '예습'}}), false);
     const plan = planInput([], '오늘 복습 #예습');
     assert.ok(plan.type === 'drafts');
     assert.equal(plan.drafts[0].item.category, '공부');
   } finally {
-    Object.assign(globalThis, {localStorage: storage});
+    workspaceStorage.setItem = store;
     assert.deepEqual(loadPrefs(), before);
     savePrefs(before);
   }
@@ -105,7 +106,7 @@ test('the separate today window follows palette changes from the main window', a
   savePrefs(current);
   const ui = render(React.createElement(TodayWindow));
   try {
-    const button = await ui.findByRole('button', {name: '원고 검토 다루에서 열기'});
+    const button = await ui.findByRole('button', {name: '원고 검토 플롭에서 열기'});
     const row = button.closest('li')!;
     assert.equal(row.style.getPropertyValue('--c'), categories.프로젝트);
     savePrefs({...current, palette: {...current.palette, 프로젝트: '#678910'}});

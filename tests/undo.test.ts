@@ -84,8 +84,8 @@ test('Ctrl+Z and ⌘Z step back through calendar, recurring items, settings and 
     cmdZ();
     await waitFor(() => assert.equal(prefs().categoryLabels['공부'], '학습·성장'));
     assert.notEqual(prefs().palette['공부'], '#D381A0');
-    click('다루');
-    const input = ui.getByLabelText('다루에게 말하기');
+    click('플롭');
+    const input = ui.getByLabelText('플롭에게 말하기');
     fireEvent.change(input, {target: {value: '내일 오후 4시 발표 회의'}});
     click('보내기');
     await waitFor(() => assert.equal(read().length, 2));

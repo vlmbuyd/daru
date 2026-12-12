@@ -1,9 +1,11 @@
-import React from 'react';
+import React, {lazy, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
-import {App} from './App';
+import {PlopRoot} from './components/PlopRoot';
+import './plop.css';
 import {installPointerFocus} from './pointerFocus';
 import {installCheckPop} from './checkPop';
-import {ChatWindow, TodayWindow} from './components/Popups';
+const ChatWindow=lazy(()=>import('./components/Popups').then(m=>({default:m.ChatWindow})));
+const TodayWindow=lazy(()=>import('./components/Popups').then(m=>({default:m.TodayWindow})));
 import './app.css';
 import './taskPanel.css';
 import './editor.css';
@@ -20,9 +22,9 @@ import './googleCalendar.css';
 import './remote.css';
 
 // The same bundle serves the main window and the two small windows the global shortcuts open.
-const kind = location.hash.slice(1);
+const kind = window.daru ? location.hash.slice(1) : '';
 if (kind === 'chat' || kind === 'today') document.documentElement.classList.add('popup', `popup-${kind}`);
-const root = kind === 'chat' ? <ChatWindow /> : kind === 'today' ? <TodayWindow /> : <App />;
+const root = kind === 'chat' ? <ChatWindow /> : kind === 'today' ? <TodayWindow /> : <PlopRoot />;
 installCheckPop();
 installPointerFocus();
-createRoot(document.getElementById('root')!).render(root);
+createRoot(document.getElementById('root')!).render(<Suspense fallback={null}>{root}</Suspense>);

@@ -18,7 +18,7 @@ const date = {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'};
 const tools = categoryNames => [
   {
     name: 'daru_list',
-    description: '다루 일정과 할 일을 읽습니다. 기본 범위는 오늘부터 7일이고, 날짜 없는 할 일도 함께 돌려줍니다. 날짜는 Asia/Seoul 기준입니다.',
+    description: '플롭 일정과 할 일을 읽습니다. 기본 범위는 오늘부터 7일이고, 날짜 없는 할 일도 함께 돌려줍니다. 날짜는 Asia/Seoul 기준입니다.',
     inputSchema: {type: 'object', additionalProperties: false, properties: {
       from: date, to: date,
       include_done: {type: 'boolean', description: '완료한 항목도 포함'},
@@ -68,7 +68,7 @@ const tools = categoryNames => [
   },
   {
     name: 'daru_remember',
-    description: '사용자에 대해 기억할 사실(학습 습관, 일상 루틴, 선호, 목표 등)을 다루 메모리에 한 줄로 저장합니다. 다루 앱과 연결된 모든 AI가 같은 메모리를 봅니다. 사용자가 직접 알려 준 것만 저장하세요.',
+    description: '사용자에 대해 기억할 사실(학습 습관, 일상 루틴, 선호, 목표 등)을 플롭 메모리에 한 줄로 저장합니다. 플롭 앱과 연결된 모든 AI가 같은 메모리를 봅니다. 사용자가 직접 알려 준 것만 저장하세요.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['text'], properties: {text: {type: 'string', maxLength: 300}}},
   },
   {
@@ -139,7 +139,7 @@ async function handle(msg) {
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: {tools: {}},
         serverInfo: {name: 'daru', version: require('../package.json').version},
-        instructions: '다루 일정 도구입니다. 저장 전 확인이 필요하다는 결과가 오면 사용자에게 보여 주고 답을 받은 뒤 다시 호출하세요. 브리핑이나 계획은 daru_brief로 시작하세요. 다음 규칙은 다루 앱 안의 에이전트와 같아요: ' + c.AGENT_RULES.replace(/Reply ONLY with JSON[^.]*\./, '').replace(/Actions are applied immediately and the user can undo them, so /, ''),
+        instructions: '플롭 일정 도구입니다. 저장 전 확인이 필요하다는 결과가 오면 사용자에게 보여 주고 답을 받은 뒤 다시 호출하세요. 브리핑이나 계획은 daru_brief로 시작하세요. 다음 규칙은 플롭 앱 안의 에이전트와 같아요: ' + c.AGENT_RULES.replace(/Reply ONLY with JSON[^.]*\./, '').replace(/Actions are applied immediately and the user can undo them, so /, ''),
       };
     }
     case 'ping': return {};

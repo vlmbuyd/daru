@@ -4,7 +4,7 @@ const { identity: _adHoc, ...baseMac } = build.mac;
 
 module.exports = {
   ...build,
-  publish: [{ provider: 'github', owner: 'vlmbuyd', repo: 'daru', releaseType: 'draft' }],
+  publish: [{ provider: 'github', owner: 'vlmbuyd', repo: 'plop', releaseType: 'draft' }],
   forceCodeSigning: true,
   mac: {
     ...baseMac,

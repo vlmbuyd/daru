@@ -32,11 +32,11 @@ async function authorize(client, scope, shell, createServer) {
     }
     const code = url.searchParams.get('code');
     if (!code || url.searchParams.has('error')) {
-      res.end('연결을 취소했어요. 다루로 돌아가세요.');
+      res.end('연결을 취소했어요. 플롭로 돌아가세요.');
       reject(Error('Google 캘린더 연결을 취소했어요.'));
       return;
     }
-    res.end('다루로 돌아가 연결 결과를 확인해 주세요. 이 창은 닫아도 돼요.');
+    res.end('플롭로 돌아가 연결 결과를 확인해 주세요. 이 창은 닫아도 돼요.');
     resolve(code);
   });
   try {

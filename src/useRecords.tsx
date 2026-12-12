@@ -39,8 +39,10 @@ export function useRecords() {
   }, [replaceRecords]);
   useEffect(() => {
     void reload();
-    const off = window.daru?.onRecordsChanged(() => void reload());
-    return () => { generation.current++; off?.(); };
+    const changed = () => void reload();
+    window.addEventListener('plop-records', changed);
+    const off = window.daru?.onRecordsChanged(changed);
+    return () => { generation.current++; off?.(); window.removeEventListener('plop-records', changed); };
   }, [reload]);
 
   const write = useCallback(async (next: Item[]) => {

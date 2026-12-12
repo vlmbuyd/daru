@@ -64,6 +64,7 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
   const [pickQuery, setPickQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [rows, setRows] = useState<MorningProposal[]>(() => initialPlan ? items.filter(x => !x.done && !x.google?.readOnly && !x.routine && !routineIcon(x) && x.date === day && x.kind === 'task' && !x.time).map(before => ({before, item: {...before}, notBefore: quarter(nowMinutes())})) : []);
+  const [freshDrop, setFreshDrop] = useState('');
   const [draft, setDraft] = useState('');
   const [hint, setHint] = useState('');
   const [error, setError] = useState('');
@@ -143,6 +144,7 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
       setHint(`‘${p.item.title}’은 오늘 일정에 이미 있어요.`);
       return;
     }
+    setFreshDrop(p.item.id);
     setRows(list => [...list, {...p, ...bounds(p.item)}]);
     setDraft('');
     setHint(`‘${p.item.title}’을 ${categoryLabel(categoryKey(p.item.category, palette), categoryLabels)}로 담았어요.`);
@@ -238,7 +240,7 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
   const category = (x: Item) => categoryLabel(categoryKey(x.category, palette), categoryLabels);
   const card = (r: MorningProposal) => {
     const {item} = r;
-    return <li key={item.id} className={'pl-card' + (troubled(r) ? ' is-trouble' : '') + (moving?.id === item.id ? ' is-moving' : '')}
+    return <li key={item.id} className={'pl-card' + (freshDrop === item.id ? ' plop-fresh' : '') + (troubled(r) ? ' is-trouble' : '') + (moving?.id === item.id ? ' is-moving' : '')}
       style={tone(item)} onPointerDown={e => startMove(e, r)} title="시간표로 끌어 놓으세요">
       <span className="pl-handle" aria-hidden="true" />
       <div className="pl-card-text">
@@ -324,7 +326,7 @@ export function MorningBrief({items, profile, day, onClose, onSave, palette = ca
                 setSelected(ids => [...ids,x.id]);
               }}>담기</button></li>)}</ul>
         </details>
-        <p className="pl-advice">다루라면 마감이 가까운 일부터 골라 빈 시간에 놓겠어요. 오늘 하기 어려운 일은 그대로 남겨 두어도 돼요.</p>
+        <p className="pl-advice">플롭라면 마감이 가까운 일부터 골라 빈 시간에 놓겠어요. 오늘 하기 어려운 일은 그대로 남겨 두어도 돼요.</p>
         <div className="pl-input">
           <Icon name="plus" size={16} />
           <input {...enter} value={draft} aria-label="할 일 담기" placeholder="예: 발표 자료 검토 45분, 오후 3시 팀 회의"

@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {addDays, clock, deadlineTime, isDue, minutes, type Item} from './domain';
 import {dailyItems, isDaily, isDailyPlan} from './daily';

@@ -1,3 +1,4 @@
+import {usePersona} from '../persona';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import type {RailPage} from '../prefs';
 import {Icon, type IconName} from './Icon';
@@ -5,7 +6,7 @@ import {Mascot} from './Mascot';
 
 const pages: Record<RailPage, {label: string; icon: IconName}> = {
   calendar: {label: '일정표', icon: 'calendar'},
-  chat: {label: '다루', icon: 'chat'},
+  chat: {label: '플롭', icon: 'chat'},
   stats: {label: '통계', icon: 'stats'},
   routines: {label: '루틴', icon: 'clock'},
   settings: {label: '설정', icon: 'settings'},
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function NavigationRail({section, order, onChoose, onReorder, updateReady, onInstall}: Props) {
+  const persona = usePersona();
   const rail = useRef<HTMLElement>(null);
   const source = useRef<RailPage | null>(null);
   const focusAfterMove = useRef<RailPage | null>(null);
@@ -89,7 +91,8 @@ export function NavigationRail({section, order, onChoose, onReorder, updateReady
   );
 
   const buttons = order.map((id, index) => {
-    const {label, icon} = pages[id];
+    const {icon} = pages[id];
+    const label = id === 'chat' ? persona.name : pages[id].label;
     const bottom = settingsAtBottom && id === 'settings';
     const after = gap === order.length || (settingsAtBottom && gap === order.length - 1);
     const edge = gap === index + Number(after) ? (after ? 'after' : 'before') : undefined;
@@ -130,6 +133,7 @@ export function NavigationRail({section, order, onChoose, onReorder, updateReady
       move(id, position - Number(order.indexOf(id) < position));
     }}>
     {buttons}
+    <button type="button" className="rail-account" aria-label="나의 plop" title="나의 plop" onClick={()=>window.dispatchEvent(new Event('plop-account'))}><Icon name="user"/><span>나의 plop</span></button>
     <span className="sr-only" role="status" aria-live="polite">{announcement}</span>
   </nav>;
 }

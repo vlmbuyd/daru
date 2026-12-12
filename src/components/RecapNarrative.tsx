@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from '../workspaceStorage';
 import React, {useEffect, useMemo, useState} from 'react';
 import {useChoice, optionKey} from '../modelChoice';
 import {retrospective, narrativeRecap, type Scope} from '../insights';

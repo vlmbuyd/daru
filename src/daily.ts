@@ -235,7 +235,7 @@ export function sleepReply(input: string, items: Item[], history: ChatEntry[], n
   const asked = !!previous || history.slice(-5).reverse().some((e, i, seq) =>
     (e.routine?.startsWith(`${SLEEP_CHECK}@${now} `) || (e.role === 'agent' && e.text.includes(SLEEP_QUESTION)
       && Number.isFinite(e.at) && today(new Date(e.at)) === now)) && !seq.slice(0, i).some(p => !p.proactive));
-  const answer = (text: string): AgentReply => ({by: '다루', text});
+  const answer = (text: string): AgentReply => ({by: '플롭', text});
   if (input.trim() === SKIP_SLEEP || input.trim() === '오늘 수면 기록 건너뛰기'
       || (asked && /^(?:오늘 (?:취침|수면) 기록 건너뛰기|건너뛰기|건너뛸게|오늘은? 패스|패스|모르겠어|기억 안 나)[.! ]*$/.test(input.trim()))) {
     return answer('오늘은 취침 기록을 건너뛸게요.');
@@ -305,7 +305,7 @@ export function sleepReply(input: string, items: Item[], history: ChatEntry[], n
   const hours = Math.floor(duration / 60), mins = duration % 60;
   const amount = [hours && `${hours}시간`, mins && `${mins}분`].filter(Boolean).join(' ');
   return {
-    text: `${clock(bed)}에 잠들고 ${clock(wake)}에 일어나셨어요. 총 ${amount} 주무신 것으로 기록했어요.`, by: '다루', next,
+    text: `${clock(bed)}에 잠들고 ${clock(wake)}에 일어나셨어요. 총 ${amount} 주무신 것으로 기록했어요.`, by: '플롭', next,
     changes: [`${bed > wake ? '어제' : '오늘'} ${clock(bed)} – 오늘 ${clock(wake)}`],
     undo: {previous: originals, added: updated.filter(x => !originals.some(o => o.id === x.id)).map(x => x.id)},
   };

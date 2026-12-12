@@ -9,7 +9,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFile, spawn} = require('node:child_process');
 
-const REPO = 'vlmbuyd/daru';
+const REPO = 'vlmbuyd/plop';
 const BUNDLE_ID = 'local.daru.desktop';
 const FEED = `https://api.github.com/repos/${REPO}/releases/latest`;
 const ALLOWED_HOSTS = new Set(['api.github.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
@@ -43,7 +43,7 @@ function newer(candidate, current) {
 
 /** Picks Daru-<version>-<arch>.zip, falling back to the universal build. */
 function pickAsset(assets, version, arch) {
-  const names = [`Daru-${version}-${arch}.zip`, `Daru-${version}-universal.zip`];
+  const names = [`plop-${version}-${arch}.zip`, `plop-${version}-universal.zip`, `Daru-${version}-${arch}.zip`, `Daru-${version}-universal.zip`];
   for (const name of names) {
     const asset = assets.find(a => a.name === name);
     if (asset) return asset;
@@ -156,8 +156,8 @@ function createSelfUpdater({version, bundle, workDir, arch, pid, quit, io = node
 
     const unpacked = path.join(dir, 'app');
     await io.unzip(zip, unpacked);
-    const app = path.join(unpacked, 'Daru.app');
-    if ((await io.plist(app, 'CFBundleIdentifier')) !== BUNDLE_ID) throw Error('다루 앱이 아닌 파일이라 설치하지 않았어요.');
+    const app = path.join(unpacked, asset.name.startsWith('plop-') ? 'plop.app' : 'Daru.app');
+    if ((await io.plist(app, 'CFBundleIdentifier')) !== BUNDLE_ID) throw Error('플롭 앱이 아닌 파일이라 설치하지 않았어요.');
     if ((await io.plist(app, 'CFBundleShortVersionString')) !== next) throw Error('릴리스와 앱 버전이 달라 설치하지 않았어요.');
     await io.verifySignature(app);
     await fsp.rm(zip, {force: true});

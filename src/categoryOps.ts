@@ -161,7 +161,7 @@ export function categoryCommand(input: string, set: CategorySet): CategoryComman
     const parts = [split[1], split[2]].map(strip);
     const ops: CategoryOp[] = parts.filter(p => !findCategory(set, p)).map(name => ({op: 'create', name, ...(iconFor(name) ? {icon: iconFor(name)} : {})}));
     const made = ops.map(o => `‘${o.name}’`).join(', ');
-    const note = `${made ? made + ' 분류를 만들었어요. ' : ''}어떤 일정이 어디에 맞는지는 제목을 읽고 판단해야 해요. 대화 모델을 ChatGPT나 Claude로 바꾸면 다루가 나눠 드려요. 직접 옮기려면 “‘회의록’ 들어간 일정을 ${parts[1]}로 옮겨 줘”처럼 말해 주세요.`;
+    const note = `${made ? made + ' 분류를 만들었어요. ' : ''}어떤 일정이 어디에 맞는지는 제목을 읽고 판단해야 해요. 대화 모델을 ChatGPT나 Claude로 바꾸면 플롭이 나눠 드려요. 직접 옮기려면 “‘회의록’ 들어간 일정을 ${parts[1]}로 옮겨 줘”처럼 말해 주세요.`;
     return ops.length ? {ops, note} : {reply: note};
   }
 

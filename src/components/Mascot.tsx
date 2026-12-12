@@ -1,7 +1,8 @@
+import {usePersona} from '../persona';
 import React from 'react';
 
 /**
- * 다루's character: a soft mint cloud with two little pill eyes. Flat and simple,
+ * 플롭's character: a soft mint cloud with two little pill eyes. Flat and simple,
  * no mouth, so it reads at 20px as well as on the app icon. `mood` moves the
  * eyes; CSS adds the blink, the glance around while thinking and the squash
  * while listening. `tint` swaps the two body colors for later customization.
@@ -29,9 +30,12 @@ const EYES: Record<Mood, {dx: number; dy: number; h: number}> = {
   listening: {dx: 0, dy: 0, h: 9.5},
 };
 
-type Props = {size?: number; mood?: Mood; className?: string; tint?: MascotTint};
+type Props = {size?: number; mood?: Mood; className?: string; tint?: MascotTint; accessory?: 'none'|'sprout'|'star'};
 
-export function Mascot({size = 28, mood = 'idle', className = '', tint = MASCOT_TINTS.mint}: Props) {
+export function Mascot({size = 28, mood = 'idle', className = '', tint: chosenTint, accessory: chosenAccessory}: Props) {
+  const persona = usePersona();
+  const tint = chosenTint || MASCOT_TINTS[persona.tint];
+  const accessory = chosenAccessory || persona.accessory;
   const id = React.useId().replace(/:/g, '');
   const e = EYES[mood];
   return (
@@ -52,6 +56,8 @@ export function Mascot({size = 28, mood = 'idle', className = '', tint = MASCOT_
             <rect className="mascot-eye" x="35.6" y={31.5 - e.h / 2} width="4.4" height={e.h} rx="2.2" transform="rotate(-6 37.8 31.5)" />
           </g>
         </g>
+        {accessory === 'sprout' && <g fill="#254b3c"><path d="M32 12 Q22 13 25 4 Q34 4 32 12 M32 12 Q42 12 41 3 Q32 3 32 12"/><path d="M32 10v8" stroke="#254b3c" strokeWidth="2"/></g>}
+        {accessory === 'star' && <path d="m46 12 2.1 4.2 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7Z" fill="#ffe49a"/>}
       </g>
     </svg>
   );

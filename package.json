@@ -1,6 +1,6 @@
 {
-  "name": "daru-desktop",
-  "version": "0.24.0",
+  "name": "plop-desktop",
+  "version": "0.25.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -8,14 +8,15 @@
     "build": "tsc --noEmit && npm run core && vite build",
     "start": "npm run helper && npm run build && electron .",
     "test": "npm run core && tsx --test --test-force-exit tests/*.test.ts",
-    "pack:mac": "npm run helper && npm run build && electron-builder --mac --arm64 --x64 --publish never",
+    "pack:mac": "npm run helper && npm run build && electron-builder --mac --arm64 --x64 --publish never && node scripts/legacy-update.cjs",
     "core": "esbuild src/core.ts --bundle --platform=node --format=esm --outfile=electron/core.mjs",
     "mcp": "npm run core && node electron/mcp.cjs",
-    "helper": "sh native/build.sh"
+    "helper": "sh native/build.sh",
+    "build:web": "tsc --noEmit && vite build --mode web"
   },
   "build": {
     "appId": "local.daru.desktop",
-    "productName": "Daru",
+    "productName": "plop",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -43,7 +44,7 @@
         }
       ],
       "category": "public.app-category.productivity",
-      "artifactName": "Daru-${version}-${arch}.${ext}",
+      "artifactName": "plop-${version}-${arch}.${ext}",
       "identity": "-",
       "hardenedRuntime": false,
       "entitlements": "native/build/daru.entitlements.plist",
@@ -51,12 +52,13 @@
       "extendInfo": {
         "NSCalendarsFullAccessUsageDescription": "Mac에서 캘린더 목록을 확인하고 고른 캘린더의 일정을 가져와요. 원본 일정은 수정하지 않아요.",
         "NSCalendarsUsageDescription": "Mac에서 캘린더 목록을 확인하고 고른 캘린더의 일정을 가져와요. 원본 일정은 수정하지 않아요.",
-        "NSMicrophoneUsageDescription": "다루 채팅에서 말로 입력하려면 마이크가 필요해요.",
-        "NSSpeechRecognitionUsageDescription": "말한 내용을 글자로 바꾸려고 Mac의 음성 인식을 사용해요."
+        "NSMicrophoneUsageDescription": "plop에서 말로 입력하려면 마이크가 필요해요.",
+        "NSSpeechRecognitionUsageDescription": "말한 내용을 글자로 바꾸려고 Mac의 음성 인식을 사용해요.",
+        "CFBundleDisplayName": "plop"
       }
     },
     "dmg": {
-      "title": "다루 ${version}"
+      "title": "plop ${version}"
     },
     "publish": null,
     "extraResources": [
@@ -75,6 +77,7 @@
     ]
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "electron-updater": "^6.8.11",
     "jose": "^6.2.18",
     "react": "^19.3.1",

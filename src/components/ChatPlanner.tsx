@@ -30,7 +30,7 @@ export function ChatPlanner({date,onDate,items,palette,drag,review,onOpen,onTogg
     <div className="chat-plan-timeline">{children}</div>
     <section className="chat-task-tray" data-task-drop="" data-returning={drag.view?.returning||undefined} aria-label="시간 미정 할 일">
       <header><h2>시간 미정 <span>{open.length}</span></h2><button type="button" className="ghost small" onClick={onCreate}>할 일 추가</button></header>
-      {drag.view?.returning?<p className="chat-drop-hint">여기에 놓으면 시간 미정으로 옮겨요</p>:<p>시간표로 끌어 놓거나 다루에게 배치를 맡겨 보세요.</p>}
+      {drag.view?.returning?<p className="chat-drop-hint">여기에 놓으면 시간 미정으로 옮겨요</p>:<p>시간표로 끌어 놓거나 플롭에게 배치를 맡겨 보세요.</p>}
       <ul>{rows(open)}</ul>
       {!!review.rows.length&&<details className="chat-review"><summary>마치셨나요? {review.rows.length}건</summary><PendingReview {...review} /></details>}
       {!open.length&&<p className="chat-tray-empty">시간을 정하지 않은 할 일이 없어요.</p>}

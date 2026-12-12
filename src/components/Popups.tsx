@@ -50,7 +50,7 @@ export function ChatWindow() {
       if (r.action === 'upcoming' && !reminder(current)) return;
       const said = routineMessage(r, current);
       if (r.action === 'upcoming') said.text = displayName(profile.name) + said.text;
-      pushChat({role: 'agent', by: '다루', proactive: true, routine: key, text: said.text, chips: said.chips});
+      pushChat({role: 'agent', by: '플롭', proactive: true, routine: key, text: said.text, chips: said.chips});
     };
     void desktop.pendingRoutines().then(list => list.forEach(f => void say(f))).catch(() => {});
     return desktop.onRoutineFired(f => void say(f));
@@ -112,7 +112,7 @@ export function TodayWindow() {
                 ? <button type="button" className={`round-check${x.done ? ' is-on' : ''}`} aria-pressed={x.done} aria-label={`${x.title} ${x.done ? '완료 취소' : '완료'}`}
                     onClick={() => void toggle(x)}><Icon name="check" size={13} /></button>
                 : <span className="today-dot" aria-hidden="true" />}
-              <button type="button" className="today-title" onClick={() => void window.daru?.openMain(x.id)} aria-label={`${x.title} 다루에서 열기`}>
+              <button type="button" className="today-title" onClick={() => void window.daru?.openMain(x.id)} aria-label={`${x.title} 플롭에서 열기`}>
                 <span>{x.title}</span>
                 <small>{x.time ? `${koreanTime(x.time)}–${koreanTime(endTime(x)).replace(/^오[전후] /, '')}` : isBirthday(x) ? (/(?:생일|생신)$/.test(x.title.trim()) ? '오늘 생일' : '매년 챙기는 날') : '언제든'}{live ? ' · 지금' : ''}</small>
               </button>
@@ -127,8 +127,8 @@ export function TodayWindow() {
         </button>
       )}
       <footer>
-        <button type="button" className="ghost small" onClick={() => void window.daru?.openChat()}><Icon name="chat" size={15} /><span>다루에게 말하기</span></button>
-        <button type="button" className="primary small" onClick={() => void window.daru?.openMain()}>다루 열기</button>
+        <button type="button" className="ghost small" onClick={() => void window.daru?.openChat()}><Icon name="chat" size={15} /><span>플롭에게 말하기</span></button>
+        <button type="button" className="primary small" onClick={() => void window.daru?.openMain()}>플롭 열기</button>
       </footer>
     </section>
   );

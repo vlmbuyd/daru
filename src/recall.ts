@@ -1,9 +1,9 @@
 import {addDays, type Item} from './domain';
 
 /**
- * What 다루 can remember beyond the next few weeks. The chat model only sees the
+ * What 플롭 can remember beyond the next few weeks. The chat model only sees the
  * records sent with each request, so a question about "8월" or "작년 여름" has to
- * bring those records along; otherwise 다루 answers that it can't see them.
+ * bring those records along; otherwise 플롭 answers that it can't see them.
  */
 export type Range = {from: string; to: string};
 
@@ -106,7 +106,7 @@ function thin(list: Item[], limit: number) {
 
 /**
  * One line per month the person has records for, newest first: how much was
- * done and the titles that stood out. Lets 다루 answer "올해 뭐 했지?" and know
+ * done and the titles that stood out. Lets 플롭 answer "올해 뭐 했지?" and know
  * which months to ask about, without sending every record.
  */
 export function historyOverview(items: Item[], now: string, months = 36) {

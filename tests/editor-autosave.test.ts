@@ -23,7 +23,7 @@ function mount(item: Item, isNew = false) {
     onSave: (next: Item) => { saved.push(next); }, onDelete: () => {}, onClose: () => { closed++; }, onManageCategories: () => { managed++; }}));
   return {ui, saved, closed: () => closed, managed: () => managed};
 }
-const meeting = {...blank('2026-12-11', '09:00'), title: '다루 앱 개선', category: '프로젝트'};
+const meeting = {...blank('2026-12-11', '09:00'), title: '플롭 앱 개선', category: '프로젝트'};
 
 test('an existing item saves what changed when the window closes, and 되돌리기 leaves it as it was', async () => {
   try {

@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {minutes, nowMinutes, today} from './domain';
 import type {Prefs} from './prefs';

@@ -262,7 +262,7 @@ export function CategorySettings({items, palette, labels, icons = {}, onSave, on
       </div>
     </div>
     <p className="muted">일정을 성격별로 묶는 이름표예요. 이름, 아이콘, 색을 바꾸면 시간표와 할 일, 통계에 바로 반영돼요.</p>
-    <p className="muted category-tip">다루에게 “커피챗 분류 만들어 줘”, “회의록 들어간 일정을 업무로 옮겨 줘”처럼 말해도 돼요.</p>
+    <p className="muted category-tip">플롭에게 “커피챗 분류 만들어 줘”, “회의록 들어간 일정을 업무로 옮겨 줘”처럼 말해도 돼요.</p>
     {bulk && <BulkEdit items={items} palette={palette} labels={labels} icons={icons} busy={busy} onSave={onSave} onItems={onItems} onClose={() => setBulk(false)} />}
     {draft && !draft.key && edit(draft)}
     {!bulk && <ul className="category-list">{keys.map(key =>

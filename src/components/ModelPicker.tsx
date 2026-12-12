@@ -16,7 +16,7 @@ type Props = {
   disabled?: boolean;
 };
 
-const mark: Record<ModelGroup['id'], string> = {local: 'local', claude: 'claude', chatgpt: 'chatgpt'};
+const mark: Record<ModelGroup['id'], string> = {local: 'local', claude: 'claude', chatgpt: 'chatgpt', cloud:'local'};
 
 /** A glass dropdown of models grouped by provider, used in the chat and in settings. */
 export function ModelPicker({groups, value, onChange, label = '대화 모델', align = 'left', compact, disabled}: Props) {
@@ -79,7 +79,7 @@ export function ModelPicker({groups, value, onChange, label = '대화 모델', a
                   <div key={optionKey(o)} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={isOn}
                     className={`mp-option${i === active ? ' is-active' : ''}${isOn ? ' is-on' : ''}`}
                     onPointerEnter={() => setActive(i)} onClick={() => pick(o)}>
-                    <span>{o.provider === 'local' ? '다루 기본 (이 Mac에서 처리)' : o.label}</span>
+                    <span>{o.provider === 'local' ? '플롭 기본 (이 Mac에서 처리)' : o.label}</span>
                     {isOn && <Icon name="check" size={14} />}
                   </div>
                 );

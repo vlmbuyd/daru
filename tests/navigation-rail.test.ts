@@ -39,7 +39,7 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
   let ui = render(React.createElement(App));
   const rail = () => ui.getByRole('navigation', {name: '주요 메뉴'});
   const button = (name: string) => within(rail()).getByRole('button', {name});
-  const order = () => within(rail()).getAllByRole('button').map(el => el.dataset.railId);
+  const order = () => within(rail()).getAllByRole('button').filter(el => el.dataset.railId).map(el => el.dataset.railId);
   const active = () => rail().querySelector('[aria-current=page]')?.getAttribute('aria-label');
   const saved = () => JSON.parse(localStorage.getItem(PREFS_KEY)!).railOrder;
   try {
@@ -49,15 +49,15 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
     assert.equal(button('설정').draggable, true);
     assert.ok(button('설정').classList.contains('rail-bottom'));
     const drag = transfer();
-    within(rail()).getAllByRole('button').forEach((el, i) => {
+    within(rail()).getAllByRole('button').filter(el => el.dataset.railId).forEach((el, i) => {
       const top = i === 4 ? 560 : 12 + i * 52;
       el.getBoundingClientRect = () => new dom.window.DOMRect(6, top, 48, 48);
     });
     drag(button('설정'), 'dragstart', 575);
-    assert.equal(drag(button('다루'), 'dragover', 68), false);
-    assert.equal(button('다루').dataset.dropEdge, 'before');
+    assert.equal(drag(button('플롭'), 'dragover', 68), false);
+    assert.equal(button('플롭').dataset.dropEdge, 'before');
     assert.deepEqual(saved(), DEFAULT_RAIL, 'drag previews leave saved preferences alone');
-    drag(button('다루'), 'drop', 68);
+    drag(button('플롭'), 'drop', 68);
     drag(button('설정'), 'dragend');
     const dragged = ['calendar', 'settings', 'chat', 'stats', 'routines'];
     assert.deepEqual(order(), dragged);
@@ -69,16 +69,16 @@ test('dragging settings, keyboard moves, undo and restart retain the active page
       assert.deepEqual(order(), DEFAULT_RAIL);
       assert.deepEqual(saved(), DEFAULT_RAIL);
     });
-    button('다루').focus();
-    fireEvent.keyDown(button('다루'), {altKey: true, key: 'ArrowUp'});
+    button('플롭').focus();
+    fireEvent.keyDown(button('플롭'), {altKey: true, key: 'ArrowUp'});
     assert.deepEqual(order(), ['chat', 'calendar', 'stats', 'routines', 'settings']);
-    assert.equal(document.activeElement, button('다루'));
-    assert.match(rail().querySelector('[aria-live]')!.textContent!, /다루.*1번째/);
+    assert.equal(document.activeElement, button('플롭'));
+    assert.match(rail().querySelector('[aria-live]')!.textContent!, /플롭.*1번째/);
     assert.equal(active(), '일정표');
-    fireEvent.keyDown(button('다루'), {altKey: true, key: 'ArrowUp'});
-    fireEvent.keyDown(button('다루'), {metaKey: true, key: 'ㅋ', code: 'KeyZ'});
+    fireEvent.keyDown(button('플롭'), {altKey: true, key: 'ArrowUp'});
+    fireEvent.keyDown(button('플롭'), {metaKey: true, key: 'ㅋ', code: 'KeyZ'});
     await waitFor(() => assert.deepEqual(order(), DEFAULT_RAIL));
-    fireEvent.keyDown(button('다루'), {key: 'ArrowDown'});
+    fireEvent.keyDown(button('플롭'), {key: 'ArrowDown'});
     assert.equal(document.activeElement, button('통계'));
     fireEvent.keyDown(button('통계'), {altKey: true, key: 'ArrowDown'});
     const final = ['calendar', 'chat', 'routines', 'stats', 'settings'];

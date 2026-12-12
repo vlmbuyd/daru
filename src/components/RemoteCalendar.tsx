@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from '../workspaceStorage';
 import React, {useMemo, useState} from 'react';
 import {Select} from './Select';
 import {addDays, blank, clock, endTime, minutes, nowMinutes, today, validDate, type Item} from '../domain';
@@ -170,7 +171,7 @@ export function RemoteCalendar({items, onSave}: Props) {
     const additions = selected.map(x => ({...x, category: classify(x.title, items), updatedAt: new Date().toISOString()}));
     if (!await onSave([...items, ...additions])) throw Error('저장하지 못했어요. 선택한 일정을 확인하고 다시 시도해 주세요.');
     setChosen([]);
-    setNotice('일정 ' + additions.length + '개를 다루에 추가했어요.');
+    setNotice('일정 ' + additions.length + '개를 플롭에 추가했어요.');
   }
 
   return <section className="remote-calendar" aria-label="다른 캘린더 연결">
@@ -216,7 +217,7 @@ export function RemoteCalendar({items, onSave}: Props) {
       {preview && <div className="remote-preview">
         {!preview.rows.length && !preview.invalid && <p>조회한 기간에 일정이 없어요.</p>}
         {!!preview.invalid && <p className="muted">날짜나 시간을 확인할 수 없거나 여러 날에 걸친 일정 등 {preview.invalid}개를 제외했어요.</p>}
-        {preview.rows.length > fresh.length && <p className="muted">다루에 이미 있는 일정 {preview.rows.length - fresh.length}개를 제외했어요.</p>}
+        {preview.rows.length > fresh.length && <p className="muted">플롭에 이미 있는 일정 {preview.rows.length - fresh.length}개를 제외했어요.</p>}
         {!!fresh.length && <>
           <label><input type="checkbox" disabled={!!busy} checked={selected.length === fresh.length}
             onChange={e => setChosen(e.target.checked ? fresh.map(x => x.id) : [])} />전체 선택</label>

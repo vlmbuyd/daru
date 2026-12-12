@@ -7,7 +7,7 @@ import {isKnownIcon} from './lineIcons';
 export async function drawIcon(name: string): Promise<{icon: string} | {error: string}> {
   const desktop = typeof window === 'undefined' ? undefined : window.daru;
   const choice = loadChoice();
-  if (!desktop || choice.provider === 'local') return {error: '대화 모델을 ChatGPT나 Claude로 바꾸면 새 아이콘을 그릴 수 있어요.'};
+  if (!desktop || (choice.provider === 'local' || choice.provider === 'cloud')) return {error: '대화 모델을 ChatGPT나 Claude로 바꾸면 새 아이콘을 그릴 수 있어요.'};
   const request = `‘${name}’ 분류에 쓸 새 선 아이콘을 그려 줘. 일정과 분류는 바꾸지 말고 categories에 {"op":"update","name":${JSON.stringify(name)},"icon":"svg:..."} 하나만 담아 줘.`;
   try {
     const reply = await desktop.askAgent(choice.provider, [{role: 'user', content: JSON.stringify({request, now: today(), records: [], category_options: [name]})}], choice.model, crypto.randomUUID());

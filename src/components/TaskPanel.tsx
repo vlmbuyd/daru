@@ -183,6 +183,9 @@ export function TaskPanel(props: Props) {
     setAdding(true);
     try {
       if (await props.onAdd(lines)) {
+        const capture = document.querySelector('.panel .capture');
+        capture?.classList.remove('plop-splash');
+        requestAnimationFrame(()=>capture?.classList.add('plop-splash'));
         setDraft(current => current === draft ? '' : current);
         switchView('backlog');
       }

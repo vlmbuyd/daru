@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {validate, type Item} from './domain';
 import {displayDailyItem, isDailyPlan} from './daily';
 
@@ -23,6 +24,8 @@ export type ShortcutName = 'chat' | 'today';
 declare global {
   interface Window {
     daru?: {
+      beginCloudLogin?: () => Promise<string>;
+      openCloudLogin?: (url: string) => Promise<string>;
       hapticStep?: () => Promise<void>;
       modelStatus: () => Promise<ModelStatus>;
       connectModel: () => Promise<ModelStatus>;
@@ -95,13 +98,13 @@ export const storage = {
   },
   async write(items: Item[]) {
     // The Mac app checks the rules again in the main process before writing.
-    if (window.daru) return window.daru.write(items);
+    if (window.daru) {await window.daru.write(items); window.dispatchEvent(new Event('plop-local-write')); return;}
     validate(items);
     try { localStorage.setItem(KEY, JSON.stringify(items)); }
     catch { throw Error('이 브라우저에 저장하지 못했어요. 저장 공간이나 비공개 창 설정을 확인해 주세요.'); }
   },
   async location() {
-    return window.daru ? window.daru.location() : '이 브라우저의 localStorage (미리보기 전용)';
+    return window.daru ? window.daru.location() : '브라우저 저장 공간';
   },
   desktop: () => !!window.daru,
 };
@@ -125,6 +128,7 @@ export const profileStore = {
     const saved = window.daru ? await window.daru.setProfile(clean) : clean;
     if (!window.daru) localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
     window.dispatchEvent(new Event(PROFILE_EVENT));
+    window.dispatchEvent(new Event('plop-local-write'));
     return saved;
   },
   onChange(fn: () => void) {

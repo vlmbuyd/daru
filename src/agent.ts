@@ -1,3 +1,6 @@
+import {getPersona} from './persona';
+import {askCloud} from './cloud/client';
+import {workspaceStorage as localStorage} from './workspaceStorage';
 /**
  * The in-app agent. Without a model it still briefs, ranks the backlog and saves
  * typed plans by Daru's own rules; with ChatGPT or Claude it hands the request and
@@ -18,7 +21,7 @@ import {profileForAgent, type Profile, type Routine} from './profile';
 import {guidanceRequest, type ReplyGuidance} from './replyGuidance';
 import {appState, applyAppOps, lookup, MAX_LOOKUPS, MAX_ROUNDS, type NavTarget} from './agentTools';
 
-export type Provider = 'local' | 'chatgpt' | 'claude';
+export type Provider = 'local' | 'chatgpt' | 'claude' | 'cloud';
 export type Choice = {provider: Provider; model: string};
 export type Option = Choice & {label: string};
 
@@ -26,7 +29,7 @@ const CHOICE_KEY = 'daru.agent.choice';
 export function loadChoice(): Choice {
   try {
     const v = JSON.parse(localStorage.getItem(CHOICE_KEY) || '{}');
-    if (['local', 'chatgpt', 'claude'].includes(v.provider) && typeof v.model === 'string') return v;
+    if (['local', 'chatgpt', 'claude', 'cloud'].includes(v.provider) && typeof v.model === 'string') return v;
   } catch {}
   return {provider: 'local', model: ''};
 }
@@ -165,7 +168,7 @@ function localQuery(input: string, items: Item[], now: string, contextDate?: str
   const bare = /^(?:(?:이번\s*주|오늘|내일|모레)(?:에|은|는|까지)?\s*)?(?:주요\s*)?(?:일정|할\s*일|계획|마감(?:할\s*일)?|기한)[.!]?$/.test(subject);
   if (!question && !bare && !/계획\s*(세워|짜)/.test(input)) return;
   const deadline = DUE.test(input) || /(?:오늘|내일|모레|이번\s*주)까지/.test(input);
-  if (WEEK.test(input)) return {text: weekText(items, now, nowMinutes(), deadline), by: '다루'};
+  if (WEEK.test(input)) return {text: weekText(items, now, nowMinutes(), deadline), by: '플롭'};
   const day = input.match(/오늘|내일|모레/)?.[0];
   const date = selected ?? addDays(now, day === '내일' ? 1 : day === '모레' ? 2 : 0);
   const label = selected ?? day ?? '오늘';
@@ -173,11 +176,11 @@ function localQuery(input: string, items: Item[], now: string, contextDate?: str
     const due = reminder(items, date)?.due ?? [];
     const text = due.length ? [`${label} 마감은 ${due.length}건이에요.`,
       ...due.map(x => `· ${deadlineTime(x) ? koreanTime(deadlineTime(x)) + ' ' : ''}${x.title}`)].join('\n') : `${label} 마감할 일이 없어요.`;
-    return {text, by: '다루'};
+    return {text, by: '플롭'};
   }
-  if (selected || day === '내일' || day === '모레') return {text: listDay(items, date, label), by: '다루'};
+  if (selected || day === '내일' || day === '모레') return {text: listDay(items, date, label), by: '플롭'};
   if (day || bare || /브리핑|요약|일정|할\s*일|뭐\s?(해야|하지|할까)|계획\s?(세워|짜)/.test(input))
-    return {...briefingText(items, now), by: '다루'};
+    return {...briefingText(items, now), by: '플롭'};
 }
 
 function deletionTarget(target: string, items: Item[], now: string, contextDate?: string) {
@@ -233,7 +236,7 @@ function payloadFor(input: string, items: Item[], now: string, profile?: Profile
   const icons = categorySet().categoryIcons;
   const category_details = [...allowed].map(([name, key]) => ({name, ...(icons[key] ? {icon: icons[key]} : {}), builtin: !key.startsWith('custom:')}));
   const app_state = profile ? appState(profile) : undefined;
-  const build = () => JSON.stringify({request: input, now: stamp, selected_date, category_options: [...allowed.keys()], category_details, ...about, reply_preferences,
+  const build = () => JSON.stringify({request: input, assistant_name:getPersona().name, now: stamp, selected_date, category_options: [...allowed.keys()], category_details, ...about, reply_preferences,
     ...(app_state ? {app_state} : {}), ...(asked.ranges.length ? {requested_ranges: asked.ranges} : {}), history, records: shared.map(shape)});
   let text = build();
   // The model bridges take at most 30,000 characters a message.
@@ -264,14 +267,15 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const now = today();
   signal?.throwIfAborted();
   const preference = guidanceRequest(input, profile?.replyGuidance);
-  if (preference) return {...preference, by: '다루', localOnly: true};
+  if (preference) return {...preference, by: '플롭', localOnly: true};
   const sleep = sleepReply(input, items, history, now);
   if (sleep) return sleep;
   const reviewDelete = (review: Draft[]): AgentReply => review.some(d => d.remove && isDaily(d.item))
-    ? {text: '매일 반복하는 일정은 시간표에서 선택한 날만 삭제할 수 있어요.', by: '다루'}
-    : {text: '삭제할 일정과 날짜를 확인해 주세요.', by: '다루', review};
+    ? {text: '매일 반복하는 일정은 시간표에서 선택한 날만 삭제할 수 있어요.', by: '플롭'}
+    : {text: '삭제할 일정과 날짜를 확인해 주세요.', by: '플롭', review};
   const desktop = window.daru;
-  if (choice.provider !== 'local' && desktop) {
+  if (choice.provider !== 'local' && (desktop || choice.provider === 'cloud')) {
+    const ask = (messages: {role:'user'|'assistant';content:string}[], requestId: string) => choice.provider === 'cloud' ? askCloud(messages,signal) : desktop!.askAgent(choice.provider as 'chatgpt'|'claude',messages,choice.model,requestId);
     const {text, shared: sent, allowed, stamp, labels} = payloadFor(input, items, now, profile, contextDate);
     const shared = [...sent];
     const past = history.filter(e => !e.error && !e.proactive && !e.localOnly).slice(-8).map(e => ({
@@ -279,12 +283,12 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
     }));
     while (past.length && past[0].role !== 'user') past.shift();
     let requestId = crypto.randomUUID();
-    const cancel = () => void desktop.cancelAgent?.(requestId).catch(() => {});
+    const cancel = () => void desktop?.cancelAgent?.(requestId).catch(() => {});
     signal?.addEventListener('abort', cancel, {once: true});
     try {
       // The model may look records up before it answers: Daru runs each lookup and asks again.
       const messages: {role: 'user' | 'assistant'; content: string}[] = [...past, {role: 'user', content: text}];
-      let reply = await desktop.askAgent(choice.provider, messages, choice.model, requestId);
+      let reply = await ask(messages, requestId);
       signal?.throwIfAborted();
       for (let round = 1; ; round++) {
         const queries = replyObject(reply)?.lookup;
@@ -303,7 +307,7 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
         }
         messages.push({role: 'assistant', content: reply.slice(0, 4000)}, {role: 'user', content});
         requestId = crypto.randomUUID();
-        reply = await desktop.askAgent(choice.provider, messages, choice.model, requestId);
+        reply = await ask(messages, requestId);
         signal?.throwIfAborted();
       }
       const current = modelCategories(inputCategoryLabels());
@@ -325,7 +329,7 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
       const appLines = checked && !('error' in checked) ? checked.lines.filter(l => !l.startsWith('화면 열기')) : [];
       const appNote = checked && 'error' in checked ? `\n\n앱 설정은 바꾸지 못했어요. ${checked.error}` : '';
       const extraLines = [...categoryLines, ...appLines];
-      const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (다루 채팅)`, allowed);
+      const suggestion = readSuggestion(reply, shared, items, `${label || choice.provider} (플롭 채팅)`, allowed);
       const remember = suggestion.remember;
       const fallback = suggestion.text || (extraLines.length ? '바꿔 두었어요.' : '');
       if (!suggestion.drafts?.length) return {text: fallback + categoryNote + appNote, by: label, ...categories, ...app,
@@ -346,14 +350,14 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const asked = categoryCommand(input, categorySet());
   if (asked) return categoryReply(asked, items);
   const remember = input.match(REMEMBER)?.[1]?.trim();
-  if (remember) return {text: `기억할게요. 설정 → 기억에서 확인하고 수정할 수 있어요.\n· ${remember}`, by: '다루', remember};
+  if (remember) return {text: `기억할게요. 설정 → 기억에서 확인하고 수정할 수 있어요.\n· ${remember}`, by: '플롭', remember};
   const single = !input.includes('\n') && !NOTE.test(input);
   const quick = single && QUICK.test(input);
   const deletion = single && !quick && (input.match(REMOVE) ?? input.match(/^(?:삭제(?:해)?|지워)\s*(?:줘요?|주세요)?\s+(.+)$/));
   if (deletion) {
-    if (!deletion[1].trim()) return {text: '삭제할 일정의 제목을 알려 주세요.', by: '다루'};
+    if (!deletion[1].trim()) return {text: '삭제할 일정의 제목을 알려 주세요.', by: '플롭'};
     const found = deletionTarget(deletion[1].trim(), items, now, contextDate);
-    if (found.length !== 1) return {text: found.length ? '같은 제목이 여러 개예요. 일정 패널에서 날짜를 확인하고 삭제해 주세요.' : '제목이 일치하는 일정을 찾지 못했어요.', by: '다루'};
+    if (found.length !== 1) return {text: found.length ? '같은 제목이 여러 개예요. 일정 패널에서 날짜를 확인하고 삭제해 주세요.' : '제목이 일치하는 일정을 찾지 못했어요.', by: '플롭'};
     const x = found[0];
     return reviewDelete([{key: x.id, line: input, item: x, before: x, remove: true, warnings: []}]);
   }
@@ -361,26 +365,26 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const request = single && !addition && !quick;
   if (request) {
     const recap = periodRecap(items, input, now);
-    if (recap) return {text: recap, by: '다루'};
+    if (recap) return {text: recap, by: '플롭'};
     const answer = localQuery(input, items, now, contextDate);
     if (answer) return answer;
   }
   if (request && !QUESTION.test(input) && BACKLOG.test(input)) {
     const {next, moved, previous} = moveBacklog(items, now);
-    if (!moved.length) return {text: '옮길 미완료 할 일이 없어요.', by: '다루'};
-    return {text: `급한 순서로 ${moved.length}개를 오늘로 옮겼어요.`, by: '다루', next,
+    if (!moved.length) return {text: '옮길 미완료 할 일이 없어요.', by: '플롭'};
+    return {text: `급한 순서로 ${moved.length}개를 오늘로 옮겼어요.`, by: '플롭', next,
       undo: {previous, added: []}, changes: moved.map(x => `‘${x.title}’ → 오늘${x.time ? ' ' + koreanTime(x.time) : ''}`)};
   }
   if (request && !QUESTION.test(input) && ORGANIZE.test(input)) {
     const sorted = organizeAll(items);
-    if (!sorted) return {text: '새로 분류할 항목이 없어요.', by: '다루'};
-    return {text: `${sorted.previous.length}개를 분류했어요.`, by: '다루', next: sorted.next, undo: {previous: sorted.previous, added: []}, changes: sorted.lines};
+    if (!sorted) return {text: '새로 분류할 항목이 없어요.', by: '플롭'};
+    return {text: `${sorted.previous.length}개를 분류했어요.`, by: '플롭', next: sorted.next, undo: {previous: sorted.previous, added: []}, changes: sorted.lines};
   }
   // planInput accepts any text as a title. Keep unresolved requests out of that path,
   // including when one of several pasted lines is a question or an incomplete command.
   const unclear = (line: string) => !NOTE.test(line) && (QUESTION.test(line) || INCOMPLETE.test(line)
     || /삭제|지워|지우기|(?:변경|취소|수정|추가|완료)해/.test(line));
-  const clarify = {text: '일정을 바꾸지 않았어요. 일정을 보려면 “오늘 일정 알려 줘”, 추가하려면 “내일 오후 3시 회의”처럼 적어 주세요.', by: '다루'};
+  const clarify = {text: '일정을 바꾸지 않았어요. 일정을 보려면 “오늘 일정 알려 줘”, 추가하려면 “내일 오후 3시 회의”처럼 적어 주세요.', by: '플롭'};
   if (addition) input = addition[1].trim();
   if (!input || (addition && /^(?:수정|완료|되돌리기|목록)(?:\s|$)/.test(input))
     || (!addition && !quick && input.split('\n').some(line => unclear(line.trim())))) return clarify;
@@ -388,27 +392,27 @@ export async function runAgent(input: string, items: Item[], choice: Choice, his
   const planned = planInput(items, input);
   if (planned.type === 'command') {
     const r = planned.result;
-    return r.changed ? {text: r.reply, by: '다루', next: r.items, undo: {previous: items.filter(x => r.items.some(y => y.id === x.id && y !== x)), added: []}} : {text: r.reply, by: '다루'};
+    return r.changed ? {text: r.reply, by: '플롭', next: r.items, undo: {previous: items.filter(x => r.items.some(y => y.id === x.id && y !== x)), added: []}} : {text: r.reply, by: '플롭'};
   }
   if (planned.drafts.some(d => (d.item.date || d.item.time) && d.item.title === d.line))
-    return {text: '추가할 일정의 제목도 함께 적어 주세요.', by: '다루'};
-  if (needsReview(planned.drafts)) return {text: '확인이 필요한 부분이 있어요. 아래에서 골라 주세요.', by: '다루', review: planned.drafts};
+    return {text: '추가할 일정의 제목도 함께 적어 주세요.', by: '플롭'};
+  if (needsReview(planned.drafts)) return {text: '확인이 필요한 부분이 있어요. 아래에서 골라 주세요.', by: '플롭', review: planned.drafts};
   const result = apply(items, planned.drafts);
-  if ('blocked' in result) return {text: result.blocked, by: '다루', error: true};
+  if ('blocked' in result) return {text: result.blocked, by: '플롭', error: true};
   const saved = planned.drafts.map(d => d.item);
   const head = saved.length === 1 ? `‘${saved[0].title}’ 저장했어요.` : `${saved.length}개 저장했어요.`;
-  return {text: head, by: '다루', ...result};
+  return {text: head, by: '플롭', ...result};
 }
 
 /** A category request Daru understood without a model: change the categories and move records. */
 function categoryReply(command: CategoryCommand, items: Item[]): AgentReply {
-  if (command.reply !== undefined) return {text: command.reply, by: '다루'};
+  if (command.reply !== undefined) return {text: command.reply, by: '플롭'};
   const previous = categorySet();
   let set = previous;
   const changes: string[] = [], said: string[] = [];
   if (command.ops?.length) {
     const result = applyCategoryOps(set, command.ops);
-    if ('error' in result) return {text: result.error, by: '다루'};
+    if ('error' in result) return {text: result.error, by: '플롭'};
     set = result.set;
     changes.push(...result.lines);
     for (const op of command.ops) {
@@ -423,7 +427,7 @@ function categoryReply(command: CategoryCommand, items: Item[]): AgentReply {
   if (command.move) {
     const target = resolveMove(set, command.move);
     if ('error' in target) {
-      if (!changes.length) return {text: target.error, by: '다루'};
+      if (!changes.length) return {text: target.error, by: '플롭'};
       said.push(target.error);
     } else {
       const {next, previous: before} = moveToCategory(items, set.palette, target.to, target.match);
@@ -437,7 +441,7 @@ function categoryReply(command: CategoryCommand, items: Item[]): AgentReply {
   }
   if (command.note) said.push(command.note);
   else if (command.ops?.some(op => op.op === 'create')) said.push('할 일 패널의 ‘관리’나 설정 → 분류에서 색과 아이콘을 고칠 수 있어요.');
-  return {text: said.join('\n'), by: '다루', ...(changes.length ? {changes} : {}), ...moved,
+  return {text: said.join('\n'), by: '플롭', ...(changes.length ? {changes} : {}), ...moved,
     ...(set !== previous ? {categories: {next: set, previous}} : {})};
 }
 

@@ -53,7 +53,7 @@ test('chat keeps an actual timetable and task tray beside the draft while settin
     await waitFor(()=>assert.ok(ui.container.querySelector('.m-entry .object-cake')));
     const monthRow=ui.container.querySelector<HTMLElement>('.m-entry:has(.object-cake)')!;
     assert.equal(monthRow.style.getPropertyValue('--c-bd'),BIRTHDAY_PINK);
-    go('다루');
+    go('플롭');
     const schedule=ui.getByRole('region',{name:'함께 보는 시간표'});
     assert.ok(schedule.querySelector('.tl-scroll'));
     const tray=within(ui.getByRole('region',{name:'시간 미정 할 일'}));
@@ -61,11 +61,11 @@ test('chat keeps an actual timetable and task tray beside the draft while settin
     await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(dataKey)!)[2].done,true));
     assert.equal(tray.queryByText('점심 식사'),null);
     fireEvent.click(within(schedule).getByRole('button',{name:'다음 날 시간표'}));
-    const input=ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
+    const input=ui.getByLabelText('플롭에게 말하기') as HTMLTextAreaElement;
     fireEvent.change(input,{target:{value:'이어서 쓸 내용'}});
-    fireEvent.click(button('다루 설정'));
+    fireEvent.click(button('플롭 설정'));
     assert.equal(schedule.hidden,false);
-    const pane=within(ui.getByRole('complementary',{name:'다루 설정'}));
+    const pane=within(ui.getByRole('complementary',{name:'플롭 설정'}));
     assert.ok(pane.getByRole('button',{name:/기본 대화 모델/}));
     assert.equal(pane.queryByRole('switch',{name:'하루 브리핑 창 자동으로 열기'}),null);
     const field=pane.getByLabelText('사용자 지정 지침');
@@ -74,7 +74,7 @@ test('chat keeps an actual timetable and task tray beside the draft while settin
     fireEvent.click(pane.getByRole('button',{name:'지침 저장'}));
     await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem(profileKey)!).replyGuidance?.text,'목록으로 알려 줘'));
     fireEvent.keyDown(field,{key:'Escape'});
-    assert.equal(ui.queryByRole('complementary',{name:'다루 설정'}),null);
+    assert.equal(ui.queryByRole('complementary',{name:'플롭 설정'}),null);
     assert.match(schedule.textContent!,/12월 10일/);
     assert.equal(input.value,'이어서 쓸 내용');
     fireEvent.click(within(schedule).getByRole('button',{name:'전날 시간표'}));
@@ -82,7 +82,7 @@ test('chat keeps an actual timetable and task tray beside the draft while settin
     await waitFor(()=>assert.ok(JSON.parse(localStorage.getItem(dataKey)!)[1].done));
     assert.deepEqual(JSON.parse(localStorage.getItem(dataKey)!)[0],birthday);
     go('설정');
-    fireEvent.click(ui.getByRole('tab',{name:'다루'}));
+    fireEvent.click(ui.getByRole('tab',{name:'플롭'}));
     await waitFor(()=>assert.equal((ui.getByLabelText('사용자 지정 지침') as HTMLTextAreaElement).value,'목록으로 알려 줘'));
   } finally {cleanup();dom.window.close();}
 });

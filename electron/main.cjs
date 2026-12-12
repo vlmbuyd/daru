@@ -8,7 +8,12 @@ const {createShortcuts} = require('./shortcut.cjs');
 const {createClaude} = require('./claude.cjs');
 const {createDictation} = require('./dictation.cjs');
 
-if (process.env.DARU_TEST_DATA) app.setPath('userData', process.env.DARU_TEST_DATA);
+// Keep records, credentials and Chromium storage through the product rename.
+app.setPath('userData', process.env.DARU_TEST_DATA || path.join(app.getPath('appData'),app.isPackaged ? 'Daru' : 'daru-desktop'));
+const cloudAuth = require('./cloudAuth.cjs').createCloudAuth(url => shell.openExternal(url));
+ipcMain.handle('cloud:begin', () => cloudAuth.begin());
+ipcMain.handle('cloud:open', (_event,url) => cloudAuth.open(url));
+app.on('before-quit', () => cloudAuth.cancel());
 
 const INDEX = path.join(__dirname, '../dist/index.html');
 const PRELOAD = path.join(__dirname, 'preload.cjs');
@@ -236,7 +241,7 @@ else app.whenReady().then(async () => {
 
   function create() {
     win = new BrowserWindow({
-      width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '다루', backgroundColor: '#121317', acceptFirstMouse: true,
+      width: 1440, height: 940, minWidth: 760, minHeight: 600, title: '플롭', backgroundColor: '#121317', acceptFirstMouse: true,
       webPreferences: {preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true},
     });
     harden(win);
@@ -262,7 +267,7 @@ else app.whenReady().then(async () => {
     const w = new BrowserWindow({
       show: false, frame: false, transparent: true, backgroundColor: '#00000000', vibrancy: 'hud', visualEffectState: 'active',
       type: 'panel', alwaysOnTop: true, fullscreenable: false, minimizable: false, maximizable: false, skipTaskbar: true,
-      hasShadow: true, roundedCorners: true, acceptFirstMouse: true, title: kind === 'chat' ? '다루 채팅' : '오늘 할 일', ...options,
+      hasShadow: true, roundedCorners: true, acceptFirstMouse: true, title: kind === 'chat' ? '플롭 채팅' : '오늘 할 일', ...options,
       webPreferences: {preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true},
     });
     w.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true, skipTransformProcessType: true});
@@ -411,7 +416,7 @@ else app.whenReady().then(async () => {
   ipcMain.handle('reminders:test', e => {
     trusted(e);
     if (!Notification.isSupported()) return false;
-    new Notification({title: '다루 알림이 이렇게 와요', body: '일정 시작 전과 정각에 알려 드릴게요.'}).show();
+    new Notification({title: '플롭 알림이 이렇게 와요', body: '일정 시작 전과 정각에 알려 드릴게요.'}).show();
     return true;
   });
   async function remind() {

@@ -129,7 +129,7 @@ for (const answer of ['아직 남겨 두기', '네']) test('chat asks before mar
   const ui = render(React.createElement(App));
   try {
     await ui.findByLabelText('보기');
-    fireEvent.click(within(document.querySelector('.rail')!).getByRole('button', {name: '다루'}));
+    fireEvent.click(within(document.querySelector('.rail')!).getByRole('button', {name: '플롭'}));
     const confirm = await ui.findByRole('group', {name: '소식지 업로드 완료 확인'});
     assert.equal(read()[1].done, false);
     if (answer === '네') {

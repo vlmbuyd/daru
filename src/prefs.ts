@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {categories, compactCategory, isCategoryIcon, isCustomCategory, previousDefaults, retunedColors, type CategoryColors, type CategoryIcons, type CategoryLabels} from './domain';
 
 import {groupPalette, groupLabels, groupIcons} from './categoryGroups';

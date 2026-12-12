@@ -1,3 +1,5 @@
+import {usePersona} from '../persona';
+import {workspaceStorage as localStorage} from '../workspaceStorage';
 import {appSnapshot, applyAppOps, navigate, type AppSnapshot} from '../agentTools';
 import {copyText} from '../clipboard';
 import {saveCategorySet} from '../prefs';
@@ -44,7 +46,7 @@ type Props = {
   scheduleOpen?: boolean;
   onToggleSchedule?: () => void;
   contextDate?: string;
-  /** 다루 tab: open an item from today's cards. */
+  /** 플롭 tab: open an item from today's cards. */
   onToggleItem?: (item: Item) => void;
   onOpenItem?: (item: Item) => void;
 };
@@ -77,10 +79,11 @@ function activity(thread: string, next?: Activity) {
 
 function interrupt(request: Request) {
   request.controller.abort();
-  pushChat({role: 'agent', by: '다루', text: '답변을 중단했어요.', error: true, retry: request.input}, request.thread);
+  pushChat({role: 'agent', by: '플롭', text: '답변을 중단했어요.', error: true, retry: request.input}, request.thread);
 }
 
 export function AgentChat(props: Props) {
+  const persona = usePersona();
   const {variant, items, save} = props;
   const chats = useChats();
   const {id, entries: historyLog, review} = selectedChat(chats);
@@ -95,7 +98,7 @@ export function AgentChat(props: Props) {
   const query = search.trim().toLowerCase();
   const hits = useMemo(() => query ? log.filter(e => e.text.toLowerCase().includes(query)).reverse() : [], [query, log]);
   const match = hits.length ? hits[result % hits.length] : undefined;
-  // In the 다루 tab each day starts fresh; earlier days wait behind "이전 대화 보기".
+  // In the 플롭 tab each day starts fresh; earlier days wait behind "이전 대화 보기".
   const [pastOpen, setPastOpen] = useState(false);
   const dayStart = new Date(today() + 'T00:00:00+09:00').getTime();
   useEffect(() => setPastOpen(false), [dayStart]);
@@ -208,7 +211,7 @@ export function AgentChat(props: Props) {
     return () => window.clearTimeout(timer);
   }, [copied, notice]);
 
-  const say = (entry: Omit<ChatEntry, 'id' | 'at' | 'role'>) => pushChat({role: 'agent', by: '다루', ...entry}, id);
+  const say = (entry: Omit<ChatEntry, 'id' | 'at' | 'role'>) => pushChat({role: 'agent', by: '플롭', ...entry}, id);
   async function persist(next: Item[], onSaved: () => ChatEntry | void, reversing?: ChatEntry) {
     if (pending.has(id)) return;
     setSaving(true);
@@ -295,7 +298,7 @@ export function AgentChat(props: Props) {
     pushChat({role: 'user', text: input, ...(localOnly ? {localOnly} : {})}, id);
     try {
       const snapshot = profileReady ? profileRef.current : await profileStore.read();
-      const reply = await runAgent(input, baseline, current, history, current.provider === 'local' ? '다루' : current.label,
+      const reply = await runAgent(input, baseline, current, history, current.provider === 'local' ? '플롭' : current.label,
         snapshot, props.contextDate, request.controller.signal);
       if (request.controller.signal.aborted || loadChats().active !== id) return;
       // Once saving starts, cancellation must not suggest an already-saved action was stopped.
@@ -464,7 +467,7 @@ export function AgentChat(props: Props) {
 
 
   return (
-    <section className={`agent agent-${variant}`} aria-label="다루 채팅" style={props.style}
+    <section className={`agent agent-${variant}`} aria-label="플롭 채팅" style={props.style}
       onKeyDown={e => {
         if (e.defaultPrevented || e.nativeEvent.isComposing) return;
         if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') { e.preventDefault(); setFinding(true); searchRef.current?.select(); }
@@ -480,10 +483,10 @@ export function AgentChat(props: Props) {
         else props.onClose();
       }}>
       <header className="agent-head" onPointerDown={props.onHeaderPointerDown}>
-        <button type="button" id="daru-identity" className="daru-identity" aria-label="다루 설정" title="다루 설정" onClick={toggleSettings}
+        <button type="button" id="daru-identity" className="daru-identity" aria-label="플롭 설정" title="플롭 설정" onClick={toggleSettings}
           aria-expanded={!!settingsOpen} aria-controls={settingsOpen?'daru-preferences':undefined}>
           <Mascot size={28} mood={dictation.state==='listening'?'listening':thinking?'thinking':'idle'} />
-          <strong>다루 <Icon name="right" size={12}/></strong>
+          <strong>{persona.name} <Icon name="right" size={12}/></strong>
         </button>
         <button type="button" className="icon-button" aria-label="메시지 검색" title="메시지 검색 (⌘F)"
           aria-expanded={finding} onClick={() => finding ? closeFind() : setFinding(true)}><Icon name="search" size={17} /></button>
@@ -626,9 +629,9 @@ export function AgentChat(props: Props) {
       )}
       {dictation.error && dictation.state === 'off' && <p className="dictation-error" role="alert">{dictation.error}</p>}
       <form className={`agent-form${dictation.state === 'listening' ? ' is-listening' : ''}`} onSubmit={e => { e.preventDefault(); if (dictation.state === 'listening') dictation.stop(true); else void send(); }}>
-        <label className="sr-only" htmlFor={`agent-input-${variant}`}>다루에게 말하기</label>
+        <label className="sr-only" htmlFor={`agent-input-${variant}`}>플롭에게 말하기</label>
         <textarea id={`agent-input-${variant}`} ref={inputRef} rows={1} value={text}
-          placeholder="다루에게 말하기"
+          placeholder={`${persona.name}에게 말하기`}
           spellCheck={false} autoComplete="off"
           readOnly={dictation.state === 'listening' || dictation.state === 'polishing'}
           onCompositionStart={() => { composing.current = true; }}

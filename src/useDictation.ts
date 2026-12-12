@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {useEffect, useRef, useState} from 'react';
 
 /**

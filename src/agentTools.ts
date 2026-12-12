@@ -68,7 +68,7 @@ export type AppOp = {op?: unknown; [key: string]: unknown};
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const uid = () => Math.random().toString(36).slice(2, 10);
-const viewNames: Record<AppView, string> = {day: '하루 보기', '5day': '5일 보기', week: '주간 보기', month: '월간 달력', year: '연간 달력', stats: '통계', routines: '루틴', settings: '설정', chat: '다루 탭'};
+const viewNames: Record<AppView, string> = {day: '하루 보기', '5day': '5일 보기', week: '주간 보기', month: '월간 달력', year: '연간 달력', stats: '통계', routines: '루틴', settings: '설정', chat: '플롭 탭'};
 
 /** The parts of the profile the model may see and change, with ids to name them by. */
 export function appState(profile: Profile) {

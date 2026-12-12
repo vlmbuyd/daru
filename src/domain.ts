@@ -270,7 +270,7 @@ export const isSleepSlice = (x: Item) => /^daily:\d{4}-\d{2}-\d{2}:(bed|sleep)$/
 
 export function validate(items: unknown): asserts items is Item[] {
   if (!Array.isArray(items)) throw Error('일정 파일 형식을 확인해 주세요.');
-  if (items.length > 10000) throw Error('다루에 저장할 수 있는 일정은 최대 10,000건이에요.');
+  if (items.length > 10000) throw Error('플롭에 저장할 수 있는 일정은 최대 10,000건이에요.');
   const ids = new Set();
   for (const x of items) {
     if (x?.google !== undefined && (!x.google || typeof x.google.id !== 'string' || !x.google.id ||

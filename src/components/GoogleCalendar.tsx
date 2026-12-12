@@ -109,8 +109,8 @@ export function GoogleCalendar({items, onSave}: Props) {
     reset();
     setNotice(mac ? '연결을 해제했어요. 가져온 일정은 남아요. Mac 접근 권한은 시스템 설정 → 개인정보 보호 및 보안 → 캘린더에서 끌 수 있어요.'
       : next.remoteRevoked === false
-      ? '이 Mac에서 로그아웃했어요. Google 계정의 보안 설정에서도 다루의 접근 권한을 해제해 주세요.'
-      : 'Google 연결을 해제했어요. 이미 가져온 일정은 다루에 보관해요.');
+      ? '이 Mac에서 로그아웃했어요. Google 계정의 보안 설정에서도 플롭의 접근 권한을 해제해 주세요.'
+      : 'Google 연결을 해제했어요. 이미 가져온 일정은 플롭에 보관해요.');
   }
 
   async function load() {
@@ -124,7 +124,7 @@ export function GoogleCalendar({items, onSave}: Props) {
     if (!chosen.length || stale) return;
     if (!await onSave(mergeGoogle(items, chosen))) throw Error('저장하지 못했어요. 일정을 다시 불러와 주세요.');
     reset();
-    setNotice('선택한 일정 ' + chosen.length + '개를 다루에 반영했어요.');
+    setNotice('선택한 일정 ' + chosen.length + '개를 플롭에 반영했어요.');
   }
 
   async function send() {
@@ -132,7 +132,7 @@ export function GoogleCalendar({items, onSave}: Props) {
     const sent = await desktop!.calendarSend(outgoing);
     const next = items.map(x => x.id === sent.id ? {...x, google: sent.google, updatedAt: new Date().toISOString()} : x);
     reset();
-    if (!await onSave(next)) throw Error('Google에는 보냈어요. 다루에 연결 정보를 저장하려면 일정을 다시 불러와 주세요.');
+    if (!await onSave(next)) throw Error('Google에는 보냈어요. 플롭에 연결 정보를 저장하려면 일정을 다시 불러와 주세요.');
     setNotice(outgoing.google ? 'Google 캘린더에서 ‘' + outgoing.title + '’ 일정을 수정했어요.'
       : 'Google 캘린더에 ‘' + outgoing.title + '’ 일정을 추가했어요.');
   }
@@ -150,7 +150,7 @@ export function GoogleCalendar({items, onSave}: Props) {
     <ol>
       <li>Mac 캘린더 앱에서 ‘캘린더 → 설정 → 계정’을 열어 주세요.</li>
       <li>‘+’를 누르고 Google 계정에 로그인한 뒤 캘린더를 켜 주세요.</li>
-      <li>Mac 캘린더 앱에 일정이 보이면 다루에서 캘린더 목록을 다시 확인해 주세요.</li>
+      <li>Mac 캘린더 앱에 일정이 보이면 플롭에서 캘린더 목록을 다시 확인해 주세요.</li>
     </ol>
   </details>;
   const showCalendars = (label: string) => <button type="button" className="primary small" disabled={pending}
@@ -184,16 +184,16 @@ export function GoogleCalendar({items, onSave}: Props) {
       </div>
       {!mac && <div className="seg-group" role="group" aria-label="Google 캘린더 작업">
         {(['import', 'send'] as const).map(key => <button key={key} type="button" disabled={pending} aria-pressed={mode === key}
-          onClick={() => { reset(); setMode(key); }}>{key === 'import' ? '다루로 가져오기' : 'Google로 보내기'}</button>)}
+          onClick={() => { reset(); setMode(key); }}>{key === 'import' ? '플롭로 가져오기' : 'Google로 보내기'}</button>)}
       </div>}
       {mode === 'import' ? <>
-        <p className="muted">{mac ? '미리 보고 체크한 일정만 다루에 복사해요. 원본이 바뀌면 다시 가져와 주세요.' : '기본 캘린더에서 선택한 일정만 가져와요. Google에서 삭제해도 다루에 저장한 일정은 유지돼요.'}</p>
+        <p className="muted">{mac ? '미리 보고 체크한 일정만 플롭에 복사해요. 원본이 바뀌면 다시 가져와 주세요.' : '기본 캘린더에서 선택한 일정만 가져와요. Google에서 삭제해도 플롭에 저장한 일정은 유지돼요.'}</p>
         {range}
-        {stale && <p role="alert" className="error-text">다루에서 일정이 바뀌었어요. ‘일정 미리 보기’를 다시 눌러 주세요.</p>}
+        {stale && <p role="alert" className="error-text">플롭에서 일정이 바뀌었어요. ‘일정 미리 보기’를 다시 눌러 주세요.</p>}
         {preview && !stale && <>
           {!preview.rows.length && <p>해당 기간에 일정이 없어요.</p>}
-          {!!preview.rows.length && !rows.length && !ambiguous && <p>모두 다루에 있는 일정이에요.</p>}
-          {!!ambiguous && <p className="muted">다루의 어느 일정과 연결할지 구분하기 어려운 일정 {ambiguous}개는 제외했어요.</p>}
+          {!!preview.rows.length && !rows.length && !ambiguous && <p>모두 플롭에 있는 일정이에요.</p>}
+          {!!ambiguous && <p className="muted">플롭의 어느 일정과 연결할지 구분하기 어려운 일정 {ambiguous}개는 제외했어요.</p>}
           {!!rows.length && <div className="gc-preview">
             {!!fresh.length && <label className="gc-select"><input type="checkbox" disabled={pending}
               checked={fresh.every(r => selected.has(r.remote.id))} onChange={e => {
@@ -213,7 +213,7 @@ export function GoogleCalendar({items, onSave}: Props) {
                 </span>
                 {action !== 'unchanged' && action !== 'ambiguous' && <em>{labels[action]}</em>}
               </label></li>)}</ul>
-            <button type="button" className="primary small" disabled={!chosen.length || pending} onClick={() => void run('다루에 저장하고 있어요.', save)}>
+            <button type="button" className="primary small" disabled={!chosen.length || pending} onClick={() => void run('플롭에 저장하고 있어요.', save)}>
               선택한 일정 {chosen.length}개 반영
             </button>
           </div>}
@@ -241,16 +241,16 @@ export function GoogleCalendar({items, onSave}: Props) {
       {account.macAvailable ? <>
         <div className="setting-row">
           <div><strong>Mac에 동기화한 일정 가져오기</strong>
-            <p className="muted">macOS에서 ‘전체 접근’을 허용해 주세요. 다루는 선택한 캘린더의 일정만 읽고 원본을 수정하지 않아요.</p>
+            <p className="muted">macOS에서 ‘전체 접근’을 허용해 주세요. 플롭은 선택한 캘린더의 일정만 읽고 원본을 수정하지 않아요.</p>
           </div>
           {showCalendars('캘린더 선택')}
         </div>
         {setup}
-      </> : !account.configured && <p className="muted">Mac에 설치한 다루 앱에서 캘린더를 연결할 수 있어요. 최신 버전을 설치한 뒤 다시 열어 주세요.</p>}
+      </> : !account.configured && <p className="muted">Mac에 설치한 플롭 앱에서 캘린더를 연결할 수 있어요. 최신 버전을 설치한 뒤 다시 열어 주세요.</p>}
       {account.configured && <>
       <div className="setting-row">
         <div><strong>Google에 직접 로그인</strong>
-          <p className="muted">{readOnly ? 'Google에서 고른 일정만 다루에 가져와요.' : '다루에서 고른 일정을 Google에 추가하거나 수정할 수도 있어요.'}</p>
+          <p className="muted">{readOnly ? 'Google에서 고른 일정만 플롭에 가져와요.' : '플롭에서 고른 일정을 Google에 추가하거나 수정할 수도 있어요.'}</p>
         </div>
         <button className="primary small" type="button" disabled={pending || !account} onClick={() => void run('Google 연결을 기다리고 있어요.', connect)}>
           <Icon name="calendar" size={15} /> Google 계정 연결

@@ -77,7 +77,7 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
     child.on('error', () => { send({type: 'error', message: '받아쓰기를 시작하지 못했어요.'}); void end(); });
     child.on('close', code => {
       // Killed by macOS (for example a missing permission) without a word.
-      if (!finished && !session.cancelled && code !== 0) send({type: 'error', message: '받아쓰기가 멈췄어요. 시스템 설정 > 개인정보 보호 및 보안에서 다루의 마이크와 음성 인식 권한을 확인해 주세요.'});
+      if (!finished && !session.cancelled && code !== 0) send({type: 'error', message: '받아쓰기가 멈췄어요. 시스템 설정 > 개인정보 보호 및 보안에서 플롭의 마이크와 음성 인식 권한을 확인해 주세요.'});
       void end();
     });
     return {ok: true};

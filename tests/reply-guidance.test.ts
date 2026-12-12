@@ -22,7 +22,7 @@ test('only explicit ongoing preferences or named settings control the reply styl
   const one = request('앞으로 짧게 답해 줘')!.guidance!;
   assert.deepEqual(one, {text:'짧게 답해 줘', enabled:true});
   assert.deepEqual(request('앞으로 짧게 답해 줘', one)?.guidance, one);
-  const two = request('다루 지침 추가: 마감을 먼저 알려 줘', one)!.guidance!;
+  const two = request('플롭 지침 추가: 마감을 먼저 알려 줘', one)!.guidance!;
   assert.equal(two.text, '짧게 답해 줘\n마감을 먼저 알려 줘');
   assert.match(request('내 답변 지침 보여 줘', two)!.text, /마감을 먼저/);
   assert.equal(request('답변 지침 수정: 두 줄로 답해 줘', two)?.guidance?.text, '두 줄로 답해 줘');
@@ -85,12 +85,12 @@ test('saving in chat, editing in settings, switching off, undo and deleting surv
   let ui = render(React.createElement(App));
   const go = (name:string) => fireEvent.click(within(ui.getByRole('navigation', {name:'주요 메뉴'})).getByRole('button',{name}));
   const click = (name:string) => fireEvent.click(ui.getByRole('button',{name}));
-  const open = () => { go('설정'); fireEvent.click(ui.getByRole('tab', {name:'다루'})); };
+  const open = () => { go('설정'); fireEvent.click(ui.getByRole('tab', {name:'플롭'})); };
   const field = () => ui.getByLabelText('사용자 지정 지침') as HTMLTextAreaElement;
   try {
     await ui.findByLabelText('보기');
-    go('다루');
-    fireEvent.change(ui.getByLabelText('다루에게 말하기'), {target:{value:'앞으로 답변은 세 줄로 요약해 줘'}});
+    go('플롭');
+    fireEvent.change(ui.getByLabelText('플롭에게 말하기'), {target:{value:'앞으로 답변은 세 줄로 요약해 줘'}});
     click('보내기');
     await waitFor(() => assert.equal(saved()?.text, '답변은 세 줄로 요약해 줘'));
     await waitFor(() => assert.equal(allChatEntries().filter(e => e.localOnly).length, 2));

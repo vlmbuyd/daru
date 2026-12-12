@@ -13,7 +13,7 @@ const ACTION_HINTS: Record<RoutineAction, string> = {
   brief: '오늘 할 일, 지금·다음 일정, 급한 미완료를 알려 줘요.',
   backlog: '아직 남은 일을 모아 보여 주고 다시 배치하자고 제안해요.',
   remind: '적어 둔 말을 알림으로 보내요.',
-  ask: '적어 둔 요청을 다루에게 바로 시킬 수 있게 준비해요.',
+  ask: '적어 둔 요청을 플롭에게 바로 시킬 수 있게 준비해요.',
 };
 
 const blankRoutine = (): Routine => ({
@@ -67,8 +67,8 @@ export function MorningSettings({morning, onMorningChange, onMorningOpen, compac
           onChange={e => { if (isMorningTime(e.target.value)) change({time: e.target.value}); }} />}
       </div>
       <p className="muted">{!enabled ? '자동으로 열지 않아도 ‘지금 열기’로 브리핑을 볼 수 있어요.'
-        : mode === 'first' ? '오전 5시 이후 다루를 처음 사용할 때 하루 한 번 열려요.'
-        : `매일 ${koreanTime(time)}에 한 번 열려요. 다루를 더 늦게 켠 날에는 앱을 시작할 때 열려요.`}</p>
+        : mode === 'first' ? '오전 5시 이후 플롭을 처음 사용할 때 하루 한 번 열려요.'
+        : `매일 ${koreanTime(time)}에 한 번 열려요. 플롭을 더 늦게 켠 날에는 앱을 시작할 때 열려요.`}</p>
     </div>
     {!compact && <p className="muted">채팅으로 받는 브리핑은 아래 ‘채팅 알림’에서 따로 설정해요.</p>}
   </section>;
@@ -245,7 +245,7 @@ export function RoutinesView({onRun, morning, onMorningChange, onMorningOpen}: P
             </div>
           </div>
           {(draft.action === 'remind' || draft.action === 'ask') && (
-            <label className="re-field">{draft.action === 'ask' ? '다루에게 할 요청' : '알림 내용'}
+            <label className="re-field">{draft.action === 'ask' ? '플롭에게 할 요청' : '알림 내용'}
               <textarea rows={3} maxLength={500} value={draft.text ?? ''}
                 placeholder={draft.action === 'ask' ? '예) 이번 주 공부 시간을 돌아보고 다음 주 계획을 짜 줘' : '예) 물 마시고 스트레칭하기'}
                 onChange={e => set('text', e.target.value)} />

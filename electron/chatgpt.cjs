@@ -111,7 +111,7 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
           return;
         }
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end('다루로 돌아가 로그인 결과를 확인하세요.');
+        res.end('플롭로 돌아가 로그인 결과를 확인하세요.');
         if (url.searchParams.has('error')) reject(Error('ChatGPT 사용 권한이 승인되지 않았어요.'));
         else accept(url.searchParams);
       });
@@ -125,7 +125,7 @@ function createChatGPT(app, shell, safeStorage, request = fetch) {
         response_type: 'code', redirect_uri: redirect, scope, resource, state, nonce,
         code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       });
-      if (!previous) query.set('agent_name_hint', 'Daru');
+      if (!previous) query.set('agent_name_hint', 'plop');
       timer = setTimeout(() => reject(Error('로그인 시간이 지났어요.')), 180000);
       await shell.openExternal(issuer + '/api/accounts/authorize?' + query);
       const result = await callback;

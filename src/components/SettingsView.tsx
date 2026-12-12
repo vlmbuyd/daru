@@ -33,7 +33,7 @@ export type SettingsTab = 'general' | 'account' | 'daru' | 'model' | 'shortcuts'
 export const SETTINGS_TABS: {id: SettingsTab; label: string; icon: 'sliders' | 'user' | 'chat' | 'spark' | 'keyboard' | 'heart' | 'calendar' | 'database' | 'update'}[] = [
   {id: 'general', label: '일반', icon: 'sliders'},
   {id: 'account', label: '계정', icon: 'user'},
-  {id: 'daru', label: '다루', icon: 'chat'},
+  {id: 'daru', label: '플롭', icon: 'chat'},
   {id: 'model', label: '대화와 받아쓰기', icon: 'spark'},
   {id: 'shortcuts', label: '단축키', icon: 'keyboard'},
   {id: 'memory', label: '기억', icon: 'heart'},
@@ -89,7 +89,7 @@ function RemindersField() {
         onChange={e => void apply({...value, atStart: e.target.checked})} />정각에도 알림</label>
       </div>
       <p className="muted setting-help">모아에서 가져온 채용 마감은 3일 전과 당일 오전 9시 이후 한 번씩 알려 드려요.
-        {desktop.testReminder && <> <button type="button" className="link" onClick={() => void desktop.testReminder!().then(ok => { if (!ok) alert('이 Mac에서는 알림을 보낼 수 없어요. 시스템 설정 → 알림에서 다루를 허용해 주세요.'); })}>알림 보내 보기</button></>}</p>
+        {desktop.testReminder && <> <button type="button" className="link" onClick={() => void desktop.testReminder!().then(ok => { if (!ok) alert('이 Mac에서는 알림을 보낼 수 없어요. 시스템 설정 → 알림에서 플롭을 허용해 주세요.'); })}>알림 보내 보기</button></>}</p>
       {value.on && <div className="notice-sample" aria-label="알림 예시">
         <Mascot size={26} /><div><strong>{value.lead}분 뒤 시작해요{value.atStart !== false ? ' · 정각에 한 번 더' : ''}</strong><span>팀 회의</span></div>
       </div>}
@@ -106,7 +106,7 @@ function ClaudeField() {
   return (
     <>
       <p>{!status ? '확인하는 중…' : status.available ? '이 Mac의 Claude Code를 찾았어요' : 'Claude Code를 찾지 못했어요'}</p>
-      <p className="muted">터미널에서 <code>claude</code>를 실행해 구독 계정으로 로그인한 뒤 ‘대화와 받아쓰기’에서 Claude를 선택하세요. 다루는 메시지를 보내기 전에 로그인 방식을 확인하고 계정 정보는 저장하지 않아요.</p>
+      <p className="muted">터미널에서 <code>claude</code>를 실행해 구독 계정으로 로그인한 뒤 ‘대화와 받아쓰기’에서 Claude를 선택하세요. 플롭은 메시지를 보내기 전에 로그인 방식을 확인하고 계정 정보는 저장하지 않아요.</p>
       <button type="button" className="ghost small" disabled={checking}
         onClick={() => { setChecking(true); void desktop.claudeStatus(true).then(setStatus).finally(() => setChecking(false)); }}>다시 찾기</button>
     </>
@@ -119,7 +119,7 @@ const updateLabels: Record<UpdateStatus['phase'], string> = {
   checking: '확인하는 중이에요.',
   downloading: '새 버전을 내려받아 확인하는 중이에요.',
   current: '최신 버전이에요.',
-  ready: '새 버전을 받아 두었어요. 지금 다시 시작하거나, 다루를 종료할 때 자동으로 설치돼요.',
+  ready: '새 버전을 받아 두었어요. 지금 다시 시작하거나, 플롭을 종료할 때 자동으로 설치돼요.',
   installing: '설치하는 중이에요. 곧 다시 열려요.',
   error: '업데이트하지 못했어요.',
 };
@@ -134,7 +134,7 @@ function UpdatesField({busy}: {busy: boolean}) {
     const off = desktop.onUpdateStatus?.(v => { if (active) setStatus(v); });
     return () => { active = false; off?.(); };
   }, []);
-  if (!desktop) return <p className="muted">브라우저 미리보기에는 앱 업데이트가 없어요.</p>;
+  if (!desktop) return <p className="muted">웹은 새로 열면 최신 버전을 사용해요.</p>;
   return (
     <div>
       {status && <p>지금 버전 {status.version}{status.nextVersion ? `, 새 버전 ${status.nextVersion}` : ''}</p>}
@@ -147,7 +147,7 @@ function UpdatesField({busy}: {busy: boolean}) {
         {status?.phase === 'ready' &&
           <button type="button" className="primary small" disabled={busy} onClick={() => void desktop.installUpdate()}>재시작해서 설치</button>}
       </div>
-      <p className="muted">사용 중에는 6시간마다 새 버전을 확인해요. 다루를 열거나 창으로 돌아올 때도 마지막 확인에서 1시간이 지났으면 다시 확인해요. 다운로드가 끝나면 바로 설치하거나 다루를 종료할 때 설치할 수 있어요.</p>
+      <p className="muted">사용 중에는 6시간마다 새 버전을 확인해요. 플롭을 열거나 창으로 돌아올 때도 마지막 확인에서 1시간이 지났으면 다시 확인해요. 다운로드가 끝나면 바로 설치하거나 플롭을 종료할 때 설치할 수 있어요.</p>
       <p className="muted">GitHub에서 받은 설치 파일과 서명을 확인해요. 현재 배포본은 Apple 공증을 받기 전이에요.</p>
     </div>
   );
@@ -182,18 +182,18 @@ function McpField() {
   const command=`claude mcp add --transport stdio --scope user ${Object.entries(info.env).map(([k,v])=>`--env ${k}=${quote(v)}`).join(' ')} daru -- ${[info.command,...info.args].map(quote).join(' ')}`;
   const value=client==='code'?command:config;
   return <div className="mcp">
-    <p>다른 AI에서도 다루의 일정을 읽고 추가·수정·완료할 수 있어요. 같은 기록을 사용해서 변경은 다루에도 반영돼요.</p>
+    <p>다른 AI에서도 플롭의 일정을 읽고 추가·수정·완료할 수 있어요. 같은 기록을 사용해서 변경은 플롭에도 반영돼요.</p>
     <Select aria-label="연결할 AI" value={client} onChange={e=>{setClient(e.target.value);setCopied(false);}}>
       <option value="desktop">Claude Desktop</option><option value="code">Claude Code</option><option value="other">다른 AI · 로컬 MCP</option>
     </Select>
-    <p className="muted">{client==='code'?'명령을 터미널에서 실행한 뒤 Claude Code의 /mcp에서 다루를 확인하세요.':client==='desktop'?'Claude Desktop의 설정 → 개발자 → 설정 편집에서 mcpServers 아래에 daru 항목을 추가하세요.':'해당 앱이 로컬 MCP(stdio)를 지원하면 아래 command·args·env를 등록하세요. 웹 URL만 받는 앱에는 이 설정을 쓸 수 없어요.'}</p>
+    <p className="muted">{client==='code'?'명령을 터미널에서 실행한 뒤 Claude Code의 /mcp에서 플롭을 확인하세요.':client==='desktop'?'Claude Desktop의 설정 → 개발자 → 설정 편집에서 mcpServers 아래에 daru 항목을 추가하세요.':'해당 앱이 로컬 MCP(stdio)를 지원하면 아래 command·args·env를 등록하세요. 웹 URL만 받는 앱에는 이 설정을 쓸 수 없어요.'}</p>
     {!info.packaged&&<p className="muted">개발 실행본의 경로예요. 설치한 앱에서 다시 복사하세요.</p>}
     <details><summary>연결 설정 보기</summary><pre className="code">{value}</pre></details>
     <div className="row"><button type="button" className="ghost small" onClick={()=>void copyText(value).then(()=>setCopied(true)).catch(()=>setCheck('복사하지 못했어요.'))}>{copied?'복사했어요':client==='code'?'명령 복사':'설정 복사'}</button>
       {desktop.checkMcp&&<button type="button" className="ghost small" disabled={check==='확인 중…'} onClick={()=>{setCheck('확인 중…');void desktop.checkMcp!().then(r=>setCheck(r.ok?`로컬 서버 준비 완료 · 도구 ${r.tools}개. 연결한 AI에서도 도구 목록을 확인하세요.`:r.message)).catch(()=>setCheck('서버를 확인하지 못했어요.'));}}>연결 준비 확인</button>}
     </div>
     {check&&<p role="status">{check}</p>}
-    <p className="muted small-note">연결한 AI가 요청한 기록을 읽을 수 있어요. 다루는 외부 공개 주소를 만들지 않으며, 각 AI의 변경 승인 설정을 따릅니다.</p>
+    <p className="muted small-note">연결한 AI가 요청한 기록을 읽을 수 있어요. 플롭은 외부 공개 주소를 만들지 않으며, 각 AI의 변경 승인 설정을 따릅니다.</p>
   </div>;
 }
 
@@ -205,7 +205,7 @@ function DefaultModel() {
     <div className="setting-row">
       <div>
         <strong>기본 대화 모델</strong>
-        <p className="muted">다루와 대화할 때 사용할 모델을 선택하세요.</p>
+        <p className="muted">플롭과 대화할 때 사용할 모델을 선택하세요.</p>
       </div>
       <ModelPicker groups={groups} value={current} onChange={setChoice} label="기본 대화 모델" align="right" />
     </div>
@@ -242,7 +242,7 @@ function DictationSettings({connected}: {connected: boolean}) {
         <div>
           <strong>ChatGPT로 다듬기</strong>
           <p className="muted">{connected
-            ? '녹음을 ChatGPT에 보내 한 번 더 받아써요. 다루는 받아쓰기를 마치면 녹음을 지워요.'
+            ? '녹음을 ChatGPT에 보내 한 번 더 받아써요. 플롭은 받아쓰기를 마치면 녹음을 지워요.'
             : 'ChatGPT에 로그인하면 말을 끝낸 뒤 ChatGPT 음성 모델로 한 번 더 다듬어요. 지금은 Mac 음성 인식만 써요.'}</p>
         </div>
         <Toggle label="ChatGPT로 다듬기" on={prefs.polish} disabled={!connected} onChange={update} />
@@ -266,15 +266,15 @@ export function DaruSettings({items,onClose,onNavigate}: {items:Item[];onClose?:
   const content=<>
     <section className="daru-model-setting"><DefaultModel /></section>
     <ReplySettings compact />
-    <details className="daru-setting-detail"><summary>다루가 기억하는 내용</summary><MemoryField items={items} /></details>
-    <details className="daru-setting-detail"><summary>다른 AI에서 다루 사용하기 <small>MCP</small></summary><McpField /></details>
+    <details className="daru-setting-detail"><summary>플롭이 기억하는 내용</summary><MemoryField items={items} /></details>
+    <details className="daru-setting-detail"><summary>다른 AI에서 플롭 사용하기 <small>MCP</small></summary><McpField /></details>
     {onNavigate&&<button type="button" className="ghost small" onClick={()=>onNavigate('account')}>AI 계정 연결 관리</button>}
     <p className="muted small-note">하루 브리핑 시각은 ‘오늘 계획’에서, 반복 알림은 ‘루틴’에서 바꿀 수 있어요.</p>
   </>;
   if(!onClose)return <div className="daru-controls">{content}</div>;
-  return <aside id="daru-preferences" className="daru-controls daru-preferences" aria-label="다루 설정"
+  return <aside id="daru-preferences" className="daru-controls daru-preferences" aria-label="플롭 설정"
     onKeyDown={e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();onClose();}}}>
-    <header><h2>다루 설정</h2><button ref={close} type="button" className="icon-button" onClick={onClose} aria-label="다루 설정 닫기"><Icon name="close" size={16}/></button></header>
+    <header><h2>플롭 설정</h2><button ref={close} type="button" className="icon-button" onClick={onClose} aria-label="플롭 설정 닫기"><Icon name="close" size={16}/></button></header>
     {content}
   </aside>;
 }
@@ -343,7 +343,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
         </>}
 
         {tab === 'account' && <>
-          <section aria-label="내 이름"><NameField /></section>
+          <section aria-label="내 이름"><NameField /></section><section><h3>나의 plop</h3><p className="muted">비서의 모습과 로그인, 기기 연결을 관리해요.</p><button className="ghost small" onClick={()=>window.dispatchEvent(new Event('plop-account'))}>계정과 비서 설정 열기</button></section>
           <section aria-labelledby="set-chatgpt">
             <h3 id="set-chatgpt">ChatGPT 개인 구독</h3>
             {desktop ? <>
@@ -386,7 +386,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
 
         {tab === 'memory' && (
           <section aria-labelledby="set-memory">
-            <h3 id="set-memory" className="memory-head"><Mascot size={26} mood="happy" />다루가 기억할 내용</h3>
+            <h3 id="set-memory" className="memory-head"><Mascot size={26} mood="happy" />플롭이 기억할 내용</h3>
             <MemoryField items={items} />
           </section>
         )}
@@ -400,7 +400,7 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
           </section>
           <section aria-labelledby="set-data">
             <h3 id="set-data">저장 위치</h3>
-            <p>{desktop ? 'Mac 앱 데이터 파일에 저장해요. 저장할 때마다 직전 기록을 백업해요.' : '이 브라우저에만 저장하는 피드백용 미리보기예요. Mac 앱과 데이터가 섞이지 않아요.'}</p>
+            <p>{desktop ? 'Mac 앱 데이터 파일에 저장해요. 저장할 때마다 직전 기록을 백업해요.' : '이 브라우저에 저장하고 로그인한 계정과 동기화해요. 체험 공간의 기록은 이 브라우저에만 남아요.'}</p>
             <p className="path">{location}</p>
             <p className="muted">일정과 할 일을 파일로 내려받아 보관할 수 있어요.</p>
             <button type="button" className="ghost small" onClick={exportFile} disabled={!ready}>일정 파일 내려받기</button>
@@ -414,9 +414,9 @@ export function SettingsView({items, onSave, ready, location, palette, categoryL
           <ConnectionService title="다른 캘린더" icon="refresh" description="캘린더 서비스에서 받은 주소로 일정을 가져와요.">
             <RemoteCalendar items={items} onSave={onSave} />
           </ConnectionService>
-          <ConnectionService title="Claude와 다른 앱" icon="chat" description="다른 앱에서 다루 일정을 확인하고 관리해요.">
-            <section aria-label="다른 앱에서 다루 일정 관리하기">
-              <p className="muted">연결한 앱은 다루에 일정을 추가하거나 수정할 수 있고, 요청한 일정 정보를 받아요.</p>
+          <ConnectionService title="Claude와 다른 앱" icon="chat" description="다른 앱에서 플롭 일정을 확인하고 관리해요.">
+            <section aria-label="다른 앱에서 플롭 일정 관리하기">
+              <p className="muted">연결한 앱은 플롭에 일정을 추가하거나 수정할 수 있고, 요청한 일정 정보를 받아요.</p>
               <McpField />
             </section>
           </ConnectionService>

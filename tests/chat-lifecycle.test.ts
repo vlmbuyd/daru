@@ -35,7 +35,7 @@ test('pending replies survive close and tab changes, with one save and live conf
   let ui = mount();
   const ask = async (count: number) => {
     await waitFor(() => assert.ok(!ui.queryByText('연결을 확인하고 있어요.')));
-    const input = ui.getByLabelText('다루에게 말하기');
+    const input = ui.getByLabelText('플롭에게 말하기');
     fireEvent.change(input, {target: {value: '내일 오후 3시 회의 추가해 줘'}});
     fireEvent.keyDown(input, {key: 'Enter'});
     await waitFor(() => assert.equal(calls.length, count));
@@ -46,8 +46,8 @@ test('pending replies survive close and tab changes, with one save and live conf
     assert.equal(stops, 0);
     ui = mount(true);
     assert.ok(ui.getByLabelText('답을 준비하는 중'));
-    fireEvent.change(ui.getByLabelText('다루에게 말하기'), {target: {value: '두 번째 요청'}});
-    fireEvent.keyDown(ui.getByLabelText('다루에게 말하기'), {key: 'Enter'});
+    fireEvent.change(ui.getByLabelText('플롭에게 말하기'), {target: {value: '두 번째 요청'}});
+    fireEvent.keyDown(ui.getByLabelText('플롭에게 말하기'), {key: 'Enter'});
     assert.equal(calls.length, 1);
     ui.unmount();
     const response = JSON.stringify({message: '등록했어요', actions: [{op: 'create', fields: {title: '회의', date: today(), time: '15:00'}}]});
@@ -57,7 +57,7 @@ test('pending replies survive close and tab changes, with one save and live conf
     assert.ok(ui.getByRole('button', {name: '되돌리기'}));
     assert.equal(ui.queryByLabelText('답을 준비하는 중'), null);
     await ask(2);
-    fireEvent.keyDown(ui.getByLabelText('다루에게 말하기'), {key: 'Escape'});
+    fireEvent.keyDown(ui.getByLabelText('플롭에게 말하기'), {key: 'Escape'});
     recordsRef.current = [{...blank(today()), title: '직접 추가'}];
     await act(async () => calls[1](response.replace('15:00', '17:00').replace('회의', '독서')));
     assert.equal(writes, 1);
@@ -87,7 +87,7 @@ test('Enter sends the final dictation even when the end event arrives before a r
   } as unknown as NonNullable<Window['daru']>;
   try {
     const ui = render(React.createElement(ChatPanel, {items: [], save: async () => true, onClose() {}}));
-    const input = ui.getByLabelText('다루에게 말하기') as HTMLTextAreaElement;
+    const input = ui.getByLabelText('플롭에게 말하기') as HTMLTextAreaElement;
     fireEvent.change(input, {target: {value:'내일'}});
     fireEvent.click(await ui.findByRole('button', {name:'받아쓰기 시작'}));
     act(() => receive({type:'partial',text:'오후'}));

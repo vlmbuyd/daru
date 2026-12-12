@@ -25,7 +25,7 @@ test('an open timetable rolls over on Monday in Seoul and a skipped occurrence s
     if (delay === 5000 && typeof fn === 'function') midnight = () => fn(...args);
     return timeout(fn, delay, ...args);
   });
-  const profile = {...emptyProfile(), name:'다루', learnedAt:sunday, routines:[]};
+  const profile = {...emptyProfile(), name:'플롭', learnedAt:sunday, routines:[]};
   const profileKey = 'daru.preview.profile.v1', key = 'daru.preview.records.v1';
   const [sleep, lunch, dinner] = dailyItems([], profile, [monday], monday);
   const edited = {...dinner, time:'19:00', updatedAt:'2026-12-12T10:00:00Z'};

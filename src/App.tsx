@@ -1,3 +1,4 @@
+import {workspaceStorage as localStorage} from './workspaceStorage';
 import {NAVIGATE_EVENT, VIEWS, type NavTarget} from './agentTools';
 import {applyReview, type Revision} from './taskReview';
 import {ItemContextMenu} from './components/ItemContextMenu';
@@ -69,9 +70,9 @@ const GREETED = 'daru.agent.greeted';
 const editable = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input,textarea,select,[contenteditable="true"]');
 const unitLabel: Record<CalendarMode, string> = {day: '날', '5day': '5일', week: '주', month: '달', agenda: '주', year: '해'};
 
-export function App() {
+export function App({initialSection = 'calendar'}: {initialSection?: Section} = {}) {
   const {profile, ready: profileReady, save: saveProfile, ref: profileRef} = useProfile();
-  const [section, setSection] = useState<Section>('calendar');
+  const [section, setSection] = useState<Section>(initialSection);
   const [mode, setModeState] = useState<CalendarMode>('5day');
   const [anchor, setAnchor] = useState(today());
   const {items, ref: itemsRef, ready, loaded, change, status} = useRecords();
@@ -301,7 +302,7 @@ export function App() {
     if (!hello) return;
     hello.text = displayName(profile.name) + hello.text;
     try { localStorage.setItem(GREETED, day); } catch {}
-    pushChat({role: 'agent', by: '다루', proactive: true, text: hello.text, chips: hello.chips});
+    pushChat({role: 'agent', by: '플롭', proactive: true, text: hello.text, chips: hello.chips});
     setNudge({text: hello.text.split('\n')[0]});
   }, [ready, profileReady]);
 
@@ -342,7 +343,7 @@ export function App() {
     if (key && r.action === 'upcoming' && !reminder(itemsRef.current)) return;
     const said = routineMessage(r, itemsRef.current);
     if (r.action === 'upcoming') said.text = displayName(profileRef.current.name) + said.text;
-    pushChat({role: 'agent', by: '다루', proactive: true, routine: key, text: said.text, chips: said.chips});
+    pushChat({role: 'agent', by: '플롭', proactive: true, routine: key, text: said.text, chips: said.chips});
     setNudge({text: said.text.split('\n')[0]});
   }, []);
   const deliverRoutine = useCallback((fired: {id: string; at: string}) => {
@@ -709,7 +710,7 @@ export function App() {
       const status = action === 'connect' ? await desktop.connectModel() : await desktop.disconnectModel(action === 'forget');
       setConnection(status);
       if (status.connected) setModelMessage('로그인했어요. ‘대화와 받아쓰기’에서 ChatGPT 모델을 선택하세요.');
-      else if (status.remoteRevoked === false) setModelMessage('Mac에서 로그아웃했어요. ChatGPT 설정에서 다루의 접근 권한을 해제할 수 있어요.');
+      else if (status.remoteRevoked === false) setModelMessage('Mac에서 로그아웃했어요. ChatGPT 설정에서 플롭의 접근 권한을 해제할 수 있어요.');
     } catch (error) {
       setModelMessage((error as Error).message);
     } finally {
@@ -872,7 +873,7 @@ export function App() {
           <span className="update-icon" aria-hidden="true"><Icon name="update" /></span>
           <div>
             <strong id="update-title">새 업데이트가 있어요</strong>
-            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `다루 ${updateReady} · 종료할 때 자동으로 설치돼요.`}</p>
+            <p id="update-text">{installing ? '설치하는 중이에요. 곧 다시 열려요.' : `플롭 ${updateReady} · 종료할 때 자동으로 설치돼요.`}</p>
           </div>
           <div className="update-actions">
             <button type="button" className="ghost small" disabled={installing} onClick={putOff}>나중에</button>
@@ -981,12 +982,12 @@ export function App() {
           {nudge && !pending.notice && (
             <div className="agent-nudge" role="status">
               <button type="button" className="nudge-body" onClick={() => openChat()}>
-                <Mascot size={26} mood="happy" /><span><strong>다루</strong>{nudge.text}</span>
+                <Mascot size={26} mood="happy" /><span><strong>플롭</strong>{nudge.text}</span>
               </button>
               <button type="button" className="icon-button" aria-label="알림 닫기" onClick={() => setNudge(null)}><Icon name="close" size={13} /></button>
             </div>
           )}
-          <button type="button" className="agent-toggle" aria-label="다루와 채팅 열기" title="다루와 채팅 (⌘K)" onClick={() => openChat()}>
+          <button type="button" className="agent-toggle" aria-label="플롭과 채팅 열기" title="플롭과 채팅 (⌘K)" onClick={() => openChat()}>
             <Mascot size={34} />
             {loadChat().some(e => e.proactive) && nudge && <span className="agent-badge" aria-hidden="true" />}
           </button>

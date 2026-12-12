@@ -6,7 +6,7 @@ import {Mascot} from './Mascot';
 import {Icon} from './Icon';
 
 const GLOBALS = {
-  chat: {label: '채팅 창 열기', hint: '다른 앱을 쓰면서 다루에게 일정을 물어보세요.', initial: 'Alt+Space'},
+  chat: {label: '채팅 창 열기', hint: '다른 앱을 쓰면서 플롭에게 일정을 물어보세요.', initial: 'Alt+Space'},
   today: {label: '오늘 할 일 보기', hint: '작은 창에서 오늘 일정을 보고 완료한 일을 체크하세요.', initial: 'Alt+Shift+Space'},
 };
 const symbols: Record<string, string> = {
@@ -47,7 +47,7 @@ function WindowPreview({name}: {name: ShortcutName}) {
     onClick={() => setReplay(n => n + 1)} title="다시 보기">
     <span className="sc-document" aria-hidden="true"><i /><i /><i /><i /></span>
     <span key={replay} className="sc-window" aria-hidden="true">
-      <strong>{chat && <Mascot size={14} />}{chat ? '다루' : '오늘 할 일'}<Icon name="close" size={9} /></strong>
+      <strong>{chat && <Mascot size={14} />}{chat ? '플롭' : '오늘 할 일'}<Icon name="close" size={9} /></strong>
       {chat ? <>
         <span className="sc-request">다음 회의 몇 시야?</span>
         <span className="sc-answer">오후 3시예요.</span>
@@ -224,7 +224,7 @@ export function ShortcutSettings() {
   return <div className="sc-settings">
     <section aria-labelledby="set-global">
       <h3 id="set-global">다른 앱을 쓰는 중에도</h3>
-      <p className="muted">다루를 실행해 두면 창을 닫아도 단축키로 열 수 있어요.</p>
+      <p className="muted">플롭을 실행해 두면 창을 닫아도 단축키로 열 수 있어요.</p>
       {notice?.for === 'load' && <div className="row">{feedback('load')}<button type="button" className="ghost small"
         onClick={() => { setNotice(undefined); setRetry(n => n + 1); }}>다시 불러오기</button></div>}
       <div className="sc-windows">{(['chat', 'today'] as const).map(name => {
@@ -283,7 +283,7 @@ export function ShortcutSettings() {
       <h3 id="set-fixed">기본 조작</h3>
       <dl className="keys">
         <dt>⌘ Z / Ctrl Z</dt><dd>최근 변경 실행 취소</dd>
-        <dt>⌘ K</dt><dd>다루와 대화 열기</dd>
+        <dt>⌘ K</dt><dd>플롭과 대화 열기</dd>
         <dt>⌘ F</dt><dd>대화에서 메시지 찾기</dd>
         <dt>⌘ D</dt><dd>채팅에서 받아쓰기 시작 또는 종료</dd>
         <dt>⌘ ,</dt><dd>설정 열기</dd>

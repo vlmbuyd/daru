@@ -37,7 +37,7 @@ export function askAboutDeadlines(items: Item[], day = today()) {
   for (const candidate of candidates) {
     const key = keyFor(candidate.deadline);
     if (asked.has(key)) continue;
-    const message = pushChat({role: 'agent', by: '다루', proactive: true, routine: key, ...question(candidate, day)});
+    const message = pushChat({role: 'agent', by: '플롭', proactive: true, routine: key, ...question(candidate, day)});
     first ??= message;
   }
   return first;

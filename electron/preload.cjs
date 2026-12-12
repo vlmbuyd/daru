@@ -7,6 +7,8 @@ const listen = channel => fn => {
 };
 
 contextBridge.exposeInMainWorld('daru', {
+  beginCloudLogin: () => ipcRenderer.invoke('cloud:begin'),
+  openCloudLogin: url => ipcRenderer.invoke('cloud:open',url),
   hapticStep: () => ipcRenderer.invoke('feedback:step'),
   modelStatus: () => ipcRenderer.invoke('model:status'),
   connectModel: () => ipcRenderer.invoke('model:connect'),

@@ -7,8 +7,8 @@ const DAY = 86400000;
 const ACCOUNT = 'mac-calendar';
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const errors = {
-  permission: '시스템 설정 → 개인정보 보호 및 보안 → 캘린더에서 다루에 전체 접근을 허용해 주세요.',
-  unavailable: '설치한 다루 Mac 앱에서 캘린더를 연결해 주세요.',
+  permission: '시스템 설정 → 개인정보 보호 및 보안 → 캘린더에서 플롭에 전체 접근을 허용해 주세요.',
+  unavailable: '설치한 플롭 Mac 앱에서 캘린더를 연결해 주세요.',
   missing: '선택한 캘린더를 찾을 수 없어요. Mac에서 계정을 확인하고 캘린더를 다시 골라 주세요.',
   timeout: '캘린더 접근 요청 시간이 지났어요. 다시 시도해 주세요.',
   limit: '일정이 너무 많아요. 조회 기간을 줄여 주세요.',

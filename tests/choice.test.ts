@@ -4,13 +4,13 @@ import {LOCAL, resolveChoice, type ModelGroup} from '../src/modelChoice';
 import {actionFor, DEFAULT_KEYS} from '../src/keys';
 
 const groups: ModelGroup[] = [
-  {id: 'local', label: '다루', options: [LOCAL]},
+  {id: 'local', label: '플롭', options: [LOCAL]},
   {id: 'claude', label: 'Claude', options: [{provider: 'claude', model: 'sonnet', label: 'Sonnet'}]},
 ];
 
 test('the saved model is kept while the list loads and used once it arrives', () => {
   const saved = {provider: 'claude' as const, model: 'sonnet'};
-  // Before the list loads, the choice is not replaced by 다루.
+  // Before the list loads, the choice is not replaced by 플롭.
   assert.equal(resolveChoice(saved, [groups[0]], false).provider, 'claude');
   assert.equal(resolveChoice(saved, groups, true).label, 'Sonnet');
   for (const provider of ['chatgpt', 'claude'] as const) {

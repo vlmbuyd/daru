@@ -45,7 +45,7 @@ export function MemoryField({items}: {items: Item[]}) {
 
   return (
     <div className="memory">
-      <p className="muted">다루와 연결한 앱이 일정을 계획할 때 이 기억을 참고해요. 기록에서 배운 내용은 하루에 한 번 새로 고쳐요{profile.learnedAt ? ` (마지막 ${profile.learnedAt})` : ''}. 다루에게 “기억해 줘”라고 말해도 저장돼요.</p>
+      <p className="muted">플롭과 연결한 앱이 일정을 계획할 때 이 기억을 참고해요. 기록에서 배운 내용은 하루에 한 번 새로 고쳐요{profile.learnedAt ? ` (마지막 ${profile.learnedAt})` : ''}. 플롭에게 “기억해 줘”라고 말해도 저장돼요.</p>
       <form className="memory-add" onSubmit={e => { e.preventDefault(); add(); }}>
         <input aria-label="기억할 것" value={text} placeholder="예) 평일 오전에는 알고리즘 공부를 해요" maxLength={300} onChange={e => setText(e.target.value)} />
         <button type="submit" className="primary small" disabled={!text.trim()}>기억하기</button>

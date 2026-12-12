@@ -30,7 +30,7 @@ export function todayCards(items: Item[], day = today(), minute = nowMinutes()) 
 }
 
 /**
- * The start of each day in the 다루 tab: a greeting and today's plan as cards,
+ * The start of each day in the 플롭 tab: a greeting and today's plan as cards,
  * before any of today's messages. Earlier days stay behind "이전 대화 보기".
  */
 export function DaruToday({compact, items, name, onOpen, onToggle, onAsk, starters}: Props) {

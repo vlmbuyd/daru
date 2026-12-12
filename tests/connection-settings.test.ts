@@ -59,7 +59,7 @@ test('services expand independently, only explicit actions read and save selecte
   assert.equal(saves.length, 0);
   fireEvent.click(team);
   fireEvent.click(ui.getByRole('button', {name: '선택한 일정 1개 반영'}));
-  await ui.findByText(/1개를 다루에 반영/);
+  await ui.findByText(/1개를 플롭에 반영/);
   assert.deepEqual(saves[0].map(item => item.title), ['팀 회의']);
   fireEvent.click(ui.getByRole('button', {name: '캘린더 변경'}));
   await ui.findByRole('checkbox', {name: /업무/, checked: true});

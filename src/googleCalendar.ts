@@ -63,7 +63,7 @@ export function mergeGoogle(items: Item[], rows: ImportRow[]): Item[] {
       continue;
     }
     if (byId.get(local.id) !== local || changes.has(local.id))
-      throw Error('다루에서 일정이 바뀌었어요. 다시 불러와 주세요.');
+      throw Error('플롭에서 일정이 바뀌었어요. 다시 불러와 주세요.');
     // Only Google-owned fields are refreshed. Preserve completion, notes, category, color and visibility.
     changes.set(local.id, {
       ...local, title: remote.title, date: remote.date, time: remote.time, google: remote.google,
