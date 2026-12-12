@@ -3,7 +3,7 @@ import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {isDue, deadlineTime, addDays, longDate, today, weekday, type CategoryColors, type Item} from '../domain';
 import {useSwipe} from '../swipe';
-import {toneStyle} from './cards';
+import {PriorityFlag, toneStyle} from './cards';
 import {Icon} from './Icon';
 import {isBirthday} from '../birthdays';
 
@@ -95,7 +95,7 @@ export function MonthView({drag, month, anchor, items, palette, onAgenda, onCrea
       <button type="button" className="m-item" title={`${deadlineTime(x)} ${x.title}`.trim()}
         onPointerDown={e => { if (!more && !isBirthday(x) && !x.google?.readOnly) drag?.begin(e,x,'move','panel'); }}
         aria-label={`${x.title} 수정`} onClick={() => { if (more) closeMore(); onOpen(x); }}>
-        {isDue(x) && <b>마감 </b>}{x.priority === '높음' && <b>! </b>}{deadlineTime(x) && <span className="m-time">{deadlineTime(x)}</span>}<CategoryIcon item={x} />{x.title}
+        {isDue(x) && <b>마감 </b>}<PriorityFlag item={x} />{deadlineTime(x) && <span className="m-time">{deadlineTime(x)}</span>}<CategoryIcon item={x} />{x.title}
       </button>
     </div>
   );

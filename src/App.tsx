@@ -32,7 +32,7 @@ import {NameField} from './components/NameField';
 import {CalendarSide, useCompactCalendar} from './components/CalendarTools';
 import {playDone} from './sound';
 import {hapticStep} from './haptics';
-import {storage, type ModelStatus} from './storage';
+import {storage, type ModelStatus, type UpdateStatus} from './storage';
 import {CATEGORY_EVENT, PREFS_KEY, categorySet, loadPrefs, savePrefs, HOUR_MAX, type Prefs} from './prefs';
 import {CategoryIconsContext} from './components/CategoryIcon';
 import {CategoryDialog} from './components/CategoryDialog';
@@ -227,12 +227,13 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     return commit(next);
   };
 
-  // Desktop only: show a rail button once a verified update is staged.
-  const [updateReady, setUpdateReady] = useState('');
+  // Keep the desktop updater reachable from every page, including before a download.
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | undefined>(() => window.daru ? {phase: 'idle', version: ''} : undefined);
+  const updateReady = updateStatus?.phase === 'ready' ? updateStatus.nextVersion ?? '' : '';
   useEffect(() => {
     const desktop = window.daru;
     if (!desktop) return;
-    const apply = (u: {phase: string; nextVersion?: string}) => setUpdateReady(u.phase === 'ready' ? u.nextVersion ?? '' : '');
+    const apply = (u: UpdateStatus) => setUpdateStatus(u);
     void desktop.updates().then(apply).catch(() => {});
     const off = desktop.onUpdateStatus?.(apply);
     // A fallback for a missed message; the app also pushes every change.
@@ -243,10 +244,26 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   const [laterFor, setLaterFor] = useState(() => localStorage.getItem('daru.update.later') ?? '');
   const [installing, setInstalling] = useState(false);
   const putOff = () => { localStorage.setItem('daru.update.later', updateReady); setLaterFor(updateReady); };
+  const checkUpdate = async () => {
+    const desktop = window.daru;
+    if (!desktop || ['checking', 'downloading', 'installing'].includes(updateStatus?.phase ?? '')) return;
+    setUpdateStatus(s => ({...s, version: s?.version ?? '', phase: 'checking'}));
+    try {
+      const result = await desktop.checkUpdates();
+      setUpdateStatus(result);
+      if (result.phase === 'current') showToast('최신 버전을 사용하고 있어요.');
+      if (result.phase === 'error') showToast(result.retryAt
+        ? new Date(result.retryAt).toLocaleTimeString('ko-KR', {hour:'numeric', minute:'2-digit'}) + ' 이후에 다시 확인할 수 있어요.'
+        : result.message || '업데이트를 확인하지 못했어요. 다시 시도해 주세요.', undefined, true);
+    } catch {
+      setUpdateStatus(s => ({...s, version: s?.version ?? '', phase: 'error'}));
+      showToast('업데이트를 확인하지 못했어요. 다시 시도해 주세요.', undefined, true);
+    }
+  };
   const install = async () => {
     setInstalling(true);
     const ok = await window.daru?.installUpdate().catch(() => false);
-    if (!ok) { setInstalling(false); showToast('업데이트를 시작하지 못했어요. 설정에서 다시 확인해 주세요.', undefined, true); }
+    if (!ok) { setInstalling(false); setUpdateStatus(s => ({...s, version: s?.version ?? '', phase: 'error'})); showToast('업데이트를 시작하지 못했어요. 사이드바에서 다시 확인해 주세요.', undefined, true); }
   };
 
   // Toasts glide out before they go, so closing looks as calm as opening.
@@ -891,7 +908,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     <div className={`app${panelVisible ? ' with-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       {status}
       <NavigationRail section={section} order={prefs.railOrder} onChoose={chooseSection}
-        onReorder={railOrder => setPref({railOrder})} updateReady={updateReady} onInstall={() => void install()} />
+        onReorder={railOrder => setPref({railOrder})} updateReady={updateReady} updateStatus={installing ? {version: '', phase: 'installing'} : updateStatus} onCheck={() => void checkUpdate()} onInstall={() => void install()} />
 
       {updateReady && laterFor !== updateReady && (
         <div className="update-prompt" role="alertdialog" aria-labelledby="update-title" aria-describedby="update-text">

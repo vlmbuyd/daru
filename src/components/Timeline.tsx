@@ -12,7 +12,7 @@ import {AnnualIcon, BirthdayIcon} from './DaruObjects';
 import {RoutineIcon} from './RoutineIcon';
 import {DAY, NEXT_MORNING, inFold, type Fold, type Scale} from '../timeline';
 import type {Drag} from '../useDrag';
-import {CategoryTag, Flags, toneStyle} from './cards';
+import {CategoryTag, Flags, PriorityFlag, toneStyle} from './cards';
 import {HOUR_MAX} from '../prefs';
 
 type Props = {
@@ -196,7 +196,7 @@ function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy,
                               onChange={() => onToggleDone(x)} />}
                             <button type="button" className="tl-lane-title" title={title} aria-label={`${title} 수정`} disabled={busy}
                               onPointerDown={e => { if (!isBirthday(x)) drag.begin(e, x, 'move', 'allday'); }} onClick={() => onOpen(x)}>
-                              {x.priority === '높음' && <span className="lane-important" aria-label="중요">✦</span>}<RoutineIcon item={x} />{time && <time>{time} </time>}{x.title}
+                              <PriorityFlag item={x} /><RoutineIcon item={x} />{time && <time>{isDue(x) ? '마감 ' : ''}{time} </time>}{x.title}
                             </button>
                           </div>
                         );

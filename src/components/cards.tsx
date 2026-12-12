@@ -28,10 +28,14 @@ export function CategoryTag({item, labels}: {item: Item; labels: CategoryLabels}
   return <span className="sr-only">, {categoryLabel(categoryName(item.category), labels)}</span>;
 }
 
+export function PriorityFlag({item}: {item: Item}) {
+  return item.priority === '높음' ? <span className="flag flag-high" title="중요한 일">중요</span> : null;
+}
+
 /** Importance and deadline are shown apart from the category color. */
 export function Flags({item}: {item: Item}) {
   return <>
-    {item.priority === '높음' && <span className="flag flag-high">중요</span>}
+    <PriorityFlag item={item} />
     {isDue(item) && <span className="flag flag-due">마감</span>}
   </>;
 }

@@ -122,3 +122,25 @@ test('drag cancellation, outside drags and the temporary update button never mod
     assert.equal(installs, 1);
   } finally { cleanup(); }
 });
+
+test('sidebar checks updates before download and exposes install only after a verified release is ready', () => {
+  let checks=0, installs=0;
+  const props={section:'calendar' as const,order:[...DEFAULT_RAIL],onChoose(){},onReorder(){},updateReady:'',onCheck(){checks++;},onInstall(){installs++;}};
+  const ui=render(React.createElement(NavigationRail,{...props,updateStatus:{version:'0.25.1',phase:'idle'}}));
+  try {
+    fireEvent.click(ui.getByRole('button',{name:'업데이트 확인'}));
+    assert.equal(checks,1);assert.equal(installs,0);
+    for(const phase of ['checking','downloading','installing'] as const){
+      ui.rerender(React.createElement(NavigationRail,{...props,updateStatus:{version:'0.25.1',phase}}));
+      const button=ui.container.querySelector<HTMLButtonElement>('.rail-update')!;
+      assert.equal(button.disabled,true);fireEvent.click(button);assert.equal(checks,1);
+    }
+    ui.rerender(React.createElement(NavigationRail,{...props,updateStatus:{version:'0.25.1',phase:'ready',nextVersion:'0.26.0'},updateReady:'0.26.0'}));
+    fireEvent.click(ui.getByRole('button',{name:'새 버전 0.26.0 설치하고 다시 열기'}));
+    assert.equal(installs,1);assert.equal(checks,1);
+    ui.rerender(React.createElement(NavigationRail,{...props,updateStatus:{version:'0.25.1',phase:'error'}}));
+    fireEvent.click(ui.getByRole('button',{name:'업데이트 다시 확인'}));assert.equal(checks,2);
+    ui.rerender(React.createElement(NavigationRail,{...props,updateStatus:{version:'0.25.1',phase:'disabled'}}));
+    assert.equal(ui.container.querySelector('.rail-update')===null,true);
+  }finally{cleanup();}
+});

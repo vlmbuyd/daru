@@ -1,5 +1,6 @@
 import {usePersona} from '../persona';
 import React, {useLayoutEffect, useRef, useState} from 'react';
+import type {UpdateStatus} from '../storage';
 import type {RailPage} from '../prefs';
 import {Icon, type IconName} from './Icon';
 import {Mascot} from './Mascot';
@@ -19,9 +20,11 @@ type Props = {
   onReorder: (order: RailPage[]) => void;
   updateReady: string;
   onInstall: () => void;
+  updateStatus?: UpdateStatus;
+  onCheck?: () => void;
 };
 
-export function NavigationRail({section, order, onChoose, onReorder, updateReady, onInstall}: Props) {
+export function NavigationRail({section, order, onChoose, onReorder, updateReady, updateStatus, onCheck, onInstall}: Props) {
   const persona = usePersona();
   const rail = useRef<HTMLElement>(null);
   const source = useRef<RailPage | null>(null);
@@ -83,10 +86,15 @@ export function NavigationRail({section, order, onChoose, onReorder, updateReady
     return order.length;
   }
 
-  const update = updateReady && (
-    <button type="button" key="update" className="rail-update" aria-label={`새 버전 ${updateReady} 설치하고 다시 열기`}
-      title={`새 버전 ${updateReady} 설치하고 다시 열기`} onClick={onInstall}>
-      <Icon name="update" /><span>업데이트</span>
+  const phase = updateStatus?.phase ?? (updateReady ? 'ready' : 'disabled');
+  const updating = ['checking', 'downloading', 'installing'].includes(phase);
+  const updateLabel = phase === 'installing' ? '설치 중' : phase === 'checking' ? '확인 중' : phase === 'downloading' ? '받는 중' : phase === 'current' ? '최신 버전' : '업데이트';
+  const updateTitle = phase === 'installing' ? '업데이트를 설치하고 다시 여는 중이에요' : updateReady ? `새 버전 ${updateReady} 설치하고 다시 열기`
+    : phase === 'checking' ? '새 버전 확인 중' : phase === 'downloading' ? '새 버전을 내려받는 중' : phase === 'error' ? '업데이트 다시 확인' : '업데이트 확인';
+  const update = phase !== 'disabled' && (
+    <button type="button" key="update" className="rail-update" data-phase={phase} aria-label={updateTitle}
+      title={updateTitle} disabled={updating} aria-busy={updating || undefined} onClick={updateReady ? onInstall : onCheck}>
+      <span className="rail-update-icon"><Icon name="update" />{phase === 'ready' && <i aria-hidden="true" />}</span><span>{updateLabel}</span>
     </button>
   );
 
@@ -96,7 +104,7 @@ export function NavigationRail({section, order, onChoose, onReorder, updateReady
     const bottom = settingsAtBottom && id === 'settings';
     const after = gap === order.length || (settingsAtBottom && gap === order.length - 1);
     const edge = gap === index + Number(after) ? (after ? 'after' : 'before') : undefined;
-    return <button type="button" key={id} className={bottom ? 'rail-bottom' + (updateReady ? ' after-update' : '') : undefined}
+    return <button type="button" key={id} className={bottom ? 'rail-bottom' + (update ? ' after-update' : '') : undefined}
       aria-label={label} aria-current={section === id ? 'page' : undefined} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
       aria-description={`${order.length}개 중 ${index + 1}번째. Alt와 위아래 방향키로 순서를 바꿀 수 있어요.`}
       title={`${label} · 드래그하거나 Option(Alt) + ↑↓로 순서 바꾸기`} data-rail-id={id} data-drop-edge={edge}
