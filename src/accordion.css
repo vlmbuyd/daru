@@ -1,0 +1,14 @@
+.accordion {border-top:1px solid var(--line);margin-top:14px;interpolate-size:allow-keywords}
+.accordion > summary {display:flex;align-items:center;gap:10px;min-height:46px;padding:12px 2px;list-style:none;cursor:pointer;color:var(--muted);font-size:12px;user-select:none}
+.accordion > summary::-webkit-details-marker {display:none}
+.accordion-title {flex:1;min-width:0;color:var(--text);font-weight:500}
+.accordion > summary > small {font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.accordion > summary > svg {flex:none;transition:transform .18s ease}
+.accordion[open] > summary > svg {transform:rotate(90deg)}
+.accordion > summary:hover {color:var(--text)}
+.accordion-content {padding:0 0 14px}
+@supports selector(details::details-content) {
+  .accordion::details-content {overflow:clip;block-size:0;opacity:0;transition:block-size .2s ease,opacity .2s ease,content-visibility .2s allow-discrete}
+  .accordion[open]::details-content {block-size:auto;opacity:1}
+}
+@media(prefers-reduced-motion:reduce) {.accordion::details-content,.accordion > summary > svg{transition:none}}

@@ -1,3 +1,5 @@
+import {Accordion} from './Accordion';
+import {canArrange} from '../listOrder';
 import {PlopRipple, usePlopRipple} from './PlopRipple';
 import {CategoryIcon} from './CategoryIcon';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
@@ -18,6 +20,8 @@ import {PendingReview, type ReviewProps} from './PendingReview';
 
 
 type Props = {
+  collectionOnly?: boolean;
+  onMoveToDay?: (item: Item) => void;
   date: string;
   onDate: (date: string) => void;
   onNewTask: () => void;
@@ -115,7 +119,7 @@ function Triage({rows, onCancel, onSave, busy}: {rows: Suggestion[]; onCancel: (
 }
 
 export function TaskPanel(props: Props) {
-  const {palette, categoryLabels, view, category, busy, drag} = props;
+  const {palette, categoryLabels, view, category, busy, drag, collectionOnly} = props;
   const [draft, setDraft] = useState('');
   const [review, setReview] = useState<Suggestion[]>();
   const [adding, setAdding] = useState(false);
@@ -130,8 +134,8 @@ export function TaskPanel(props: Props) {
   const lists = useMemo(() => {
     const items = birthdaysNear(props.items, now);
     const limit = addDays(now, UPCOMING_DAYS);
-    const notes = items.filter(x => x.kind === 'note' && !x.date && !x.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const late = unfinished(items, now);
+    const notes = items.filter(x => !x.date && !x.done && (collectionOnly ? x.kind === 'note' || x.kind === 'task' : x.kind === 'note')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const late = unfinished(items, now).filter(x => !collectionOnly || !!x.date);
     return {
       // Open tasks come first, with finished tasks kept below.
       today: items.filter(x => x.date === date && isPanelTask(x))
@@ -142,7 +146,7 @@ export function TaskPanel(props: Props) {
       notes,
       upcoming: items.filter(x => x.kind !== 'note' && !x.done && x.date > now && x.date <= limit && !everyday(x)).sort(byTime),
     };
-  }, [props.items, now, date]);
+  }, [props.items, now, date, collectionOnly]);
   const [menu, setMenu] = useState<{item: Item; x: number; y: number}>();
   useEffect(() => {
     if (!menu) return;
@@ -169,8 +173,8 @@ export function TaskPanel(props: Props) {
   const inCategory = (x: Item) => !category || categoryKey(x.category, palette) === category;
   const reviewRows = pending.filter(row => inCategory(row.item));
   const shown = lists[view].filter(x => !promoted.has(x.id) && inCategory(x));
-  const notesShown = view === 'backlog' ? shown.filter(x => x.kind === 'note') : [];
-  const lateShown = view === 'backlog' ? shown.filter(x => x.kind !== 'note') : [];
+  const notesShown = view === 'backlog' ? shown.filter(x => collectionOnly ? !x.date : x.kind === 'note') : [];
+  const lateShown = view === 'backlog' ? shown.filter(x => collectionOnly ? !!x.date : x.kind !== 'note') : [];
   const used = new Set([...lists[view], ...pending.map(row => row.item)].map(x => categoryKey(x.category, palette)));
   const present = Object.keys(palette).filter(c => used.has(c) || c === category);
   const switchView = (v: PanelView) => {
@@ -212,6 +216,7 @@ export function TaskPanel(props: Props) {
         <span className="task-name" title={x.title}><CategoryIcon item={x} />{x.title}</span>
         <span className="task-meta">{meta}<CategoryTag item={x} labels={categoryLabels} /><Flags item={x} /></span>
       </button>
+      {collectionOnly && canArrange(x) && <button type="button" className="icon-button task-act pool-add" aria-label={x.title + ' ' + shortDate(date) + '에 담기'} title={shortDate(date) + ' 할 일로 옮기기'} disabled={busy} onClick={() => props.onMoveToDay?.(x)}><Icon name="plus" size={15}/></button>}
     </li>;
   }
   const section = (label: React.ReactNode, list: Item[], key = String(label)) => list.length > 0 && <section className="task-group" key={key}>
@@ -223,37 +228,51 @@ export function TaskPanel(props: Props) {
   };
   const upcomingCount = new Set([...lists.upcoming.map(x => x.id), ...(props.review?.rows ?? []).map(r => r.item.id)]).size;
   const lines = draft.split('\n').filter(l => l.trim()).length;
-  return <aside className="panel" aria-label="할 일 패널" data-returning={drag.view?.returning || undefined}>
+  return <aside className={"panel" + (collectionOnly ? " collection-panel" : "")} aria-label={collectionOnly ? "모아 둔 일 패널" : "할 일 패널"} data-returning={drag.view?.returning || undefined}>
     {drag.view?.returning && <div className="panel-return-hint" aria-hidden="true">
       <Icon name="check" size={16} /><strong>시간을 비우고 할 일로</strong>
     </div>}
     <header className="panel-head">
-      <h2>할 일</h2>
-      <button type="button" className="icon-button" aria-label="할 일 접기" title="할 일 접기" onClick={props.onClose}><Icon name="panel" /></button>
+      <h2>{collectionOnly ? '모아 둔 일' : '할 일'}</h2>
+      <button type="button" className="icon-button" aria-label={collectionOnly ? '모아 둔 일 접기' : '할 일 접기'} title="패널 접기" onClick={props.onClose}><Icon name="panel" /></button>
     </header>
-    <div className="panel-tabs" role="tablist" aria-label="할 일 보기">
+    {!collectionOnly && <div className="panel-tabs" role="tablist" aria-label="할 일 보기">
       {VIEWS.map(([v, label, short]) => {
         const count = v === 'upcoming' ? upcomingCount : v === 'today' ? lists.today.filter(x => !x.done).length : lists[v].length;
         return <button type="button" role="tab" key={v} aria-selected={view === v} aria-label={label + (count > 0 ? ' ' + countLabel(count) : '')} onClick={() => switchView(v)}>
           <span className="tab-label">{label}</span><span className="tab-short" aria-hidden="true">{short}</span>{count > 0 && <span className={'count' + (v === 'backlog' ? ' is-late' : '')}>{countLabel(count)}</span>}
         </button>;
       })}
-    </div>
-    {view === 'today' && <div className="panel-date" role="group" aria-label="할 일 날짜">
+    </div>}
+    {!collectionOnly && view === 'today' && <div className="panel-date" role="group" aria-label="할 일 날짜">
       <button type="button" className="icon-button" aria-label="전날 할 일" onClick={() => props.onDate(addDays(date, -1))}><Icon name="left" size={16} /></button>
       <strong aria-live="polite">{relative && relative + ' · '}{shortDate(date)} ({weekdayName(date)})</strong>
       <button type="button" className="icon-button" aria-label="다음 날 할 일" onClick={() => props.onDate(addDays(date, 1))}><Icon name="right" size={16} /></button>
       {date !== now && <button type="button" className="panel-date-today" onClick={() => props.onDate(now)}>오늘</button>}
       <button type="button" className="icon-button" aria-label="선택한 날짜에 할 일 추가" title="할 일 추가" disabled={busy} onClick={props.onNewTask}><Icon name="plus" size={16} /></button>
     </div>}
-    {!review && <div className="cat-filter" role="group" aria-label="분류">
+    {!collectionOnly && !review && <div className="cat-filter" role="group" aria-label="분류">
       {(present.length > 1 || !!category) && <button type="button" aria-pressed={!category} onClick={() => props.onCategory('')}>전체</button>}
       {(present.length > 1 || !!category) && present.map(c => <button type="button" key={c} aria-pressed={category === c} onClick={() => props.onCategory(category === c ? '' : c)}>
         <i style={{background: palette[c]}} aria-hidden="true" /><CategoryIcon categoryKey={c} />{categoryLabel(c, categoryLabels)}</button>)}
       {props.onManageCategories && <button type="button" className="cat-manage" aria-label="분류 관리" title="분류 이름, 아이콘, 색 바꾸기" onClick={props.onManageCategories}>
         <Icon name="sliders" size={13} />관리</button>}
     </div>}
-    <div className="panel-list" ref={scroll}>
+    {collectionOnly && <p className="pool-help">날짜로 끌어 놓거나 +로 {shortDate(date)}에 담으세요.</p>}
+    <div className="panel-list" ref={scroll} data-list-scroll={collectionOnly ? '' : undefined}>
+      {collectionOnly ? <div className="pool-content" data-list-date="">
+        <Accordion title="던져 둔 일" count={notesShown.length} open>
+          <p className="pool-caption">아직 날짜를 정하지 않은 일이에요.</p>
+          <ul className="task-list">{notesShown.map(row)}</ul>
+          {!notesShown.length && <p className="pool-empty">떠오른 일을 아래에 던져 두세요.</p>}
+        </Accordion>
+        <Accordion title="지난 미완료" count={lateShown.length} open>
+          <p className="pool-caption">예정된 날이 지나도 남겨 두었어요.</p>
+          <ul className="task-list">{lateShown.map(row)}</ul>
+          {!lateShown.length && <p className="pool-empty">미뤄진 일이 없어요.</p>}
+        </Accordion>
+      </div> : <>
+
       {review && view === 'backlog' ? <Triage rows={review} busy={busy} onCancel={() => setReview(undefined)} onSave={props.onOrganize} /> : <>
         {props.review && reviewRows.length > 0 && <PendingReview {...props.review} rows={reviewRows} />}
         {view === 'backlog' && lateShown.length > 0 && <button type="button" className="review-start" onClick={() => {
@@ -276,6 +295,7 @@ export function TaskPanel(props: Props) {
         </> : section('', shown)}
         {!shown.length && !idea && !reviewRows.length && <div className="panel-empty"><p>{empty}</p></div>}
       </>}
+      </>}
     </div>
     {/* Brain dump docked at the bottom like a composer: the list stays on top, the thought goes in where the thumb rests. */}
     <div className={'capture plop-drop' + (draft.trim() ? ' has-text' : '')}>
@@ -285,7 +305,7 @@ export function TaskPanel(props: Props) {
       <PlopRipple signal={ripple.signal}/><button type="button" className="capture-send" aria-label="메모에 담기" title="미완료에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
         <Icon name="send" size={14} />
       </button>
-      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : '미완료에 모여요 · ⇧Enter 줄 바꿈'}</small>
+      <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : (collectionOnly ? '날짜 없이 모아 둬요 · ⇧Enter 줄 바꿈' : '미완료에 모여요 · ⇧Enter 줄 바꿈')}</small>
     </div>
     {menu && createPortal(<div className="row-menu" role="menu" aria-label={menu.item.title} style={{left: menu.x, top: menu.y}} onPointerDown={e => e.stopPropagation()}>
       <button type="button" role="menuitem" onClick={() => { setMenu(undefined); props.onOpen(menu.item); }}>열기</button>

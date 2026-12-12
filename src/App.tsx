@@ -1,3 +1,4 @@
+import {arrangeList, type ListDrop} from './listOrder';
 import {TaskListView} from './components/TaskListView';
 import {workspaceStorage as localStorage} from './workspaceStorage';
 import {NAVIGATE_EVENT, VIEWS, type NavTarget} from './agentTools';
@@ -86,9 +87,9 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   const listLayout = prefs.taskLayout === 'list';
   const [editing, setEditing] = useState<Editing | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [narrow, setNarrow] = useState(() => (window.innerWidth || 1200) < 760);
+  const [narrow, setNarrow] = useState(() => (window.innerWidth || 1200) < 1024);
 
-  const [scheduleOpen, setScheduleOpen] = useState(true);
+  const [scheduleOpen, setScheduleOpen] = useState(() => (window.innerWidth || 1200) >= 760);
   const [chatSettings, setChatSettings] = useState(false);
   const closeChatSettings = () => {
     setChatSettings(false);
@@ -434,17 +435,31 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     return saved;
   }
 
+  async function moveList(item: Item, target: ListDrop) {
+    const current = itemsRef.current.find(x => x.id === item.id);
+    if (!current || current.updatedAt !== item.updatedAt) { showToast('일정이 변경됐어요. 다시 확인해 주세요.'); return; }
+    try {
+      const next = arrangeList(itemsRef.current, item.id, target);
+      if (next === itemsRef.current) return;
+      const message = !target.date ? '날짜를 비우고 모아 두었어요.' : target.date === item.date ? '순서를 바꿨어요.' : shortDate(target.date) + '로 옮겼어요.';
+      if (await commit(next, message)) {
+        hapticStep();
+        if (target.date && target.date !== item.date) jumpTo(target.date);
+      }
+    } catch (error) { showToast(error instanceof Error ? error.message : '옮기지 못했어요.'); }
+  }
+
   // ---------------------------------------------------------------- view
   const fold = useMemo(() => ({start: prefs.foldStart, end: prefs.foldEnd, folded: prefs.folded}), [prefs.foldStart, prefs.foldEnd, prefs.folded]);
   const [timelineHeight, setTimelineHeight] = useState(0);
   const scale = useMemo(() => makeScale(prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight),
     [prefs.hourHeight, fold, prefs.nextMorningOpen, timelineHeight]);
-  const drag = useDrag({scale, busy, onCommit: moveCommit, onReturn: async item => {
+  const drag = useDrag({scale, busy, onCommit: moveCommit, onListDrop: moveList, onReturn: async item => {
     const next = {...item, kind: 'task' as const, time: '', ...(isDue(item) ? {dueTime: item.dueTime || item.time} : {}), updatedAt: new Date().toISOString()};
     if (await moveCommit(next, item)) { if (section === 'chat') setChatDate(item.date); else selectTaskDate(item.date); }
   }, onTrash: x => void deleteItem(x)});
   const calendarRef = useRef<HTMLElement>(null);
-  const dayCount = useDayCount(calendarRef, mode, section === 'calendar');
+  const dayCount = useDayCount(calendarRef, mode, section === 'calendar' && !listLayout);
   const reducedDays = (mode === 'week' || mode === '5day') && dayCount <= 3;
   const fullWeek = mode === 'week' && !reducedDays;
   const pageLabel = reducedDays ? (dayCount === 1 ? '날' : '3일') : unitLabel[mode];
@@ -595,7 +610,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   };
 
   useEffect(() => {
-    const onResize = () => setNarrow((window.innerWidth || 1200) < 760);
+    const onResize = () => setNarrow((window.innerWidth || 1200) < 1024);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -765,7 +780,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   }, [openChat]);
 
   // ---------------------------------------------------------------- render
-  const panelVisible = section === 'calendar' && !listLayout && prefs.panelOpen;
+  const panelVisible = section === 'calendar' && (listLayout ? prefs.listPanelOpen : prefs.panelOpen);
   const pending = usePendingReview(items, profile, day, minute, ready && profileReady,
     (section === 'calendar' || section === 'chat') && !chatOpen && !editing && !morning.opened && !optionsOpen);
   const review: ReviewProps = {
@@ -785,7 +800,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     else setPref({panelOpen: true, panelView: 'upcoming', panelCategory: ''});
     window.requestAnimationFrame(() => {const details=document.querySelector<HTMLDetailsElement>('.chat-review');if(details)details.open=true;document.querySelector('.pending-review')?.scrollIntoView?.({block:'nearest'});});
   }
-  const ghost = drag.view?.source === 'panel' || drag.view?.overPanel
+  const ghost = drag.view?.source === 'panel' || drag.view?.source === 'list' || drag.view?.overPanel
     ? items.find(x => x.id === drag.view!.id) ?? drag.view.item : undefined;
 
   const showMini = !listLayout && (mode === '5day' || mode === 'week');
@@ -908,9 +923,9 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
         <Select id="view-mode" aria-label="보기" className="view-select" title={`보기 바꾸기 (${MODES.map(m => keys[m as KeyAction] ? `${keys[m as KeyAction]} ${modeLabels[m]}` : '').filter(Boolean).join(', ')})`} value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
           {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{m === mode && reducedDays ? ` (현재 ${dayCount}일)` : keys[m as KeyAction] ? ` (${keys[m as KeyAction]})` : ''}</option>)}
         </Select></>}
-        {!listLayout && !prefs.panelOpen && (
-          <button type="button" className="ghost small panel-open" aria-label="할 일 열기" onClick={() => setPref({panelOpen: true})}>
-            <Icon name="panel" size={16} /><span>할 일</span>
+        {!panelVisible && (
+          <button type="button" className="ghost small panel-open" aria-label={listLayout ? '모아 둔 일 열기' : '할 일 열기'} onClick={() => setPref(listLayout ? {listPanelOpen: true} : {panelOpen: true})}>
+            <Icon name="panel" size={16} /><span>{listLayout ? '모아 둔 일' : '할 일'}</span>
           </button>
         )}
       </div>
@@ -947,8 +962,8 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
             <div className="swipe-hint swipe-prev" aria-hidden="true"><Icon name="left" size={16} /><span /></div>
             <div className="swipe-hint swipe-next" aria-hidden="true"><span /><Icon name="right" size={16} /></div>
             <div className="cal-pane" ref={paneRef} data-swipe-pane="">
-            {listLayout && <TaskListView date={taskDate} items={calendarItems} palette={prefs.palette} labels={prefs.categoryLabels} ready={ready}
-              onDate={jumpTo} onOpen={x => openEditor(x)} onToggle={toggleDone} onAsk={openChat}
+            {listLayout && <TaskListView date={taskDate} items={calendarItems} palette={prefs.palette} labels={prefs.categoryLabels} ready={ready && !busy} drag={drag} onMove={moveList}
+              onDate={jumpTo} onOpen={x => openEditor(x)} onToggle={toggleDone}
               onCapture={async (text, date) => {
                 if (!date) return await addNotes('', [text.trim()]) ? '' : '저장하지 못했어요.';
                 const {item, warnings} = parse(text.trim(), date, prefs.categoryLabels);
@@ -999,15 +1014,16 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
           </section>
           {panelVisible && !narrow && <PanelDivider width={prefs.panelWidth} onChange={panelWidth => setPref({panelWidth})} />}
           {panelVisible && (
-            <TaskPanel date={taskDate} onDate={selectTaskDate} onNewTask={() => openEditor(blank(taskDate), true)} review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={prefs.panelView} category={prefs.panelCategory} busy={busy} drag={drag}
-              onView={panelView => { pending.dismiss(); setNudge(null); setPref({panelView, panelCategory: ''}); }} onCategory={panelCategory => setPref({panelCategory})} onManageCategories={() => setCategoriesOpen(true)} onClose={() => setPref({panelOpen: false})}
+            <TaskPanel collectionOnly={listLayout} onMoveToDay={x => void moveList(x, {date: taskDate})} date={taskDate} onDate={selectTaskDate} onNewTask={() => openEditor(blank(taskDate), true)} review={review} categoryLabels={prefs.categoryLabels} items={items} palette={prefs.palette} view={listLayout ? 'backlog' : prefs.panelView} category={listLayout ? '' : prefs.panelCategory} busy={busy} drag={drag}
+              onView={panelView => { if (listLayout) return; pending.dismiss(); setNudge(null); setPref({panelView, panelCategory: ''}); }} onCategory={panelCategory => setPref({panelCategory})} onManageCategories={() => setCategoriesOpen(true)} onClose={() => setPref(listLayout ? {listPanelOpen: false} : {panelOpen: false})}
               onOpen={x => openEditor(x)} onToggleDone={toggleDone} profile={profile} onAdd={lines => addNotes('', lines)} onOrganize={organizePanel} onDelete={x => void deleteItem(x)} />
           )}
         </>}
-        {section === 'chat' && <div className="chat-workspace">
+        {section === 'chat' && <div className={'chat-workspace' + (scheduleOpen ? ' is-planning' : '')}>
+          <nav className="mobile-chat-tabs" aria-label="비서 화면"><button type="button" aria-pressed={!scheduleOpen} onClick={() => setScheduleOpen(false)}>대화</button><button type="button" aria-pressed={scheduleOpen} onClick={() => setScheduleOpen(true)}>계획</button></nav>
           <ChatPlanner review={review} hidden={!scheduleOpen} date={chatDate} onDate={setChatDate} items={items} palette={prefs.palette} drag={drag}
             onOpen={x => openEditor(x)} onToggle={toggleDone} view={planView} onView={setPlanView} focusSignal={planFocus}
-            onCapture={capturePlan} onBring={bringToPlan} onAsk={() => { setChatRequest({text: `${chatDate}의 할 일과 미완료 일을 함께 살펴보고, 이미 정해진 일정과 마감 날짜를 지키면서 ${planView === 'week' ? '이번 주' : '이날'} 계획을 정리해 줘.`, n: Date.now()}); setChatFocus(n => n + 1); }}
+            onCapture={capturePlan} onBring={bringToPlan} onAsk={() => { if (window.innerWidth < 760) setScheduleOpen(false); setChatRequest({text: `${chatDate}의 할 일과 미완료 일을 함께 살펴보고, 이미 정해진 일정과 마감 날짜를 지키면서 ${planView === 'week' ? '이번 주' : '이날'} 계획을 정리해 줘.`, n: Date.now()}); setChatFocus(n => n + 1); }}
             onCalendar={() => { chooseSection('calendar'); openDay(chatDate); }}>
             <Timeline dates={chatDates} buffer={0} items={chatItems} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
               scale={scale} fold={fold} drag={drag} ready={ready} busy={busy} selection={editing?.selection} highlightIds={chatChanged}

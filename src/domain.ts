@@ -14,6 +14,8 @@ export type Item = {
   done: boolean;
   source: string;
   updatedAt: string;
+  /** User-defined order within a day's list, independent of timetable time. */
+  listOrder?: number;
   category?: string;
   color?: string;
   google?: {id: string; etag: string; account: string; readOnly?: boolean};
@@ -273,6 +275,7 @@ export function validate(items: unknown): asserts items is Item[] {
   if (items.length > 10000) throw Error('플롭에 저장할 수 있는 일정은 최대 10,000건이에요.');
   const ids = new Set();
   for (const x of items) {
+    if (x?.listOrder !== undefined && (!Number.isSafeInteger(x.listOrder) || x.listOrder < 0)) throw Error('할 일 순서를 확인해 주세요.');
     if (x?.google !== undefined && (!x.google || typeof x.google.id !== 'string' || !x.google.id ||
       typeof x.google.account !== 'string' || !x.google.account || typeof x.google.etag !== 'string'
       || (x.google.readOnly !== undefined && typeof x.google.readOnly !== 'boolean'))) throw Error('Google 일정 정보를 확인해 주세요.');

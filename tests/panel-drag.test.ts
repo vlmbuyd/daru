@@ -64,6 +64,11 @@ test('resizing keeps the requested view and a panel drag commits only its final 
     assert.equal(mode().value, '5day');
     changeWidth(760);
     assert.equal(col().length, 5);
+    fireEvent.click(ui.getByRole('button', {name: '목록'}));
+    width = 360;
+    fireEvent.click(ui.getByRole('button', {name: '시간표'}));
+    assert.equal(col().length, 1);
+    changeWidth(760);
     fireEvent.change(mode(), {target: {value: 'week'}});
     assert.equal(col()[0].dataset.colDate, mondayOf(date));
     changeWidth(490);

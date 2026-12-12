@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {blank,addDays,today,type Item} from '../src/domain';
+import {PREFS_KEY} from '../src/prefs';
+test('list dragging commits once on drop, supports undo, date transfers, inbox and cancellation',async()=>{
+ const dom=new JSDOM('<!doctype html><body/>',{url:'https://list-drag.invalid',pretendToBeVisual:true});const {window}=dom;
+ Object.assign(globalThis,{window,document:window.document,HTMLElement:window.HTMLElement,Event:window.Event,StorageEvent:window.StorageEvent,localStorage:window.localStorage,requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame});
+ window.HTMLElement.prototype.scrollIntoView=()=>{};
+ Object.defineProperty(window,'innerWidth',{value:1366});
+ const React=await import('react');const {render,fireEvent,waitFor,cleanup}=await import('@testing-library/react');const {App}=await import('../src/App');
+ const date=today(),nextDay=addDays(date,1),key='daru.preview.records.v1';
+ const a={...blank(date),title:'첫 번째',time:'10:00'},b={...blank(date),title:'두 번째'},done={...blank(date),title:'끝낸 일',done:true},memo={...blank(''),title:'떠오른 생각',kind:'note' as const},late={...blank(addDays(date,-3)),title:'지난 일'};
+ localStorage.setItem(key,JSON.stringify([a,b,done,memo,late]));localStorage.setItem(PREFS_KEY,JSON.stringify({taskLayout:'list',listPanelOpen:true,morning:{enabled:false},sound:false}));
+ const ui=render(React.createElement(App));
+ const records=():Item[]=>JSON.parse(localStorage.getItem(key)!);
+ const item=(id:string)=>records().find(x=>x.id===id)!;
+ const rect=(el:Element|null,x:number,y:number,w:number,h:number)=>{assert.ok(el);Object.defineProperty(el,'getBoundingClientRect',{configurable:true,value:()=>({x,y,left:x,top:y,width:w,height:h,right:x+w,bottom:y+h,toJSON(){}})});};
+ const row=(id:string)=>ui.container.querySelector(`[data-list-item="${id}"]`)!;
+ const undo=()=>fireEvent.keyDown(document.body,{key:'z',code:'KeyZ',metaKey:true});
+ const begin=(el:Element)=>fireEvent.pointerDown(el,{button:0,clientX:300,clientY:330,pointerId:1});
+ const move=(x:number,y:number)=>fireEvent.pointerMove(globalThis.window,{clientX:x,clientY:y,pointerId:1});
+ const drop=(x:number,y:number)=>fireEvent.pointerUp(globalThis.window,{clientX:x,clientY:y,pointerId:1});
+ try{
+  await waitFor(()=>assert.ok(row(a.id)));await new Promise(r=>setTimeout(r,40));
+  assert.ok(ui.getByText('완료한 일'));assert.ok(ui.getByText('던져 둔 일'));assert.ok(ui.getByText('지난 미완료'));
+  assert.equal(ui.getAllByRole('tab').length,2);
+  rect(ui.container.querySelector('.task-list-scroll'),100,100,800,650);rect(ui.container.querySelector('.list-day-content'),100,200,800,500);rect(row(a.id),120,250,750,50);rect(row(b.id),120,310,750,50);
+  begin(row(b.id));move(300,240);assert.equal(item(b.id).listOrder,undefined);drop(300,240);
+  await waitFor(()=>assert.equal(item(b.id).listOrder,0));assert.equal(item(a.id).listOrder,1);assert.equal(item(a.id).time,'10:00');
+  undo();await waitFor(()=>assert.equal(item(b.id).listOrder,undefined));
+  begin(row(b.id));move(300,240);fireEvent.keyDown(globalThis.window,{key:'Escape'});drop(300,240);fireEvent.click(document.body);assert.equal(item(b.id).listOrder,undefined);
+  fireEvent.click(ui.getByRole('tab',{name:'주간 보드'}));
+  rect(ui.container.querySelector('.task-list-scroll'),100,100,800,650);
+  const target=ui.container.querySelector(`[data-list-date="${nextDay}"]`);rect(target,600,200,200,300);
+  begin(row(a.id));move(650,300);drop(650,300);await waitFor(()=>assert.equal(item(a.id).date,nextDay));assert.equal(item(a.id).time,'10:00');
+  const pool=ui.container.querySelector('.pool-content');rect(ui.container.querySelector('.panel-list'),930,100,300,600);rect(pool,930,100,300,600);
+  begin(row(b.id));move(960,300);drop(960,300);await waitFor(()=>assert.equal(item(b.id).date,''));assert.equal(item(b.id).time,'');
+  const poolRow=ui.getByRole('button',{name:'떠오른 생각 수정'}).closest('li')!;
+  begin(poolRow);move(650,310);drop(650,310);await waitFor(()=>assert.equal(item(memo.id).date,nextDay));assert.equal(item(memo.id).kind,'task');
+  undo();await waitFor(()=>assert.equal(item(memo.id).date,''));assert.equal(item(memo.id).kind,'note');
+ }finally{cleanup();dom.window.close();}
+});

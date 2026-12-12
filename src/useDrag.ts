@@ -3,8 +3,9 @@ import {addDays, changeTime, minutes, shortDate, weekdayName, type DragMode, typ
 import {isDaily, routineIcon} from './daily';
 import {isDue} from './reminders';
 import {DAY, NEXT_MORNING, snap, type Scale} from './timeline';
+import type {ListDrop} from './listOrder';
 
-export type DragSource = 'timeline' | 'panel' | 'allday';
+export type DragSource = 'timeline' | 'panel' | 'allday' | 'list';
 
 /** What the screen should draw while a card is held. */
 export type DragView = {overPanel?: boolean; returning?: boolean; returnable?: boolean; moving: boolean; id: string; source: DragSource; item: Item | null; x: number; y: number};
@@ -29,6 +30,7 @@ type Session = {
   trash?: boolean;
   overPanel?: boolean;
   returning?: boolean;
+  listDrop?: ListDrop;
 };
 
 type Options = {
@@ -38,7 +40,23 @@ type Options = {
   onReturn: (item: Item) => void;
   /** A panel row dropped on the discard strip at the panel's right edge. */
   onTrash?: (item: Item) => void;
+  onListDrop?: (item: Item, target: ListDrop) => void;
 };
+
+function listAt(x: number, y: number, item: Item) {
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-list-date]')).reverse()) {
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+    const clip = el.closest('[data-list-scroll]')?.getBoundingClientRect();
+    if (clip && (y < clip.top || y >= clip.bottom || x < clip.left || x >= clip.right)) continue;
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('[data-list-item]')).filter(row => row.dataset.listItem !== item.id && row.dataset.done === String(item.done) && !row.closest('details:not([open])'));
+    const before = rows.find(row => {const r = row.getBoundingClientRect();return r.height > 0 && y < r.top + r.height / 2;});
+    const last = rows.filter(row => row.getBoundingClientRect().height > 0).at(-1);
+    const line = before ? before.getBoundingClientRect().top : last ? last.getBoundingClientRect().bottom + 3 : y;
+    return {el, drop: {date: el.dataset.listDate!, beforeId: before?.dataset.listItem}, line: Math.max(3, Math.min(rect.height - 3, line - rect.top))};
+  }
+  return null;
+}
 
 function trashAt(x: number, y: number) {
   const el = document.querySelector<HTMLElement>('[data-trash]');
@@ -98,11 +116,11 @@ export function useDrag(options: Options) {
     const y = Math.max(6, Math.min(window.innerHeight - card.offsetHeight - 6, s.lastY + 9));
     card.style.transform = `translate3d(${x}px,${y}px,0)`;
     const hit = s.preview;
-    const label = s.trash ? '놓으면 버려져요' : s.returning ? '시간 미정으로' : hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
+    const label = s.trash ? '놓으면 버려져요' : s.listDrop ? s.listDrop.date ? `${shortDate(s.listDrop.date)}에 놓기` : isDue(s.item) || s.item.kind === 'event' || s.item.done ? '날짜를 유지해야 하는 일정이에요' : '날짜 없이 모아 두기' : s.returning ? '시간 미정으로' : hit ? `${shortDate(hit.date)} (${weekdayName(hit.date)}) ${target.current?.dataset.lane === 'due' ? '마감' : hit.time || '할 일'}` : '';
     if (card.lastElementChild && card.lastElementChild.textContent !== label) card.lastElementChild.textContent = label;
   }
   useLayoutEffect(() => {
-    if ((view?.source === 'panel' || view?.overPanel) && session.current) follow(session.current);
+    if ((view?.source === 'panel' || view?.source === 'list' || view?.overPanel) && session.current) follow(session.current);
   }, [view]);
   useEffect(() => () => cancelSession.current?.(), []);
 
@@ -119,6 +137,19 @@ export function useDrag(options: Options) {
 
   function locate(x: number, y: number) {
     const s = session.current!;
+    s.listDrop = undefined;
+    if (s.mode === 'move' && opts.current.onListDrop) {
+      const trash = !s.item.google?.readOnly && trashAt(x, y);
+      const hit = !trash && listAt(x, y, s.item);
+      if (hit || s.source === 'list') {
+        s.trash = !!trash; s.overPanel = false; s.returning = false; s.preview = null;
+        document.querySelector('[data-trash]')?.toggleAttribute('data-armed', s.trash);
+        if (hit) s.listDrop = hit.drop;
+        highlight(hit ? hit.el : null, hit ? hit.line : undefined);
+        follow(s);
+        return;
+      }
+    }
     const {scale} = opts.current;
     let preview: Item | null = null;
     let overPanel = false;
@@ -180,10 +211,13 @@ export function useDrag(options: Options) {
   function autoScroll() {
     const s = session.current;
     if (!s?.started) return;
-    const area = document.querySelector<HTMLElement>('[data-timeline-scroll]');
+    const listArea = Array.from(document.querySelectorAll<HTMLElement>('[data-list-scroll]')).find(el => {
+      const r = el.getBoundingClientRect();return s.lastX >= r.left && s.lastX < r.right && s.lastY >= r.top - 20 && s.lastY <= r.bottom + 20;
+    });
+    const area = listArea ?? document.querySelector<HTMLElement>('[data-timeline-scroll]');
     if (!area) return;
     const r = area.getBoundingClientRect();
-    if (s.source === 'panel' && (!target.current || target.current.dataset.lane || s.lastX < r.left || s.lastX >= r.right)) return;
+    if (!listArea && s.source === 'panel' && (!target.current || target.current.dataset.lane || s.lastX < r.left || s.lastX >= r.right)) return;
     const edge = 40;
     let delta = 0;
     if (s.lastY < r.top + edge && s.lastY > r.top - 80) delta = -Math.ceil((r.top + edge - s.lastY) / 4);
@@ -198,7 +232,7 @@ export function useDrag(options: Options) {
 
   function start(s: Session) {
     s.started = true;
-    if (s.source === 'panel') setView({moving: s.mode === 'move' && !s.item.google?.readOnly, id: s.item.id, source: s.source, item: null, x: s.lastX, y: s.lastY});
+    if (s.source === 'panel' || s.source === 'list') setView({moving: s.mode === 'move' && !s.item.google?.readOnly, id: s.item.id, source: s.source, item: null, x: s.lastX, y: s.lastY});
     s.scroller = window.setInterval(autoScroll, 30);
     locate(s.lastX, s.lastY);
   }
@@ -226,6 +260,7 @@ export function useDrag(options: Options) {
       opts.current.onTrash?.(s.item);
       return;
     }
+    if (commit && s.listDrop) { opts.current.onListDrop?.(s.item, s.listDrop); return; }
     if (commit && s.source !== 'panel' && s.overPanel) {
       if (s.returning) opts.current.onReturn(s.item);
       return;

@@ -35,6 +35,7 @@ export type Prefs = {
   nextMorningOpen: boolean;
   miniOpen: boolean;
   panelOpen: boolean;
+  listPanelOpen: boolean;
   panelWidth?: number;
   panelView: PanelView;
   /** A stable category key, or '' for all. */
@@ -57,7 +58,7 @@ export function defaultPrefs(): Prefs {
   return {
     taskLayout: 'time', categoryLayoutVersion: 1, railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
-    panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...groupPalette}, categoryLabels: {...groupLabels}, categoryIcons: {...groupIcons}, paletteVersion: 2,
+    panelOpen: wide, listPanelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...groupPalette}, categoryLabels: {...groupLabels}, categoryIcons: {...groupIcons}, paletteVersion: 2,
   };
 }
 
@@ -90,6 +91,7 @@ export function loadPrefs(): Prefs {
     if (typeof saved.nextMorningOpen === 'boolean') next.nextMorningOpen = saved.nextMorningOpen;
     if (typeof saved.miniOpen === 'boolean') next.miniOpen = saved.miniOpen;
     if (typeof saved.panelOpen === 'boolean' && base.panelOpen) next.panelOpen = saved.panelOpen;
+    if (typeof saved.listPanelOpen === 'boolean' && base.listPanelOpen) next.listPanelOpen = saved.listPanelOpen;
     if (Number.isInteger(saved.panelWidth) && saved.panelWidth >= 236) next.panelWidth = saved.panelWidth;
     if (PANEL_VIEWS.includes(saved.panelView)) next.panelView = saved.panelView;
     else if (saved.panelView === 'notes') next.panelView = 'backlog';

@@ -9,6 +9,7 @@ const TodayWindow=lazy(()=>import('./components/Popups').then(m=>({default:m.Tod
 import './app.css';
 import './taskPanel.css';
 import './taskList.css';
+import './accordion.css';
 import './editor.css';
 import './birthdays.css';
 import './month.css';
@@ -21,6 +22,7 @@ import './schedulePickers.css';
 import './shortcuts.css';
 import './googleCalendar.css';
 import './remote.css';
+import './responsive.css';
 
 // The same bundle serves the main window and the two small windows the global shortcuts open.
 const kind = window.daru ? location.hash.slice(1) : '';

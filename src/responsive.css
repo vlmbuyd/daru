@@ -1,0 +1,99 @@
+/* Size to the available pane, including resized sidebars and browser zoom. */
+.workspace > *, .cal-tools, .chat-plan-date, .setting-row > *, .rv-sections > *, .editor {min-width:0}
+.cal-head {flex-wrap:wrap}
+.cal-tools {flex-wrap:wrap}
+.settings,.stats,.routines {overflow-wrap:anywhere;scrollbar-gutter:stable}
+.settings > *, .stats > * {min-width:0}
+.pattern {grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.mobile-chat-tabs {display:none}
+.rail {overflow-y:auto;overscroll-behavior:contain}
+.panel-list,.task-list-scroll,.agent-log {overscroll-behavior:contain}
+@media (max-width:1023px) {
+  .app.with-panel .workspace {grid-template-columns:minmax(0,1fr);gap:0}
+  .app.with-panel .panel {position:fixed;top:12px;right:12px;bottom:72px;width:min(340px,calc(100vw - var(--rail) - 24px));z-index:45;background:var(--glass-strong);box-shadow:var(--shadow);backdrop-filter:blur(28px)}
+  .collection-panel .pool-add {opacity:1}
+}
+@media (min-width:1024px) and (max-width:1279px) {
+  .cal-head {padding-inline:12px}
+  .cal-tools {gap:4px}
+  .cal-tools .plan-open {font-size:12px}
+}
+@media (max-width:759px) {
+  .workspace .chat-workspace {display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+  .mobile-chat-tabs {display:flex;justify-content:center;gap:4px;flex:none;padding:4px}
+  .mobile-chat-tabs button {border:1px solid transparent;border-radius:999px;background:none;color:var(--muted);min-width:80px;padding:9px 18px}
+  .mobile-chat-tabs button[aria-pressed=true] {background:var(--surface-3);border-color:var(--line);color:var(--text)}
+  .chat-workspace > .chat-plan,.chat-workspace > .agent-page {flex:1;min-width:0;min-height:0;width:100%}
+  .chat-workspace.is-planning > .agent-page {display:none}
+  .chat-workspace:not(.is-planning) > .chat-plan {display:none}
+  .chat-plan-timeline {min-height:120px}
+  .chat-task-tray {flex-basis:200px;min-height:100px}
+  .chat-plan-date {font-size:12px;flex-wrap:wrap}
+  .chat-plan-head {gap:5px}
+  .chat-plan.is-week .tl-head,.chat-plan.is-week .tl-scroll {min-width:0}
+  .cal-title {line-height:1.5}
+  .cal-tools {width:100%;justify-content:flex-end}
+  .calendar.is-list .cal-tools {justify-content:space-between}
+  .agent.agent-panel {left:auto;right:8px;width:calc(100vw - var(--rail) - 16px);max-height:calc(100dvh - 80px);bottom:64px;min-width:0}
+  .agent .agent-log {padding:14px 12px}
+  .agent-page .agent-form {width:calc(100% - 20px)}
+  .agent-page .chat-hints {width:calc(100% - 24px);flex-wrap:wrap;gap:6px}
+  .settings .setting-row {flex-wrap:wrap;gap:10px}
+  .settings .row {flex-wrap:wrap}
+  .settings-tabs {flex-wrap:wrap}
+  .shortcut {grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+  .shortcut > :last-child {grid-column:2}
+  .category-inputs {flex-wrap:wrap}
+  .category-preview {max-width:100%}
+  .category-bulk-list input:not([type]) {min-width:80px}
+  .editor {max-height:calc(100dvh - 24px);overflow-y:auto;padding:18px 14px}
+  .editor .ed-scope,.editor .ed-daily-times,.editor footer {flex-wrap:wrap}
+  .stats .stats-controls {gap:8px}
+  .rv-overview,.rv-sections > section {padding:16px 12px}
+  .rv-highlights li {flex-wrap:wrap}
+  .rv-highlights .rv-when {margin-left:16px}
+  .period-nav {flex-wrap:wrap}
+}
+@media (max-width:420px) {
+  .cal-head {padding:8px}
+  .cal-title {font-size:14px}
+  .cal-tools {gap:3px}
+  .cal-tools .ghost {padding-inline:7px;font-size:12px}
+  .list-topbar {padding:8px 8px 14px}
+  .list-tabs button {min-width:90px;padding-inline:12px}
+  .task-page-inner,.task-page.is-week-board .task-page-inner {padding-inline:8px}
+  .list-week button {height:72px;gap:5px}
+  .list-week strong {font-size:18px}
+  .list-capture {padding:10px;gap:7px}
+  .list-capture input {font-size:13px}
+  .list-task-title small {font-size:10px}
+  .stats,.settings {padding-inline:10px}
+  .stats .stats-controls .seg-group button {padding-inline:8px}
+  .settings .key-capture {min-width:110px}
+}
+@media (max-height:600px) and (max-width:759px) {
+  .chat-task-tray {flex-basis:120px;min-height:90px}
+  .chat-plan-timeline {min-height:80px}
+  .mobile-chat-tabs button {padding-block:5px}
+  .list-week button {height:65px;padding-block:5px}
+  .list-topbar {padding-bottom:8px}
+}
+@media (pointer:coarse) {
+  .list-tabs button,.calendar-layout button,.list-grip,.pool-add,.panel-head .icon-button {min-height:40px}
+  .list-grip {touch-action:none;min-width:30px}
+  input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea {font-size:16px!important}
+}
+/* Keep the capture action clear of the floating assistant, including trial mode. */
+@media (min-width:1024px) {.app.with-panel .collection-panel .capture{margin-right:62px}}
+@media (max-width:759px) {.cal-title{flex:1 1 auto}.cal-nav{margin-left:auto}}
+#root:has(.plop-demo-bar) .app {height:calc(100dvh - 42px)}
+.plop-demo-bar {white-space:nowrap;max-width:calc(100vw - 32px);gap:10px;padding:6px 12px;bottom:6px}
+.plop-demo-bar button {white-space:nowrap}
+#root:has(.plop-demo-bar) .agent-launcher {bottom:50px}
+#root:has(.plop-demo-bar) .agent-panel {bottom:50px}
+#root:has(.plop-demo-bar) .panel {bottom:104px}
+@media (min-width:1024px) {#root:has(.plop-demo-bar) .panel{bottom:auto}}
+@container planner (max-width:600px) {
+  .chat-plan.is-week .chat-plan-timeline {overflow-x:auto;overscroll-behavior-x:contain}
+  .chat-plan.is-week .timeline {min-width:620px}
+}

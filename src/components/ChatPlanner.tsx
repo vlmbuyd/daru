@@ -1,3 +1,4 @@
+import {Accordion} from './Accordion';
 import {PlopRipple, usePlopRipple} from './PlopRipple';
 import React, {useEffect, useRef, useState} from 'react';
 import {addDays, longDate, today, type Item, type CategoryColors} from '../domain';
@@ -36,7 +37,6 @@ export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,d
     <button type="button" onPointerDown={e=>drag.begin(e,x,'move','panel')} onClick={()=>onOpen(x)}>{x.title}</button>
     {isDue(x)&&<small>마감</small>}
   </li>);
-  const disclosure=(title:string,count:number)=><><Icon name="right" size={13}/><span>{title}</span><small>{count}</small></>;
   return <section className={'chat-plan is-'+view} aria-label="함께 보는 시간표" hidden={hidden}>
     <header className="chat-plan-head">
       <div className="chat-plan-date"><button className="icon-button" type="button" aria-label={view==='week'?'이전 주 시간표':'전날 시간표'} onClick={()=>onDate(addDays(date,view==='week'?-7:-1))}><Icon name="left" size={15}/></button>
@@ -58,14 +58,14 @@ export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,d
           <p className="chat-drop-hint" role="status">{drag.view?.returning?'놓으면 시간 미정으로 바뀌어요':hint||'시간표로 끌어 놓아 배치해 보세요.'}</p>
           <ul>{rows(open)}</ul>
           {!open.length&&<p className="chat-tray-empty">생각나는 일을 던져 두세요.</p>}
-          <details className="plan-disclosure"><summary>{disclosure('미뤄 둔 일과 메모',pool.length)}</summary>
+          <Accordion className="plan-disclosure" title="미뤄 둔 일과 메모" count={pool.length}>
             <input type="search" aria-label="미뤄 둔 일 검색" placeholder="제목으로 찾기" value={query} onChange={e=>setQuery(e.target.value)}/>
             <ul className="chat-plan-pool">{pool.map(x=><li key={x.id}><div><span>{x.title}</span><small>{x.date||'날짜 미정'}</small></div>
               <button type="button" className="icon-button" aria-label={x.title+' 이날 할 일에 추가'} disabled={working} onClick={async()=>{if(saving.current)return;saving.current=true;setWorking(true);try{if(!await onBring(x))setHint('일정이 변경됐어요. 다시 확인해 주세요.');}finally{saving.current=false;setWorking(false);}}}><Icon name="plus" size={16}/></button></li>)}</ul>
             {!pool.length&&<p>가져올 일이 없어요.</p>}
-          </details>
-          {!!review.rows.length&&<details className="plan-disclosure chat-review"><summary>{disclosure('마치셨나요?',review.rows.length)}</summary><PendingReview {...review}/></details>}
-          {!!done.length&&<details className="plan-disclosure"><summary>{disclosure('완료한 일',done.length)}</summary><ul>{rows(done)}</ul></details>}
+          </Accordion>
+          {!!review.rows.length&&<Accordion className="plan-disclosure chat-review" title="마치셨나요?" count={review.rows.length}><PendingReview {...review}/></Accordion>}
+          {!!done.length&&<Accordion className="plan-disclosure" title="완료한 일" count={done.length}><ul>{rows(done)}</ul></Accordion>}
         </div>
         <button type="button" className="chat-plan-ask" onClick={onAsk}><Icon name="spark" size={16}/>비서와 계획 정리하기</button>
       </section>
