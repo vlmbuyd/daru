@@ -1,0 +1,42 @@
+.calendar.is-list .cal-pane {height:100%;overflow:hidden}
+.calendar.is-list .cal-head {flex-wrap:wrap}
+.calendar-layout {display:flex;border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.calendar-layout button {border:0;background:none;color:var(--muted);padding:6px 12px;border-radius:9px;font-size:12px;white-space:nowrap}
+.calendar-layout button[aria-pressed=true] {background:var(--surface-3);color:var(--text)}
+.task-page {height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.task-page-inner {max-width:820px;margin:0 auto;padding:12px 38px 64px}
+.list-week {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:28px}
+.list-week button {display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 4px 7px;border:1px solid transparent;border-radius:16px;background:transparent;color:var(--muted)}
+.list-week button span {font-size:11px}.list-week strong {font-size:20px;font-weight:550}.list-week i {width:4px;height:4px;border-radius:50%;background:transparent}.list-week i.has-items{background:var(--now);opacity:.6}
+.list-week button[aria-pressed=true] {background:#86dfc810;border-color:#86dfc832;color:var(--text)}
+.list-week .is-today strong{color:var(--now)}
+.list-scope{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:30px}
+.list-scope button {background:none;border:0;border-radius:0;padding:0 0 13px;color:var(--muted);font-size:13px;border-bottom:2px solid transparent}
+.list-scope button[aria-pressed=true]{color:var(--now);border-bottom-color:var(--now)}
+.list-intro h2{font-size:23px;letter-spacing:-.6px;font-weight:600;margin:0 0 9px}.list-intro p{font-size:13px;color:var(--muted);margin:0 0 24px}
+.list-capture{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#86dfc806;border:1px solid #86dfc837;border-radius:16px;min-height:56px}
+.list-capture input{width:100%;min-width:0;padding:0;background:none;border:0;outline:none;font-size:14px;color:var(--text)}
+.list-capture:focus-within{border-color:#86dfc884;box-shadow:0 0 0 3px #86dfc809}
+.plop-drop{position:relative;overflow:hidden;isolation:isolate}.plop-drop>*:not(.plop-ripple){position:relative;z-index:1}
+.plop-drop-dot{width:7px;height:7px;border-radius:50%;background:var(--now);flex:none;opacity:.8}
+.plop-ripple{position:absolute;inset:0;pointer-events:none;z-index:0}
+.plop-ripple i{position:absolute;left:25px;top:50%;width:12px;height:12px;border:1px solid #86dfc890;border-radius:50%;animation:plop-concentric 950ms ease-out both;box-shadow:0 0 8px #86dfc818}
+.plop-ripple i:nth-child(2){animation-delay:100ms}.plop-ripple i:nth-child(3){animation-delay:200ms}
+@keyframes plop-concentric{0%{transform:translate(-50%,-50%) scale(.5);opacity:.8}100%{transform:translate(-50%,-50%) scale(26);opacity:0}}
+.list-feedback{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:14px;font-size:11px;color:var(--muted)}.list-feedback .link{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.list-group{margin-bottom:28px}.list-group h3{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;margin:0 0 10px}.list-group h3 i{width:6px;height:6px;border-radius:50%}.list-group small,.list-fold summary small{color:var(--faint);font-weight:400;font-size:11px}
+.task-page ul{list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.list-task{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-bg) 24%,transparent);border:1px solid transparent;min-height:49px}
+.list-task:hover{border-color:var(--line);background:color-mix(in srgb,var(--c-bg) 40%,transparent)}
+.list-task input[type=checkbox]{width:17px;height:17px;flex:none;border-color:color-mix(in srgb,var(--c-bd) 65%,transparent)}
+.list-task-title{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;text-align:left;background:none;border:0;padding:2px 0;color:var(--text);font-size:14px;line-height:1.5}
+.list-task-title>span{overflow-wrap:anywhere}.list-task-title small{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}.list-task-title small:empty{display:none}
+.list-task .list-task-edit{opacity:0;color:var(--faint)}.list-task:hover .list-task-edit,.list-task:focus-within .list-task-edit{opacity:1}
+.list-task.is-done{background:color-mix(in srgb,var(--c-bg) 10%,transparent)}.list-task.is-done .list-task-title{color:color-mix(in srgb,var(--c-fg) 45%,var(--muted));text-decoration:none}
+.list-empty{padding:32px 12px;text-align:center;color:var(--muted);font-size:13px}
+.list-fold{border-top:1px solid var(--line);padding:15px 0}.list-fold summary{cursor:pointer;font-size:12px;color:var(--muted);margin-bottom:8px}.list-fold ul{padding-top:5px}
+.dictation-bar{flex-wrap:wrap}.dictation-bar>span:not(.dictation-wave){flex:1;min-width:140px}.dictation-bar .link{white-space:nowrap;font-size:11px}
+@media(max-width:600px){.task-page-inner{padding:4px 16px 40px}.list-week{gap:3px}.list-intro h2{font-size:20px}.list-scope{gap:14px}.list-feedback{align-items:flex-start;padding-top:10px}.calendar.is-list .cal-tools{width:100%;justify-content:space-between}.list-task .list-task-edit{opacity:1}.list-capture{gap:8px;padding:12px}.calendar-layout button{padding:6px 9px}}
+@media(prefers-reduced-motion:reduce){.plop-ripple i{animation:none;display:none}}
+
+.flag.flag-high {padding:0;border:0;background:none;color:var(--warn-text);display:inline-flex;vertical-align:middle}

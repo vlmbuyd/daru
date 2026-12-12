@@ -1,3 +1,4 @@
+import {PlopRipple, usePlopRipple} from './PlopRipple';
 import {useImeEnter} from '../useImeEnter';
 import React, {useRef, useState} from 'react';
 import {colorOf, longDate, type CategoryColors, type Item} from '../domain';
@@ -9,7 +10,7 @@ type Props = {
   items: Item[];
   palette: CategoryColors;
   busy: boolean;
-  onAdd: (lines: string[]) => void;
+  onAdd: (lines: string[]) => Promise<boolean> | void;
   onToTask: (note: Item) => void;
   onRemove: (note: Item) => void;
   onOpen: (note: Item) => void;
@@ -24,16 +25,24 @@ type Props = {
 export function DayNotes({date, items, palette, busy, ...props}: Props) {
   const [text, setText] = useState('');
   const [fresh, setFresh] = useState<string[]>([]);
+  const [error, setError] = useState('');
   const enter = useImeEnter(() => add([text]));
   const notes = items.filter(x => x.kind === 'note' && x.date === date)
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 
-  function add(raw: string[]) {
+  const ripple = usePlopRipple();
+  const saving = useRef(false);
+  async function add(raw: string[]) {
     const lines = raw.flatMap(t => t.split('\n')).map(l => l.trim()).filter(Boolean);
-    if (!lines.length || busy) return;
-    props.onAdd(lines);
-    setFresh(lines);
-    setText('');
+    if (!lines.length || busy || saving.current) return;
+    saving.current = true;
+    setError('');
+    try {
+      if (await props.onAdd(lines) === false) { setError('저장하지 못했어요. 다시 시도해 주세요.'); return; }
+      setFresh(lines); ripple.play();
+      setText(current => current === text ? '' : current);
+    } catch { setError('저장하지 못했어요. 다시 시도해 주세요.'); }
+    finally { saving.current = false; }
   }
 
   return (
@@ -42,9 +51,9 @@ export function DayNotes({date, items, palette, busy, ...props}: Props) {
         <h2>하루 메모</h2>
         <p className="muted">{longDate(date)}</p>
       </header>
-      <label className="dn-input">
+      <label className="dn-input plop-drop"><PlopRipple signal={ripple.signal}/>
         <Icon name="plus" size={15} />
-        <input aria-label="하루 메모 입력" value={text} placeholder="생각나는 대로 적고 Enter" autoComplete="off"
+        <input aria-label="하루 메모 입력" value={text} placeholder="생각나는 일을 툭 던져두세요" autoComplete="off"
           onCompositionStart={enter.onCompositionStart} onCompositionEnd={enter.onCompositionEnd}
           onChange={e => setText(e.target.value)} onKeyDown={enter.onKeyDown}
           onPaste={e => {
@@ -54,6 +63,7 @@ export function DayNotes({date, items, palette, busy, ...props}: Props) {
             add([text + pasted]);
           }} />
       </label>
+      {error && <p role="alert">{error}</p>}
       <ul className="notes">
         {notes.map(n => (
           <li key={n.id} className={`note${fresh.includes(n.title) ? ' is-fresh' : ''}`}>

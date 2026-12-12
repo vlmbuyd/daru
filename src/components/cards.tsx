@@ -29,7 +29,7 @@ export function CategoryTag({item, labels}: {item: Item; labels: CategoryLabels}
 }
 
 export function PriorityFlag({item}: {item: Item}) {
-  return item.priority === '높음' ? <span className="flag flag-high" title="중요한 일">중요</span> : null;
+  return item.priority === '높음' ? <span className="flag flag-high" role="img" aria-label="중요" title="중요한 일"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke="currentColor"/><path d="M8 4.5v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/><circle cx="8" cy="11" r=".8" fill="currentColor"/></svg></span> : null;
 }
 
 /** Importance and deadline are shown apart from the category color. */

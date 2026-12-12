@@ -49,7 +49,7 @@ test('the row above the hours keeps deadlines and important things; plain untime
     assert.equal(ui.container.querySelectorAll('.tl-lane').length, 1);
     assert.equal(ui.container.querySelector('.tl-lane.is-task'), null);
     assert.equal(cell().querySelectorAll('.tl-lane-card').length, 1);
-    fireEvent.click(ui.getByLabelText(`${shortDate(date)} 이벤트·마감 2개 더 보기`));
+    fireEvent.click(ui.getByLabelText(`${shortDate(date)} 일정 2개 더 보기`));
     assert.equal(cell().querySelectorAll('.tl-lane-card').length, 3);
     assert.ok(within(cell()).getByLabelText('신청 마감 수정'));
     assert.ok(within(cell()).getByLabelText('비자 서류 챙기기 수정'));
@@ -68,16 +68,16 @@ test('the row above the hours keeps deadlines and important things; plain untime
     await save('신청서 마감');
     assert.equal(read(inferred).title, '신청서 마감');
 
-    fireEvent.click(ui.getByLabelText('이벤트·마감 목록 접기'));
+    fireEvent.click(ui.getByLabelText('일정 목록 접기'));
     assert.equal(cell().querySelectorAll('.tl-lane-card').length, 0);
-    fireEvent.click(ui.getByLabelText(`${shortDate(date)} 이벤트·마감 3개 펼치기`));
-    fireEvent.click(ui.getByLabelText(`${shortDate(tomorrow)} 이벤트·마감 12개 더 보기`));
+    fireEvent.click(ui.getByLabelText(`${shortDate(date)} 일정 3개 펼치기`));
+    fireEvent.click(ui.getByLabelText(`${shortDate(tomorrow)} 일정 12개 더 보기`));
     assert.equal(cell(tomorrow).querySelectorAll('.tl-lane-card').length, 13);
     assert.equal(lane().style.getPropertyValue('--lane-lines'), '5');
-    fireEvent.click(ui.getByLabelText(`${shortDate(tomorrow)} 이벤트·마감 줄이기`));
+    fireEvent.click(ui.getByLabelText(`${shortDate(tomorrow)} 일정 줄이기`));
     assert.equal(cell(tomorrow).querySelectorAll('.tl-lane-card').length, 1);
 
-    fireEvent.click(within(cell(later)).getByLabelText(`${shortDate(later)} 이벤트·마감 추가`));
+    fireEvent.click(within(cell(later)).getByLabelText(`${shortDate(later)} 일정 추가`));
     assert.equal(dialog().getByRole('button', {name: '마감'}).getAttribute('aria-pressed'), 'false');
     await save('접수');
     const created = records().find(x => x.title === '접수')!;

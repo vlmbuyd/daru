@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
+const {randomUUID} = require('node:crypto');
 
 function helperPath(app) {
   return app.isPackaged
@@ -19,6 +20,7 @@ function helperPath(app) {
  */
 function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helper = helperPath(app), platform = process.platform}) {
   let current = null;
+  let generation = 0, pendingStop = false, pendingSend = null;
   const workDir = path.join(app.getPath('temp'), 'daru-dictation');
 
   function status() {
@@ -29,9 +31,15 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
   /** Starts listening for one window; events go to `send`. */
   async function start(send, {polish = true} = {}) {
     if (!status().available) return {ok: false, message: status().reason};
+    const request = ++generation;
+    pendingSend = send;
+    pendingStop = false;
     if (current) stop(current, 'cancel');
+    current = null;
     await fsp.mkdir(workDir, {recursive: true, mode: 0o700});
-    const audio = path.join(workDir, `rec-${Date.now()}.wav`);
+    if (request !== generation) return {ok: false, message: '받아쓰기를 취소했어요.'};
+    pendingSend = null;
+    const audio = path.join(workDir, `rec-${randomUUID()}.wav`);
     const child = spawnHelper(helper, ['ko-KR', audio], {stdio: ['pipe', 'pipe', 'ignore']});
     const session = {child, send, audio, polish, done: false};
     current = session;
@@ -43,16 +51,15 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
     const end = async (text, file) => {
       if (finished) return;
       finished = true;
-      if (current === session) current = null;
       try {
-        if (file && text && session.polish && transcribe && (await canPolish?.())) {
+        if (!session.cancelled && file && text && session.polish && transcribe && (await canPolish?.()) && !session.cancelled && current === session) {
           send({type: 'polishing', by: 'ChatGPT'});
           const better = await transcribe(file).catch(() => '');
-          if (coversRecording(text, better)) send({type: 'polished', text: better.trim()});
+          if (!session.cancelled && current === session && coversRecording(text, better)) send({type: 'polished', text: better.trim()});
         }
       } finally {
         await fsp.rm(audio, {force: true}).catch(() => {});
-        send({type: 'end'});
+        if (current === session) { current = null; send({type: 'end'}); }
       }
     };
     child.stdout.on('data', chunk => {
@@ -64,7 +71,7 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
         if (!line) continue;
         let event;
         try { event = JSON.parse(line); } catch { continue; }
-        if (finished) continue;
+        if (finished || current !== session) continue;
         if (event.type === 'done') {
           const text = transcript.value() || event.text;
           if (!session.cancelled && text && !transcript.value()) send({type: 'final', text});
@@ -74,18 +81,20 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
         } else if (['ready', 'level', 'error'].includes(event.type)) send(event);
       }
     });
-    child.on('error', () => { send({type: 'error', message: '받아쓰기를 시작하지 못했어요.'}); void end(); });
+    child.on('error', () => { if (current === session && !session.cancelled) send({type: 'error', message: '받아쓰기를 시작하지 못했어요.'}); void end(); });
     child.on('close', code => {
       // Killed by macOS (for example a missing permission) without a word.
-      if (!finished && !session.cancelled && code !== 0) send({type: 'error', message: '받아쓰기가 멈췄어요. 시스템 설정 > 개인정보 보호 및 보안에서 플롭의 마이크와 음성 인식 권한을 확인해 주세요.'});
+      if (current === session && !finished && !session.cancelled && code !== 0) send({type: 'error', message: '받아쓰기가 멈췄어요. 시스템 설정 > 개인정보 보호 및 보안에서 플롭의 마이크와 음성 인식 권한을 확인해 주세요.'});
       void end();
     });
+    if (pendingStop) stop(session, 'stop');
     return {ok: true};
   }
 
   function stop(session = current, command = 'stop') {
-    if (!session || session.child.exitCode !== null) return;
+    if (!session) return;
     if (command === 'cancel') session.cancelled = true;
+    if (session.child.exitCode !== null) return;
     try { session.child.stdin.write(command + '\n'); } catch {}
     // A helper that does not answer is stopped for good.
     setTimeout(() => { if (session.child.exitCode === null) session.child.kill(); }, command === 'cancel' ? 1500 : 6000).unref?.();
@@ -94,10 +103,10 @@ function createDictation({app, transcribe, canPolish, spawnHelper = spawn, helpe
   return {
     status,
     start,
-    stop: () => stop(current, 'stop'),
-    cancel: () => stop(current, 'cancel'),
+    stop: () => { pendingStop = true; stop(current, 'stop'); },
+    cancel: () => { generation++; pendingSend = null; stop(current, 'cancel'); },
     /** Stops a session whose window went away. */
-    release(send) { if (current?.send === send) stop(current, 'cancel'); },
+    release(send) { if (current?.send === send || pendingSend === send) { generation++; pendingSend = null; stop(current, 'cancel'); } },
   };
 }
 

@@ -19,6 +19,7 @@ export function IconGlyph({icon, className = 'cat-icon'}: {icon: string; classNa
 
 export function CategoryIcon({item, categoryKey: key}: {item?: Item; categoryKey?: string}) {
   const {icons, palette} = useContext(CategoryIconsContext);
-  const icon = icons[key ?? categoryKey(item?.category, palette)];
+  if (item) return null; // Category colors identify tasks; icons stay in category controls.
+  const icon = icons[key ?? categoryKey(undefined, palette)];
   return icon ? <IconGlyph icon={icon} /> : null;
 }

@@ -24,6 +24,7 @@ function railOrder(value: unknown): RailPage[] {
 }
 
 export type Prefs = {
+  taskLayout: 'time' | 'list';
   categoryLayoutVersion: number;
   railOrder: RailPage[];
   morning: {enabled: boolean; mode: 'first' | 'time'; time: string};
@@ -54,7 +55,7 @@ export const HOUR_MAX = 160;
 export function defaultPrefs(): Prefs {
   const wide = typeof window === 'undefined' || (window.innerWidth || 1200) > 900;
   return {
-    categoryLayoutVersion: 1, railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
+    taskLayout: 'time', categoryLayoutVersion: 1, railOrder: [...DEFAULT_RAIL], morning: {enabled: true, mode: 'first', time: '08:00'},
     hourHeight: 52, foldStart: 0, foldEnd: 7, folded: false, nextMorningOpen: false, miniOpen: true,
     panelOpen: wide, panelView: 'today', panelCategory: '', sound: true, haptics: true, palette: {...groupPalette}, categoryLabels: {...groupLabels}, categoryIcons: {...groupIcons}, paletteVersion: 2,
   };
@@ -70,6 +71,7 @@ export function loadPrefs(): Prefs {
       next.palette = next.categoryLayoutVersion ? {} : {...categories};
       next.categoryLabels = {}; next.categoryIcons = {};
     }
+    next.taskLayout = saved.taskLayout === 'list' ? 'list' : 'time';
     next.railOrder = railOrder(saved.railOrder);
     const morning = saved.morning;
     if (morning && typeof morning === 'object') {

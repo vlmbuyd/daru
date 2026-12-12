@@ -9,15 +9,24 @@ function createTranscript() {
     if (!text?.trim() || (previous && sequence < previous.sequence)) return value();
     if (previous) {
       const old = previous.text;
+      // A final callback is terminal for this request. Noise can replay its result.
+      if (sequence === previous.sequence && previous.final) return value();
+      // Timestamp revisions alone are not new speech (for example after a sneeze).
+      if (sequence === previous.sequence && text === old) {
+        previous = {...previous, at, complete, final: type === 'final'};
+        return value();
+      }
       const start = segments[0]?.start;
       const last = previous.segments.at(-1);
-      const fresh = sequence !== previous.sequence || previous.final;
+      const fresh = sequence !== previous.sequence;
       if (fresh) {
         committed = value();
         prefix = '';
       } else if (prefix && text.startsWith(prefix) && text.includes(old)) {
         // A final result can expand back to include the entire request.
         prefix = '';
+      } else if (text.startsWith(old)) {
+        // Some recognizers shift timestamps while returning cumulative text.
       } else if (last && start >= last.end - 0.04 && start > previous.segments[0].start + 0.1) {
         prefix = [prefix, old].filter(Boolean).join(' ');
       } else if (!text.startsWith(old)) {

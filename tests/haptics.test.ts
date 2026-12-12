@@ -92,7 +92,7 @@ test('only saved completion, movement and resizing give feedback, never cancel, 
     fireEvent.click(rail.getByRole('button', {name:'설정'}));
     fireEvent.click(ui.getByRole('switch', {name:'트랙패드 햅틱'}));
     await waitFor(() => assert.equal(loadPrefs().haptics, false));
-    fireEvent.click(rail.getByRole('button', {name:'일정표'}));
+    fireEvent.click(rail.getByRole('button', {name:'내 할 일'}));
     done();
     await waitFor(() => assert.equal(records[0].done, true));
     await act(async () => {});

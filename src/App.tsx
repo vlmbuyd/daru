@@ -1,3 +1,4 @@
+import {TaskListView} from './components/TaskListView';
 import {workspaceStorage as localStorage} from './workspaceStorage';
 import {NAVIGATE_EVENT, VIEWS, type NavTarget} from './agentTools';
 import {applyReview, type Revision} from './taskReview';
@@ -82,6 +83,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   const [toast, setToast] = useState<Toast | null>(null);
   const [location, setLocation] = useState('');
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const listLayout = prefs.taskLayout === 'list';
   const [editing, setEditing] = useState<Editing | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => (window.innerWidth || 1200) < 760);
@@ -466,11 +468,12 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   const chatItems = useMemo(() => section === 'chat' && scheduleOpen
     ? dailyItems(items, profile, chatDates, day) : items,
     [items, profile, section, chatDates, day, scheduleOpen]);
-  const title = isTimeline(mode) ? datesTitle(dates) : rangeTitle(mode, anchor);
+  const title = listLayout ? datesTitle([taskDate]) : isTimeline(mode) ? datesTitle(dates) : rangeTitle(mode, anchor);
 
   // Month and year views keep their anchor on the 1st or any day; leaving the
   // current month or year lands on today rather than on that arbitrary day.
   function setMode(next: CalendarMode) {
+    setPref({taskLayout: 'time'});
     if (next === mode) return;
     const t = today();
     const current = (mode === 'month' && anchor.slice(0, 7) === t.slice(0, 7)) || (mode === 'year' && anchor.slice(0, 4) === t.slice(0, 4));
@@ -503,6 +506,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   const paneRef = useRef<HTMLDivElement>(null);
 
   function navigate(direction: number) {
+    if (listLayout) { jumpTo(addDays(taskDate, direction)); return; }
     // The timetable glides column by column, the same way a swipe settles.
     if (isTimeline(mode)) { swipe.animateBy(direction * dayCount); return; }
     const next = shiftAnchor(mode, anchor, direction);
@@ -513,6 +517,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   function goToday() {
     setTaskSelection(undefined);
     const t = today();
+    if (listLayout) { jumpTo(t); return; }
     if (isTimeline(mode)) {
       // Counted from where the timetable is heading, so 오늘 works mid-glide too.
       const start = fullWeek ? mondayOf : (d: string) => d;
@@ -534,7 +539,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   // The timetable follows the fingers day by day and settles on a day (a week in 주간).
   // 월간 and 연간 turn one month or year per swipe.
   const swipe = useSwipe({
-    area: calendarRef, resetKey: [section, mode, jump, dayCount].join('/'), enabled: section === 'calendar' && !birthdays && !morning.opened && !editing && !drag.view && !optionsOpen,
+    area: calendarRef, resetKey: [section, mode, jump, dayCount].join('/'), enabled: section === 'calendar' && !listLayout && !birthdays && !morning.opened && !editing && !drag.view && !optionsOpen,
     continuous: isTimeline(mode), stride: fullWeek ? 7 : 1, shift,
     unit: () => {
       if (!isTimeline(mode)) return 200;
@@ -755,7 +760,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   }, [openChat]);
 
   // ---------------------------------------------------------------- render
-  const panelVisible = section === 'calendar' && prefs.panelOpen;
+  const panelVisible = section === 'calendar' && !listLayout && prefs.panelOpen;
   const pending = usePendingReview(items, profile, day, minute, ready && profileReady,
     (section === 'calendar' || section === 'chat') && !chatOpen && !editing && !morning.opened && !optionsOpen);
   const review: ReviewProps = {
@@ -778,7 +783,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
   const ghost = drag.view?.source === 'panel' || drag.view?.overPanel
     ? items.find(x => x.id === drag.view!.id) ?? drag.view.item : undefined;
 
-  const showMini = mode === '5day' || mode === 'week';
+  const showMini = !listLayout && (mode === '5day' || mode === 'week');
   const compactMini = useCompactCalendar(calendarRef, section === 'calendar' && showMini);
   const miniVisible = compactMini ? miniOverlayOpen : prefs.miniOpen;
   useEffect(() => setMiniOverlayOpen(false), [compactMini, section, mode]);
@@ -865,13 +870,13 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
         title="작은 달력 열기" onClick={() => toggleMini(true)}><Icon name="calendar" size={17} /></button>}
       <h1 className="cal-title" aria-live="polite">{title}</h1>
       <div className="cal-nav">
-        <button type="button" className="icon-button" aria-label={`이전 ${pageLabel}`} onClick={() => navigate(-1)}><Icon name="left" /></button>
+        <button type="button" className="icon-button" aria-label={`이전 ${listLayout ? '날' : pageLabel}`} onClick={() => navigate(-1)}><Icon name="left" /></button>
         <button type="button" className="ghost small" onClick={goToday}>오늘</button>
-        <button type="button" className="icon-button" aria-label={`다음 ${pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
+        <button type="button" className="icon-button" aria-label={`다음 ${listLayout ? '날' : pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
-        <button type="button" className="ghost small plan-today" disabled={!ready || !profileReady} onClick={() => void startTodayPlan()}><Icon name="spark" size={15} />오늘 계획</button>
-        {isTimeline(mode) && (
+        {!listLayout && <button type="button" className="ghost small plan-today" disabled={!ready || !profileReady} onClick={() => void startTodayPlan()}><Icon name="spark" size={15} />오늘 계획</button>}
+        {!listLayout && isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
               onClick={() => setOptionsOpen(x => !x)}><Icon name="sliders" /></button>
@@ -890,11 +895,15 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
             )}
           </div>
         )}
-        <label className="sr-only" htmlFor="view-mode">보기</label>
+        <div className="calendar-layout" role="group" aria-label="할 일 보기 방식">
+          <button type="button" aria-pressed={listLayout} onClick={() => setPref({taskLayout: 'list'})}>목록</button>
+          <button type="button" aria-pressed={!listLayout} onClick={() => setPref({taskLayout: 'time'})}>시간표</button>
+        </div>
+        {!listLayout && <><label className="sr-only" htmlFor="view-mode">보기</label>
         <Select id="view-mode" aria-label="보기" className="view-select" title={`보기 바꾸기 (${MODES.map(m => keys[m as KeyAction] ? `${keys[m as KeyAction]} ${modeLabels[m]}` : '').filter(Boolean).join(', ')})`} value={mode} onChange={e => setMode(e.target.value as CalendarMode)}>
           {MODES.map(m => <option key={m} value={m}>{modeLabels[m]}{m === mode && reducedDays ? ` (현재 ${dayCount}일)` : keys[m as KeyAction] ? ` (${keys[m as KeyAction]})` : ''}</option>)}
-        </Select>
-        {!prefs.panelOpen && (
+        </Select></>}
+        {!listLayout && !prefs.panelOpen && (
           <button type="button" className="ghost small panel-open" aria-label="할 일 열기" onClick={() => setPref({panelOpen: true})}>
             <Icon name="panel" size={16} /><span>할 일</span>
           </button>
@@ -926,14 +935,28 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
 
       <main className="workspace">
         {section === 'calendar' && <>
-          <section className="calendar" aria-label="캘린더" ref={calendarRef}>
+          <section className={"calendar" + (listLayout ? " is-list" : "")} aria-label="캘린더" ref={calendarRef}>
             {header}
             {profileReady && profile.name === undefined && <NameField welcome />}
             <div className="cal-body">
             <div className="swipe-hint swipe-prev" aria-hidden="true"><Icon name="left" size={16} /><span /></div>
             <div className="swipe-hint swipe-next" aria-hidden="true"><span /><Icon name="right" size={16} /></div>
             <div className="cal-pane" ref={paneRef} data-swipe-pane="">
-            {isTimeline(mode) && (
+            {listLayout && <TaskListView date={taskDate} items={calendarItems} palette={prefs.palette} labels={prefs.categoryLabels} ready={ready}
+              onDate={jumpTo} onOpen={x => openEditor(x)} onToggle={toggleDone} onAsk={openChat}
+              onCapture={async (text, date) => {
+                if (!date) return await addNotes('', [text.trim()]) ? '' : '저장하지 못했어요.';
+                const {item, warnings} = parse(text.trim(), date, prefs.categoryLabels);
+                const warning = warnings.find(w => !w.startsWith('날짜가 없어 오늘로'));
+                if (warning) return warning;
+                if (!item.title.trim()) return '할 일을 입력해 주세요.';
+                item.date ||= date;
+                item.category ??= classify(item.title, itemsRef.current);
+                const saved = await commit([...itemsRef.current, item], '할 일을 담았어요.');
+                if (saved && item.date !== date) jumpTo(item.date);
+                return saved ? '' : '저장하지 못했어요.';
+              }} /> }
+            {!listLayout && isTimeline(mode) && (
               <div className={mode === 'day' ? 'day-split' : 'timeline-wrap with-mini'}>
               {showMini && miniVisible && <CalendarSide dates={dates} items={items} palette={prefs.palette}
                 overlay={compactMini} onClose={() => toggleMini(false)} onSelect={jumpTo} onMonth={openMonth}
@@ -963,9 +986,9 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
               )}
               </div>
             )}
-            {mode === 'month' && <MonthView month={anchor.slice(0, 7)} anchor={anchor} items={monthlyItems} palette={prefs.palette} onAgenda={openDay}
+            {!listLayout && mode === 'month' && <MonthView month={anchor.slice(0, 7)} anchor={anchor} items={monthlyItems} palette={prefs.palette} onAgenda={openDay}
               drag={drag} onMonthChange={setAnchor} onCreate={d => createAt(d, '')} onOpen={x => openEditor(x)} onToggleDone={toggleDone} />}
-            {mode === 'year' && <YearView year={anchor.slice(0, 4)} items={items} onDay={openDay} onMonth={openMonth} />}
+            {!listLayout && mode === 'year' && <YearView year={anchor.slice(0, 4)} items={items} onDay={openDay} onMonth={openMonth} />}
             </div>
             </div>
           </section>

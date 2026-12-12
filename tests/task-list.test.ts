@@ -1,0 +1,59 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {blank,type Item} from '../src/domain';
+import {defaultPrefs} from '../src/prefs';
+const dom=new JSDOM('<!doctype html><body/>',{url:'https://list.invalid',pretendToBeVisual:true});
+Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,localStorage:dom.window.localStorage,requestAnimationFrame:dom.window.requestAnimationFrame});
+Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
+const React=await import('react');
+const {render,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
+const {TaskListView,listRecords}=await import('../src/components/TaskListView');
+const day='2026-12-12';
+const task=(title:string,date=day):Item=>({...blank(date),title,category:'프로젝트'});
+test('list scopes retain events and notes without mixing future work into the selected day',()=>{
+ const items=[task('오늘'),task('내일','2026-12-13'),task('밀린 일','2026-12-01'),{...task('생각',''),kind:'note' as const},{...task('마친 일'),done:true}];
+ assert.deepEqual(listRecords(items,day,'day',day).map(x=>x.title).sort(),['마친 일','오늘']);
+ assert.deepEqual(listRecords(items,day,'upcoming',day).map(x=>x.title),['내일']);
+ assert.deepEqual(listRecords(items,day,'inbox',day).map(x=>x.title),['생각','밀린 일']);
+});
+test('lightweight list captures once, preserves new typing during save, and uses the same items for completion and editing',async()=>{
+ const prefs=defaultPrefs();let selected='',opened='',asked='',finish:(v:string)=>void=()=>{};let captures=0;
+ function Harness(){const [items,setItems]=React.useState([task('기획 정리')]);return React.createElement(TaskListView,{date:day,items,palette:prefs.palette,labels:prefs.categoryLabels,onDate:d=>{selected=d},onOpen:x=>{opened=x.id},onToggle:x=>setItems(items.map(y=>y.id===x.id?{...y,done:!y.done}:y)),onAsk:r=>{asked=r},onCapture:async()=>{captures++;return new Promise<string>(r=>{finish=r})}});}
+ const ui=render(React.createElement(Harness));
+ fireEvent.click(ui.getByRole('button',{name:'2026-12-13 할 일'}));assert.equal(selected,'2026-12-13');
+ fireEvent.click(ui.getByRole('button',{name:'기획 정리 수정'}));assert.ok(opened);
+ fireEvent.click(ui.getByRole('checkbox',{name:'기획 정리 완료'}));assert.ok(ui.getByText('완료한 일'));
+ const input=ui.getByLabelText('목록에 할 일 던지기') as HTMLInputElement;
+ fireEvent.change(input,{target:{value:'새 작업'}});fireEvent.keyDown(input,{key:'Enter'});fireEvent.keyDown(input,{key:'Enter'});assert.equal(captures,1);
+ fireEvent.change(input,{target:{value:'다음 작업'}});finish('');await waitFor(()=>assert.equal(input.value,'다음 작업'));
+ fireEvent.click(ui.getByRole('button',{name:'비서와 정리하기'}));assert.match(asked,/2026-12-12/);
+ cleanup();
+});
+
+
+test('app capture uses the selected date and stays shared across list and timetable', async()=>{
+ localStorage.clear();
+ localStorage.setItem('daru.preview.prefs.v1',JSON.stringify({taskLayout:'list',morning:{enabled:false}}));
+ dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
+ const {App}=await import('../src/App');
+ const {today,addDays}=await import('../src/domain');
+ const ui=render(React.createElement(App));
+ try {
+  await waitFor(()=>assert.ok(ui.getByLabelText('목록에 할 일 던지기')));
+  await new Promise(r=>setTimeout(r,40));
+  fireEvent.click(ui.getByRole('button',{name:'다음 날'}));
+  const input=ui.getByLabelText('목록에 할 일 던지기');
+  fireEvent.change(input,{target:{value:'프로젝트 아이디어 정리'}});
+  fireEvent.click(ui.getByRole('button',{name:'목록에 담기'}));
+  await waitFor(()=>assert.ok(ui.getByRole('checkbox',{name:'프로젝트 아이디어 정리 완료'})));
+  const records=JSON.parse(localStorage.getItem('daru.preview.records.v1')!);
+  assert.equal(records.find((x:Item)=>x.title==='프로젝트 아이디어 정리').date,addDays(today(),1));
+  fireEvent.click(ui.getByRole('checkbox',{name:'프로젝트 아이디어 정리 완료'}));
+  await waitFor(()=>assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!)[0].done,true));
+  fireEvent.click(ui.getByRole('button',{name:'시간표'}));
+  assert.equal(JSON.parse(localStorage.getItem('daru.preview.records.v1')!).length,1);
+  fireEvent.click(ui.getByRole('button',{name:'목록'}));
+  assert.ok(ui.getByText('완료한 일'));
+ } finally {cleanup();}
+});

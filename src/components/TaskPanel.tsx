@@ -1,3 +1,4 @@
+import {PlopRipple, usePlopRipple} from './PlopRipple';
 import {CategoryIcon} from './CategoryIcon';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -177,15 +178,14 @@ export function TaskPanel(props: Props) {
     props.onView(v);
     if (scroll.current) scroll.current.scrollTop = 0;
   };
+  const ripple = usePlopRipple();
   async function add() {
     const lines = draft.split('\n').map(s => s.trim()).filter(Boolean);
     if (!lines.length || busy || adding) return;
     setAdding(true);
     try {
       if (await props.onAdd(lines)) {
-        const capture = document.querySelector('.panel .capture');
-        capture?.classList.remove('plop-splash');
-        requestAnimationFrame(()=>capture?.classList.add('plop-splash'));
+        ripple.play();
         setDraft(current => current === draft ? '' : current);
         switchView('backlog');
       }
@@ -278,11 +278,11 @@ export function TaskPanel(props: Props) {
       </>}
     </div>
     {/* Brain dump docked at the bottom like a composer: the list stays on top, the thought goes in where the thumb rests. */}
-    <div className={'capture' + (draft.trim() ? ' has-text' : '')}>
+    <div className={'capture plop-drop' + (draft.trim() ? ' has-text' : '')}>
       <textarea {...enter} id="brain-dump" rows={Math.min(4, Math.max(1, draft.split('\n').length))} aria-label="생각나는 일"
         placeholder="떠오른 일을 던져 두세요" value={draft}
         onChange={e => setDraft(e.target.value)} />
-      <button type="button" className="capture-send" aria-label="메모에 담기" title="미완료에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
+      <PlopRipple signal={ripple.signal}/><button type="button" className="capture-send" aria-label="메모에 담기" title="미완료에 담기 (Enter)" onClick={add} disabled={!draft.trim() || adding || busy}>
         <Icon name="send" size={14} />
       </button>
       <small className="capture-hint">{lines > 1 ? `메모 ${lines}개를 담아요` : '미완료에 모여요 · ⇧Enter 줄 바꿈'}</small>

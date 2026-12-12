@@ -1,3 +1,4 @@
+import {PlopRipple, usePlopRipple} from './PlopRipple';
 import React, {useEffect, useRef, useState} from 'react';
 import {addDays, longDate, today, type Item, type CategoryColors} from '../domain';
 import {isDaily, routineIcon} from '../daily';
@@ -22,10 +23,11 @@ export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,d
   const tasks=items.filter(x=>x.date===date&&!x.time&&x.kind!=='note'&&!x.routine&&!isDaily(x)&&!routineIcon(x));
   const open=tasks.filter(x=>!x.done),done=tasks.filter(x=>x.done);
   const pool=items.filter(x=>canPlanItem(x,date)&&(x.date!==date||x.kind==='note')&&x.title.toLowerCase().includes(query.toLowerCase()));
+  const ripple=usePlopRipple();
   async function capture(){
     if(!draft.trim()||saving.current)return;
     saving.current=true;setWorking(true);
-    try{const error=await onCapture(draft);setHint(error||'담았어요. 시간표로 끌어 놓으면 시간이 정해져요.');if(!error)setDraft('');}
+    try{const error=await onCapture(draft);setHint(error||'담았어요. 시간표로 끌어 놓으면 시간이 정해져요.');if(!error){setDraft('');ripple.play();}}
     finally{saving.current=false;setWorking(false);}
   }
   const ime=useImeEnter(()=>void capture());
@@ -43,13 +45,13 @@ export function ChatPlanner({date,onDate,view,onView,focusSignal,items,palette,d
         {date!==today()&&<button className="ghost small" type="button" onClick={()=>onDate(today())}>오늘</button>}
       </div>
       <div className="chat-plan-tools"><div className="chat-plan-views" role="group" aria-label="계획 시간표 보기">{(['day','week'] as const).map(v=><button type="button" key={v} aria-pressed={view===v} onClick={()=>onView(v)}>{v==='day'?'하루':'주간'}</button>)}</div>
-        <button type="button" className="icon-button" aria-label="일정표에서 크게 보기" title="일정표에서 크게 보기" onClick={onCalendar}><Icon name="calendar" size={17}/></button></div>
+        <button type="button" className="icon-button" aria-label="시간표에서 크게 보기" title="시간표에서 크게 보기" onClick={onCalendar}><Icon name="calendar" size={17}/></button></div>
     </header>
     <div className="chat-plan-body">
       <section className="chat-task-tray" data-task-drop="" data-returning={drag.view?.returning||undefined} aria-label="시간 미정 할 일">
         <header><h2>{date===today()?'오늘 할 일':'이날 할 일'}</h2><span className="chat-task-count">{open.length}</span></header>
-        <form className="chat-plan-capture" onSubmit={e=>{e.preventDefault();void capture();}}>
-          <input ref={input} aria-label="할 일 담기" placeholder="할 일을 적고 Enter" value={draft} disabled={working} onChange={e=>setDraft(e.target.value)} {...ime}/>
+        <form className="chat-plan-capture plop-drop" onSubmit={e=>{e.preventDefault();void capture();}}>
+          <PlopRipple signal={ripple.signal}/><input ref={input} aria-label="할 일 담기" placeholder="할 일을 툭 던져두세요" value={draft} disabled={working} onChange={e=>setDraft(e.target.value)} {...ime}/>
           <button type="submit" className="icon-button" aria-label="계획에 담기" disabled={!draft.trim()||working}><Icon name="plus" size={16}/></button>
         </form>
         <div className="chat-plan-list">

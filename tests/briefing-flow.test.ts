@@ -141,7 +141,7 @@ test('manual planning reopens with briefing off, brings notes and backlog, and p
     await waitFor(()=>assert.equal(read()[1].kind,'task'));
     assert.equal(read().length,3);assert.deepEqual(read()[2],due);
     assert.equal(planner.queryByRole('button',{name:'지원 마감 이날 할 일에 추가'}),null);
-    fireEvent.click(planner.getByRole('button',{name:'일정표에서 크게 보기'}));
+    fireEvent.click(planner.getByRole('button',{name:'시간표에서 크게 보기'}));
     fireEvent.click(ui.getByRole('button',{name:'오늘 계획'}));
     assert.ok(await ui.findByRole('region',{name:'함께 보는 시간표'}));
   } finally {cleanup();}

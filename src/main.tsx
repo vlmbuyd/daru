@@ -8,6 +8,7 @@ const ChatWindow=lazy(()=>import('./components/Popups').then(m=>({default:m.Chat
 const TodayWindow=lazy(()=>import('./components/Popups').then(m=>({default:m.TodayWindow})));
 import './app.css';
 import './taskPanel.css';
+import './taskList.css';
 import './editor.css';
 import './birthdays.css';
 import './month.css';

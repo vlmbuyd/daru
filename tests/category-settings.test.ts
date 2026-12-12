@@ -200,7 +200,7 @@ test('editing and deleting categories updates the schedule, month, statistics, f
     const key = Object.keys(loadPrefs().palette).find(isCustomCategory)!;
     assert.ok(key);
     checkChat('독서', key);
-    click('일정표');
+    click('내 할 일');
     await ready();
     assert.equal(color(), '#654321');
     const filters = within(ui.getByRole('complementary', {name: '할 일 패널'}));

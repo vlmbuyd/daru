@@ -7,6 +7,7 @@ import {cleanProfile} from '../profile';
 import {PERSONA_KEY, cleanPersona} from '../persona';
 import {workspaceStorage, workspaceScope, WORKSPACE_CHANGED} from '../workspaceStorage';
 import {PREFS_KEY} from '../prefs';
+import {sharedPrefs, applySharedPrefs} from './sharedPrefs';
 type State = {phase: 'off' | 'syncing' | 'saved' | 'offline' | 'conflict'; message: string};
 let state: State = {phase: 'off', message: '이 기기에 저장 중'}, listeners = new Set<() => void>();
 const report = (next: State) => { state = next; listeners.forEach(fn => fn()); };
@@ -20,7 +21,7 @@ export function checkedSnapshot(value: unknown): Snapshot {
   const v = value as Snapshot;
   validate(v.records);
   for (const key of ['profile', 'prefs', 'persona'] as const) if (!v[key] || typeof v[key] !== 'object' || Array.isArray(v[key])) throw Error('잘못된 동기화 설정');
-  return {...v, profile: {...cleanProfile(v.profile)}, persona: {...cleanPersona(v.persona)}};
+  return {...v, prefs: sharedPrefs(v.prefs), profile: {...cleanProfile(v.profile)}, persona: {...cleanPersona(v.persona)}};
 }
 async function applySnapshot(value: Snapshot, active: () => boolean) {
   if (!active()) return;
@@ -35,7 +36,7 @@ async function applySnapshot(value: Snapshot, active: () => boolean) {
     window.dispatchEvent(new Event('daru-profile'));
   }
   if (!active()) return;
-  workspaceStorage.setItem(PREFS_KEY, JSON.stringify(value.prefs));
+  workspaceStorage.setItem(PREFS_KEY, JSON.stringify(applySharedPrefs(readJSON(PREFS_KEY), value.prefs)));
   workspaceStorage.setItem(PERSONA_KEY, JSON.stringify(value.persona));
   window.dispatchEvent(new Event('plop-records'));
   window.dispatchEvent(new Event('plop-persona'));
@@ -71,7 +72,7 @@ export function startSync(userId: string) {
         if (!active()) return;
         if (error) throw error;
         const remote = data?.revision ? checkedSnapshot(data.body) : emptySnapshot();
-        const local = await captureSnapshot();
+        const local = checkedSnapshot(await captureSnapshot());
         if (!active()) return;
         const {snapshot, conflicts} = mergeSnapshots(base, local, remote);
         checkedSnapshot(snapshot);
@@ -82,7 +83,7 @@ export function startSync(userId: string) {
         if (revision === -1) continue;
         if (!active()) return;
         // A person may type while the network is slow. Never replace those edits.
-        const latest = await captureSnapshot();
+        const latest = checkedSnapshot(await captureSnapshot());
         if (!active()) return;
         if (JSON.stringify(local) !== JSON.stringify(latest)) {schedule(); return;}
         applying = true;

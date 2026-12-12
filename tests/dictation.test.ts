@@ -76,7 +76,8 @@ test('sliding timestamps retain only the prefix before the overlap, including re
   t.update({text:'내일 회의', segments:[{start:0,end:1,offset:0},{start:1,end:2,offset:3}]});
   assert.equal(t.update({text:'회의 준비', segments:[{start:1,end:2,offset:0},{start:2,end:3,offset:3}],complete:true}), '내일 회의 준비');
   assert.equal(t.update({text:'자료 전달', segments:[{start:0,end:2,offset:0}]}), '내일 회의 준비 자료 전달');
-  assert.equal(t.update({text:'자료 전달', segments:[{start:4,end:5,offset:0}]}), '내일 회의 준비 자료 전달 자료 전달');
+  assert.equal(t.update({text:'자료 전달', segments:[{start:4,end:5,offset:0}]}), '내일 회의 준비 자료 전달');
+  assert.equal(t.update({text:'자료 전달', sequence:1, segments:[{start:0,end:1,offset:0}]}), '내일 회의 준비 자료 전달 자료 전달');
 });
 
 test('a pause with reset timestamps and a cumulative final preserve the previous speech request', () => {
@@ -96,4 +97,42 @@ test('a long session keeps each finalized phrase exactly once and rejects a clip
   ]), {type:'done',text:phrases.at(-1), audio:'/tmp/x.wav'}], {transcribe:async () => phrases.slice(4).join(' ')});
   assert.equal(events.filter(e => e.type === 'final').at(-1)?.text, phrases.join(' '));
   assert.ok(!events.some(e => e.type === 'polished'));
+});
+
+
+test('noise does not append a replayed or timestamp-shifted cumulative phrase', () => {
+  const {createTranscript} = createRequire(import.meta.url)('../electron/transcript.cjs');
+  const t = createTranscript();
+  t.update({text:'안녕하세요', sequence:1, segments:[{start:0,end:1,offset:0}]});
+  assert.equal(t.update({text:'안녕하세요', sequence:1, segments:[{start:2,end:3,offset:0}]}), '안녕하세요');
+  assert.equal(t.update({text:'안녕하세요 오늘 회의', sequence:1, segments:[{start:2,end:5,offset:0}]}), '안녕하세요 오늘 회의');
+  t.update({text:'안녕하세요 오늘 회의',sequence:1,type:'final'});
+  assert.equal(t.update({text:'안녕하세요 오늘 회의',sequence:1,type:'final'}), '안녕하세요 오늘 회의');
+  // An intentional repetition in new speech remains, rather than a blanket text dedupe.
+  assert.equal(t.update({text:'안녕하세요 안녕하세요',sequence:2,type:'final'}), '안녕하세요 오늘 회의 안녕하세요 안녕하세요');
+});
+
+
+test('cancelling while polish eligibility is pending prevents upload and late results',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'daru-cancel-'));
+ let allow:(value:boolean)=>void=()=>{}, called=0;
+ const events:any[]=[];
+ const dictation=createDictation({app:{getPath:()=>dir,isPackaged:false},helper:new URL(import.meta.url).pathname,platform:'darwin',
+  spawnHelper:()=>fakeHelper([{type:'final',text:'오늘 회의'},{type:'done',text:'오늘 회의',audio:'/tmp/x.wav'}]),
+  canPolish:()=>new Promise<boolean>(r=>{allow=r}),transcribe:async()=>{called++;return '오늘 회의';}});
+ try{
+  await dictation.start((e:any)=>events.push(e));
+  await new Promise(r=>setTimeout(r,20));
+  dictation.cancel();allow(true);
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(called,0);assert.ok(!events.some(e=>e.type==='polished'||e.type==='polishing'));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('closing a window before helper startup cannot activate its microphone later', async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'daru-start-'));let spawns=0;
+ const dictation=createDictation({app:{getPath:()=>dir,isPackaged:false},helper:new URL(import.meta.url).pathname,platform:'darwin',spawnHelper:()=>{spawns++;return fakeHelper([]);}});
+ const send=()=>{};
+ try{const starting=dictation.start(send);dictation.release(send);assert.equal((await starting).ok,false);assert.equal(spawns,0);}
+ finally{await rm(dir,{recursive:true,force:true});}
 });

@@ -74,7 +74,7 @@ test('pending replies survive close and tab changes, with one save and live conf
   } finally { cleanup(); delete window.daru; }
 });
 
-test('Enter sends the final dictation even when the end event arrives before a repaint', async () => {
+test('Command Enter sends the final dictation even when the end event arrives before a repaint', async () => {
   localStorage.clear();
   setChoice({provider: 'local', model: ''});
   let receive!: (event: import('../src/useDictation').DictationEvent) => void;
@@ -91,7 +91,7 @@ test('Enter sends the final dictation even when the end event arrives before a r
     fireEvent.change(input, {target: {value:'내일'}});
     fireEvent.click(await ui.findByRole('button', {name:'받아쓰기 시작'}));
     act(() => receive({type:'partial',text:'오후'}));
-    fireEvent.keyDown(input, {key:'Enter'});
+    fireEvent.keyDown(input, {key:'Enter',metaKey:true});
     await waitFor(() => assert.equal(store.loadChat().find(e => e.role === 'user')?.text, '내일 오후 세 시 회의'));
     assert.equal(input.value, '');
   } finally { cleanup(); delete window.daru; }
