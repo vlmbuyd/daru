@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef} from 'react';
+import {useLayoutEffect, useRef} from 'react';
 
 /**
  * Two-finger horizontal swipes on a trackpad arrive as wheel events with deltaX.
@@ -100,7 +100,7 @@ export function useSwipe(options: Options) {
   latest.current = options;
   const api = useRef({apply: () => {}, animateBy: (_steps: number) => {}, target: (): number => 0});
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const gesture = idleGesture();
     const vertical = options.axis === 'y';
     let distance = 0;     // px travelled since the anchor, forward positive

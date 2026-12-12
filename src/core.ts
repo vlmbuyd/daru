@@ -9,6 +9,7 @@ import {applyDrafts, needsReview, planInput, type Draft} from './commands';
 import {actionToDraft, EDITABLE_FIELDS} from './modelActions';
 
 export {validate, EDITABLE_FIELDS};
+export {RECAP_RULES} from './recapRules';
 import {displayDailyItem} from './daily';
 export {displayDailyItem};
 export {hasSleepRecord} from './daily';

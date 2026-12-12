@@ -46,7 +46,8 @@ import {PanelDivider, useDayCount} from './components/PanelDivider';
 import {MonthView} from './components/MonthView';
 import {YearView} from './components/YearView';
 import {TaskPanel} from './components/TaskPanel';
-import {ChatPlanner} from './components/ChatPlanner';
+import {ChatPlanner, canPlanItem} from './components/ChatPlanner';
+import {morningEntry, titleKey} from './morningPlan';
 import {ChatPanel} from './components/AgentChat';
 import {DayNotes} from './components/DayNotes';
 import {Editor} from './components/Editor';
@@ -92,6 +93,8 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     document.getElementById('daru-identity')?.focus({preventScroll:true});
   };
   const [chatDate, setChatDate] = useState(today());
+  const [planView, setPlanView] = useState<'day'|'week'>('day');
+  const [planFocus, setPlanFocus] = useState(0);
 
   const [miniOverlayOpen, setMiniOverlayOpen] = useState(false);
   const [minute, setMinute] = useState(() => nowMinutes());
@@ -442,9 +445,10 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     const buffered = Array.from({length: dates.length + (prefs.nextMorningOpen ? 5 : 4)}, (_, i) => addDays(first, i - 2));
     return dailyItems(calendarItems, profile, buffered, day);
   }, [items, calendarItems, profile, ready, profileReady, mode, first, dates.length, day, prefs.nextMorningOpen]);
+  const chatDates = useMemo(() => planView === 'week' ? Array.from({length: 7}, (_, i) => addDays(mondayOf(chatDate), i)) : [chatDate], [chatDate, planView]);
   const chatItems = useMemo(() => section === 'chat' && scheduleOpen
-    ? dailyItems(items, profile, [chatDate], day) : items,
-    [items, profile, section, chatDate, day, scheduleOpen]);
+    ? dailyItems(items, profile, chatDates, day) : items,
+    [items, profile, section, chatDates, day, scheduleOpen]);
   const title = isTimeline(mode) ? datesTitle(dates) : rangeTitle(mode, anchor);
 
   // Month and year views keep their anchor on the 1st or any day; leaving the
@@ -806,6 +810,27 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
     setShift(0);
     setSection(next);
   }
+  async function startTodayPlan(ids: string[] = []) {
+    const records = itemsRef.current;
+    const selected = records.filter(x => ids.includes(x.id) && canPlanItem(x, today()) && (x.date !== today() || x.kind === 'note'));
+    if (selected.length && !await commit(records.map(x => selected.includes(x) ? {...x, date: today(), time: '', kind: 'task' as const, updatedAt: new Date().toISOString()} : x), '오늘 할 일에 담았어요.')) return false;
+    morning.finish();
+    chooseSection('chat');
+    setChatDate(today()); setPlanView('day'); setScheduleOpen(true); setPlanFocus(n => n + 1);
+    return true;
+  }
+  async function capturePlan(text: string) {
+    const records = itemsRef.current;
+    const proposal = morningEntry(text.trim(), records, chatDate);
+    if (typeof proposal === 'string') return proposal;
+    if (records.some(x => x.date === chatDate && titleKey(x.title) === titleKey(proposal.item.title))) return '이미 이날 할 일에 있어요.';
+    return await commit([...records, proposal.item], '할 일을 담았어요.') ? '' : '저장하지 못했어요. 다시 시도해 주세요.';
+  }
+  async function bringToPlan(item: Item) {
+    const records = itemsRef.current;
+    if (!records.some(x => x.id === item.id && x.updatedAt === item.updatedAt) || !canPlanItem(item, chatDate)) return false;
+    return commit(records.map(x => x.id === item.id ? {...x, kind: 'task' as const, date: chatDate, time: '', updatedAt: new Date().toISOString()} : x), '이날 할 일에 담았어요.');
+  }
   const [chatChanged, setChatChanged] = useState<string[]>([]);
   useEffect(() => { if (!chatChanged.length) return; const id = window.setTimeout(() => setChatChanged([]), 2600); return () => clearTimeout(id); }, [chatChanged]);
   async function saveChat(next: Item[], options?: SaveOptions) {
@@ -828,7 +853,7 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
         <button type="button" className="icon-button" aria-label={`다음 ${pageLabel}`} onClick={() => navigate(1)}><Icon name="right" /></button>
       </div>
       <div className="cal-tools">
-        <button type="button" className="ghost small plan-today" disabled={!ready || !profileReady} onClick={morning.openPlan}><Icon name="spark" size={15} />오늘 계획</button>
+        <button type="button" className="ghost small plan-today" disabled={!ready || !profileReady} onClick={() => void startTodayPlan()}><Icon name="spark" size={15} />오늘 계획</button>
         {isTimeline(mode) && (
           <div className="options-wrap">
             <button type="button" className="icon-button" aria-label="시간표 보기 설정" aria-expanded={optionsOpen}
@@ -936,9 +961,10 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
         </>}
         {section === 'chat' && <div className="chat-workspace">
           <ChatPlanner review={review} hidden={!scheduleOpen} date={chatDate} onDate={setChatDate} items={items} palette={prefs.palette} drag={drag}
-            onOpen={x => openEditor(x)} onToggle={toggleDone} onCreate={() => createAt(chatDate, '')} onPlan={morning.openPlan}
+            onOpen={x => openEditor(x)} onToggle={toggleDone} view={planView} onView={setPlanView} focusSignal={planFocus}
+            onCapture={capturePlan} onBring={bringToPlan} onAsk={() => { setChatRequest({text: `${chatDate}의 할 일과 미완료 일을 함께 살펴보고, 이미 정해진 일정과 마감 날짜를 지키면서 ${planView === 'week' ? '이번 주' : '이날'} 계획을 정리해 줘.`, n: Date.now()}); setChatFocus(n => n + 1); }}
             onCalendar={() => { chooseSection('calendar'); openDay(chatDate); }}>
-            <Timeline dates={[chatDate]} buffer={0} items={chatItems} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
+            <Timeline dates={chatDates} buffer={0} items={chatItems} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
               scale={scale} fold={fold} drag={drag} ready={ready} busy={busy} selection={editing?.selection} highlightIds={chatChanged}
               onCreate={createAt} onOpen={x => openEditor(x)} onToggleDone={toggleDone} onAgenda={setChatDate}
               taskDate={chatDate} taskCounts={taskCounts} onTaskDate={setChatDate} onNudge={moveCommit}
@@ -1023,13 +1049,8 @@ export function App({initialSection = 'calendar'}: {initialSection?: Section} = 
           const updated = before ? records.flatMap(x => x.id !== before.id ? [x] : next ? [next] : []) : [...records, next!];
           return commit(updated, next ? '챙길 날을 저장했어요.' : '챙길 날을 지웠어요.');
         }} />}
-      {morning.opened && <MorningBrief initialPlan={morning.planning} morningSettings={prefs.morning} onMorningChange={morning => setPref({morning})} day={morning.opened} items={items} profile={profile} palette={prefs.palette} categoryLabels={prefs.categoryLabels}
-        onClose={morning.close} onSave={async (before, next) => {
-          if (before !== itemsRef.current || morning.opened !== today()) return false;
-          const saved = await commit(next, '오늘 시간표에 저장했어요.');
-          if (saved) { chooseSection('calendar'); if (!isTimeline(mode)) setModeState('5day'); setAnchor(today()); }
-          return saved;
-        }} />}
+      {morning.opened && <MorningBrief morningSettings={prefs.morning} onMorningChange={morning => setPref({morning})}
+        day={morning.opened} items={items} profile={profile} onClose={morning.close} onPlan={startTodayPlan} />}
       {editing && (
         <Editor categoryLabels={prefs.categoryLabels} draft={editing.item} isNew={editing.isNew} items={dailyItems(items, profile, editing.item.date ? [editing.item.date, addDays(editing.item.date, 1)] : [])} palette={prefs.palette} warnings={editing.warnings} busy={busy}
           profile={profileReady ? profile : undefined} saveProfile={saveProfile}

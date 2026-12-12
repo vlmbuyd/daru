@@ -228,10 +228,10 @@ input[type=color] { width: 34px; height: 28px; padding: 2px; }
 /* Done keeps its category color, only faded and desaturated, so you can still tell what it was. */
 .ev.is-done .ev-face,
 .ev.is-current-date.is-done .ev-face {
-  background: color-mix(in srgb, var(--c-bg) 45%, #1b1d22);
+  background: color-mix(in srgb, var(--c-bg) 24%, #1b1d22);
   background-image: none;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-bd) 22%, transparent);
-  color: color-mix(in srgb, var(--c-fg) 55%, #80858f);
+  color: color-mix(in srgb, var(--c-fg) 48%, #858b96);
 }
 .ev.is-done:hover .ev-face { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-bd) 40%, transparent); }
 .ev.is-done .ev-title { font-weight: 450; text-decoration: none; text-decoration-color: color-mix(in srgb, var(--c-fg) 50%, #80858f); }
@@ -270,7 +270,7 @@ input[type=color] { width: 34px; height: 28px; padding: 2px; }
 .m-item { display: block; width: 100%; padding: 1px 7px; border: 0; border-radius: 6px; background: var(--c-bg); color: var(--c-fg); font-size: 11.5px; font-weight: 550; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .m-item b { font-weight: 700; }
 .m-time { font-variant-numeric: tabular-nums; margin-right: 4px; opacity: 0.8; }
-.m-item.is-done { text-decoration: none; background: color-mix(in srgb, var(--c-bg) 45%, #1b1d22); color: color-mix(in srgb, var(--c-fg) 55%, #80858f); }
+.m-item.is-done { text-decoration: none; background: color-mix(in srgb, var(--c-bg) 24%, #1b1d22); color: color-mix(in srgb, var(--c-fg) 48%, #858b96); }
 .m-more { align-self: flex-start; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; padding: 0 4px; border-radius: 4px; }
 .m-more:hover { background: var(--surface-3); }
 
@@ -1137,7 +1137,7 @@ label.inline { display: inline-flex; align-items: center; gap: 7px; font-size: 1
 .tl-col.is-task-date { box-shadow: inset 0 2px #86dfc849; }
 
 /* Date context is a quiet wash across the entire column, including weekends. */
-.tl-col.is-today { background: linear-gradient(90deg, #86e4ca03, #a9ffe21a 50%, #86e4ca03); box-shadow: inset 1px 0 #b1f3df18, inset -1px 0 #b1f3df18; }
+.tl-col.is-today { background: linear-gradient(90deg, #86e4ca01, #a9ffe209 50%, #86e4ca01); box-shadow: inset 1px 0 #b1f3df0b, inset -1px 0 #b1f3df0b; }
 .tl-day.is-today, .tl-lane-cell.is-today { background: transparent; }
 .day-link[aria-pressed=true] { box-shadow: none; }
 .tl-task-count { pointer-events: none; }

@@ -12,7 +12,7 @@ test('updates stay off without a packaged feed and install only after download',
   const directory = await mkdtemp(join(tmpdir(), 'daru-update-'));
   try {
     const app = {isPackaged: true, getVersion: () => '0.1.1'};
-    const disabled = createUpdates(app, () => {throw Error('unexpected updater');}, 'darwin', directory);
+    const disabled = createUpdates(app, () => {throw Error('unexpected updater');}, 'darwin', directory, {execPath:'/usr/local/bin/node'});
     assert.equal(disabled.status().phase, 'disabled');
     await writeFile(join(directory, 'app-update.yml'), 'provider: github');
     const updater = new EventEmitter();

@@ -187,7 +187,8 @@ else app.whenReady().then(async () => {
     const key=e.sender.id+':'+requestId, controller=new AbortController();requests.set(key,controller);
     const cancel=()=>controller.abort();e.sender.once('destroyed',cancel);
     try {
-      const rules=require('./recapRules.cjs'), history=[{role:'user',content:payload}];
+      const {RECAP_RULES: rules}=await import('./core.mjs');
+      const history=[{role:'user',content:payload}];
       if(provider==='claude')return await claude.ask(history,id,rules,controller.signal);
       if(provider==='chatgpt')return await model.ask(history,id,rules,controller.signal);
       throw Error('연결한 모델을 선택해 주세요.');

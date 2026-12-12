@@ -72,7 +72,7 @@ test('historical untimed years show actual topics and category counts, with day 
   click('년');
   click('이전 기간');
   assert.equal(date(), '2025-12-09');
-  assert.match(review().querySelector('.rv-copy')!.textContent!, /사이트 개편.*2일.*앱 출시/);
+  assert.match(review().querySelector('.rv-copy')!.textContent!, /사이트 개편.*여러 날.*앱 출시/);
   assert.match(within(review()).getByRole('region', {name:'분류별 완료 건수'}).textContent!, /개발3건\+2건/);
   assert.equal(ui.queryByRole('region', {name:'이전 기간과 비교'}),null);
   assert.doesNotMatch(review().textContent!, /집중 시간|0분/);

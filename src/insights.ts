@@ -399,15 +399,18 @@ export function activityTitle(title: string) {
 /** A recap based on recorded activity, without turning future plans into accomplishments. */
 export function narrativeRecap(current: ReturnType<typeof retrospective>) {
   const rows = current.highlights;
-  if (!rows.length) return ['아직 이 기간에 마친 활동이 없어요. 완료한 일과 기록한 시간이 쌓이면 함께 돌아볼 수 있어요.'];
-  const repeated=rows.filter(x=>x.days.size>1);
-  const total=rows.reduce((n,x)=>n+x.done,0);
-  const lines:string[]=[];
-  if(repeated.length) lines.push(`‘${activityTitle(repeated[0].title)}’에는 ${repeated[0].days.size}일에 걸친 기록이 있어요.`);
-  else lines.push(`완료 기록은 ${current.completedDays}일에 걸쳐 남아 있어요.`);
-  const byArea=[...current.byCategory].sort((a,b)=>b[1]-a[1]);
-  if(total>2&&byArea[0]?.[1]/total>=.65) lines.push(`완료한 일의 ${Math.round(byArea[0][1]/total*100)}%가 같은 분야에 모여 있어, 활동의 중심이 비교적 뚜렷했어요.`);
-  const milestone=rows.find(x=>/수료|졸업|출시|합격|전시|여행/.test(x.title));
-  if(milestone) lines.push(`‘${activityTitle(milestone.title)}’도 완료한 기록에 포함돼 있어요.`);
+  if (!rows.length) return ['아직 이 기간에 완료한 활동이 없어요.'];
+  const repeated = rows.filter(x=>x.days.size>1);
+  const lead = repeated[0] || rows[0];
+  const title = activityTitle(lead.title);
+  const lines: string[] = [];
+  if (repeated.length) lines.push(`‘${title}’을 여러 날에 걸쳐 했어요.`);
+  else if (rows.length===1) lines.push(`‘${title}’을 마쳤어요.`);
+  else {
+    const areas = new Set(rows.map(x=>x.category));
+    lines.push(areas.size>2 ? `‘${title}’을 비롯해 서로 다른 분야의 일을 했어요. 한 가지 일에만 머무르지 않고 여러 관심사를 함께 다룬 시기였네요.` : `‘${title}’을 비롯한 활동을 마쳤어요.`);
+  }
+  const milestone = rows.find(x=>x!==lead&&/수료|졸업|출시|합격|전시|여행/.test(x.title));
+  if (milestone) lines.push(/수료|졸업/.test(milestone.title) ? `‘${activityTitle(milestone.title)}’도 있었어요. 진행하던 과정을 마무리한 시기이기도 하네요.` : `그 사이 ‘${activityTitle(milestone.title)}’도 있었어요.`);
   return lines;
 }

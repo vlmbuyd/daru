@@ -137,8 +137,8 @@ type LaneProps = Pick<Props, 'dates' | 'items' | 'palette' | 'busy' | 'ready' | 
 function AllDayLane({due, days, dates, currentDate, strip, items, palette, busy, ready, drag, onCreate, onOpen, onToggleDone}: LaneProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState('');
-  const label = due ? '챙길 일' : '할 일';
-  const name = due ? '챙길 일과 이벤트' : '시간 미정 할 일';
+  const label = due ? '이벤트·마감' : '할 일';
+  const name = due ? '이벤트와 마감' : '시간 미정 할 일';
   const dragId = drag.view?.source === 'panel' ? undefined : drag.view?.id;
   const lane = due ? 'due' : 'task';
   const groups = new Map<string, Item[]>();
