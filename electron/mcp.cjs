@@ -9,10 +9,14 @@ const os = require('node:os');
 const readline = require('node:readline');
 const {Store} = require('./storage.cjs');
 
-const DATA_DIR = process.env.DARU_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'daru-desktop');
+const {dataDirectory, recoverRenamedRecords} = require('./dataDirectory.cjs');
+const DATA_DIR = dataDirectory(path.join(os.homedir(), 'Library', 'Application Support'), process.env.DARU_DATA_DIR);
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const store = new Store(DATA_DIR);
-const core = import('./core.mjs');
+const core = import('./core.mjs').then(async c => {
+  if (!process.env.DARU_DATA_DIR) await recoverRenamedRecords(DATA_DIR, c.validate).catch(error => console.error('Record recovery:', error.message));
+  return c;
+});
 
 const date = {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'};
 const tools = categoryNames => [

@@ -9,7 +9,8 @@ const {createClaude} = require('./claude.cjs');
 const {createDictation} = require('./dictation.cjs');
 
 // Keep records, credentials and Chromium storage through the product rename.
-app.setPath('userData', process.env.DARU_TEST_DATA || path.join(app.getPath('appData'),app.isPackaged ? 'Daru' : 'daru-desktop'));
+const {dataDirectory, recoverRenamedRecords} = require('./dataDirectory.cjs');
+app.setPath('userData', dataDirectory(app.getPath('appData'), process.env.DARU_TEST_DATA));
 const cloudAuth = require('./cloudAuth.cjs').createCloudAuth(url => shell.openExternal(url));
 ipcMain.handle('cloud:begin', () => cloudAuth.begin());
 ipcMain.handle('cloud:open', (_event,url) => cloudAuth.open(url));
@@ -39,6 +40,10 @@ function seoulNow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
+  if (!process.env.DARU_TEST_DATA) {
+    const {validate} = await import('./core.mjs');
+    await recoverRenamedRecords(app.getPath('userData'), validate).catch(error => console.warn('Record recovery:', error.message));
+  }
   const store = new Store(app.getPath('userData'));
   const moa = require('./moaBridge.cjs').createMoaBridge({dataDir:app.getPath('userData'), moaFile:path.join(app.getPath('appData'), 'Moa', 'Library', 'state.json')});
   const syncMoa = () => moa.sync().catch(e => console.warn('Moa sync:', e.message));
